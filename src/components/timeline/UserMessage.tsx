@@ -18,6 +18,8 @@ import {
   parseTaskNotifications,
   stripSystemNotificationPreamble,
   stripSystemTags,
+  codexAttachmentContent,
+  codexReplyText,
 } from "@/lib/userMessageContent"
 import { cn } from "@/lib/utils"
 import { ProcessingIcon } from "@/components/ui/StatusIcons"
@@ -31,6 +33,7 @@ import { ImageViewer, type ImageViewerItem } from "./ImageViewer"
 import { useOptionalImageGallery } from "./SessionImageGallery"
 import { Badge } from "@/components/ui/badge"
 import { ReservedImage } from "./ReservedImage"
+import { LocalImage } from "./LocalImage"
 import { Button } from "@/components/ui/button"
 import {
   Collapsible,
@@ -88,7 +91,8 @@ export const UserMessage = memo(function UserMessage({ content, timestamp, onEdi
   // Context the composer attached is read first and kept exactly as saved: the
   // cleanup below is for what agents inject, and runs on the typed text alone.
   const composed = useMemo(() => parseComposerMessage(rawText), [rawText])
-  const outerText = composed?.text ?? rawText
+  const attachments = useMemo(() => codexAttachmentContent(composed?.text ?? rawText), [composed, rawText])
+  const outerText = codexReplyText(attachments.text)
   const openQuoteSource = useTimelineRowFacts()?.openQuoteSource
   const commandName = useMemo(() => extractCommandName(outerText), [outerText])
   const commandArgs = useMemo(() => extractCommandArgs(outerText), [outerText])
@@ -173,6 +177,14 @@ export const UserMessage = memo(function UserMessage({ content, timestamp, onEdi
   return (
     <div className="group relative">
       <div className="flex-1 min-w-0">
+        {attachments.paths.length > 0 && <div data-message-attachments className="mb-3 flex flex-wrap gap-2">
+          {attachments.paths.map((path, index) => {
+            const url = `/api/codex-attachment?path=${encodeURIComponent(path)}`
+            return <div key={path} className="h-40 w-64 max-w-full overflow-hidden rounded-lg [&>button]:my-0 [&>button]:h-full [&>button]:w-full">
+              <LocalImage src={`${url}&full=1`} previewSrc={url} alt={`Attached image ${index + 1}`} id={`attachment-${path}`} maxHeightRem={10} />
+            </div>
+          })}
+        </div>}
         {hasTags && (
           <div className="flex items-center transition-opacity mb-1 pointer-fine:mb-0 pointer-fine:absolute pointer-fine:bottom-full pointer-fine:right-0 pointer-fine:z-10 pointer-fine:rounded-md pointer-fine:bg-background/90 pointer-fine:pointer-events-none pointer-fine:opacity-0 pointer-fine:backdrop-blur pointer-fine:group-hover:pointer-events-auto pointer-fine:group-hover:opacity-100 pointer-fine:focus-within:pointer-events-auto pointer-fine:focus-within:opacity-100">
             <Button

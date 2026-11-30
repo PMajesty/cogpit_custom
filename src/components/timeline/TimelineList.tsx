@@ -221,7 +221,7 @@ export function TimelineList({
 
   return (
     <BlockWindowHostContext.Provider value={controller}>
-      <div ref={controller.setList} role="feed" aria-busy={isLoadingOlder} className="motion-fade-enter">
+      <div ref={controller.setList} role="feed" aria-busy={isLoadingOlder}>
         {showBeginning && (
           <div className={HISTORY_STATUS} data-testid="history-status">Beginning of session</div>
         )}

@@ -51,6 +51,8 @@ import { registerPerformanceRoutes } from "./routes/performance"
 import { registerPermissionRoutes } from "./routes/permissions"
 import { registerPortRoutes } from "./routes/ports"
 import { registerProjectRoutes } from "./routes/projects"
+import { registerCodexSidebarRoutes } from "./routes/codex-sidebar"
+import { registerCodexAttachmentRoutes } from "./routes/codex-attachments"
 import { registerProviderUpdateRoutes } from "./routes/provider-updates"
 import { registerAgentExecutableRoutes } from "./routes/agent-executable"
 import { registerAgentAccountRoutes } from "./routes/agent-accounts"
@@ -124,6 +126,8 @@ export const API_ROUTE_REGISTRY = [
   apiRoute("telemetry", registerTelemetryRoutes),
   apiRoute("edition", registerEditionRoutes),
   apiRoute("projects", registerProjectRoutes),
+  apiRoute("codex-sidebar", registerCodexSidebarRoutes),
+  apiRoute("codex-attachments", registerCodexAttachmentRoutes),
   apiRoute("session-send", registerSessionSendRoutes),
   apiRoute("session-commands", registerSessionCommandRoutes),
   apiRoute("session-new", registerSessionNewRoutes),

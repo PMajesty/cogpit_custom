@@ -1,0 +1,52 @@
+import { describe, expect, it } from "vitest"
+import { codexProjectFor, codexSidebarSessions } from "../codexSidebarGroups"
+import type { CodexSidebarData } from "../../../../shared/contracts/codexSidebar"
+import type { ActiveSessionInfo } from "../types"
+
+const root = "00000000-0000-4000-8000-000000000001"
+const alias = "00000000-0000-4000-8000-000000000002"
+const file = `rollout-${root}_${alias}.jsonl`
+const data: CodexSidebarData = {
+  projects: [{ label: "Work", path: "C:\\Work" }, { label: "app", path: "C:\\Work\\app" }],
+  pinned: [root], threads: { [root]: { id: root, name: "Current chat", fileName: file, archived: false, archivedAt: 0, worker: false } },
+  names: {}, archived: {}, kept: {},
+}
+const session: ActiveSessionInfo = { sessionId: alias, dirName: "codex__project", fileName: `2026/11/30/${file}`, projectShortName: "app", cwd: "C:\\Work\\app\\src", size: 5, lastModified: "2026-11-30T12:00:00Z" }
+
+describe("Codex sidebar navigation", () => {
+  it("includes a current Codex chat omitted from the recent transcript page", () => {
+    const full = { ...data, threads: { [root]: { ...data.threads[root], cwd: "C:\\Work\\app", relativeFileName: `2026/11/30/${file}`, updatedAt: "2026-11-30T12:00:00Z" } } }
+    expect(codexSidebarSessions([], full, false, true).map(s => s.sessionId)).toEqual([alias])
+    expect(codexSidebarSessions([], { ...full, archived: { [alias]: 100 } }, false, true)).toEqual([])
+  })
+  it("keeps the current continuation and puts obsolete copies behind the archive filter", () => {
+    const old = { ...session, fileName: `2026/11/29/rollout-${root}.jsonl`, sessionId: root }
+    expect(codexSidebarSessions([old, session], data, false).map(s => s.sessionId)).toEqual([alias])
+    expect(codexSidebarSessions([old, session], data, true)[0].archived).toBe(true)
+    expect(codexSidebarSessions([old], { ...data, kept: { [root]: 20 } }, false)).toHaveLength(1)
+  })
+  it("keeps legacy files accessible through the archive filter and allows restoring them", () => {
+    const legacy = { ...session, fileName: "rollout-legacy.jsonl", sessionId: "legacy" }
+    expect(codexSidebarSessions([legacy], data, false)).toEqual([])
+    expect(codexSidebarSessions([legacy], data, true)).toHaveLength(1)
+    expect(codexSidebarSessions([legacy], { ...data, kept: { legacy: 20 } }, false)).toHaveLength(1)
+  })
+  it("uses the latest archive or restore choice", () => {
+    const archived = { ...data, threads: { [root]: { ...data.threads[root], archived: true, archivedAt: 10 } } }
+    expect(codexSidebarSessions([session], archived, false)).toHaveLength(0)
+    expect(codexSidebarSessions([session], { ...archived, kept: { [alias]: 20 } }, false)).toHaveLength(1)
+    expect(codexSidebarSessions([session], { ...archived, kept: { [alias]: 20 }, archived: { [alias]: 30 } }, false)).toHaveLength(0)
+  })
+  it("groups paths under their closest project without matching a sibling prefix", () => {
+    expect(codexProjectFor(session, data)).toBe("C:\\Work\\app")
+    expect(codexProjectFor({ ...session, cwd: "C:\\Workshop" }, data)).toBeNull()
+    expect(codexProjectFor(session, { ...data, threads: { [root]: { ...data.threads[root], projectPath: null } } })).toBeNull()
+    expect(codexProjectFor(session, { ...data, threads: { [root]: { ...data.threads[root], projectPath: "C:\\Work" } } })).toBe("C:\\Work")
+  })
+  it("keeps worker chats out of the main list and leaves other agents alone", () => {
+    const worker = { ...data, threads: { [root]: { ...data.threads[root], worker: true } } }
+    expect(codexSidebarSessions([session], worker, true)).toHaveLength(0)
+    const other = { ...session, dirName: "claude-project" }
+    expect(codexSidebarSessions([other], worker, false)).toEqual([other])
+  })
+})

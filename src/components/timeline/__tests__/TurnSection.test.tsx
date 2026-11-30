@@ -165,15 +165,15 @@ describe("TurnSection work disclosure", () => {
     }
   })
 
-  it("keeps active streaming output and pending tool interactions open by default", () => {
+  it("keeps the latest answer visible without automatically expanding tool history", () => {
     render(<TurnSection turn={turn} index={0} turnKey="turn" isLast={true} />, { wrapper })
 
     expect(screen.getByRole("button", { name: /working for/i })).toHaveAttribute(
       "aria-expanded",
-      "true",
+      "false",
     )
-    expect(screen.getByText("Streaming response")).toBeInTheDocument()
-    expect(screen.getByText("AskUserQuestion")).toBeInTheDocument()
+    expect(screen.getByText("Final response")).toBeInTheDocument()
+    expect(screen.queryByText("Streaming response")).not.toBeInTheDocument()
   })
 
   it("keeps a turn-ending unanswered prompt visible after the turn settles", () => {
@@ -189,6 +189,7 @@ describe("TurnSection work disclosure", () => {
 
   it("keeps work the reader watched open once the turn settles", () => {
     const { rerender } = render(<TurnSection turn={turn} index={0} turnKey="turn" isLast={true} />, { wrapper })
+    fireEvent.click(screen.getByRole("button", { name: /working for/i }))
     expect(screen.getByRole("button", { name: /working for/i })).toHaveAttribute("aria-expanded", "true")
 
     mocks.status = "completed"
@@ -331,12 +332,12 @@ describe("TurnSection prompts", () => {
     result: { turn: { reply: "Pricing copy fixed." } },
   })
 
-  it("sets the reader's own prompt apart as a bubble on the opposite theme, with its time and Restore under it", () => {
+  it("sets the reader's own prompt apart as a muted bubble, with its time and Restore under it", () => {
     const { container } = render(<TurnSection turn={{ ...turn, userMessage: "Do the thing" }} index={0} turnKey="turn" isLast={true} />, { wrapper })
 
     const [bubble] = bubblesOf(container)
     expect(bubble).toHaveAttribute("data-reader-prompt", "prompt")
-    expect(bubble).toHaveClass("ml-auto", "rounded-2xl", "color-scheme-inverse")
+    expect(bubble).toHaveClass("ml-auto", "rounded-2xl", "bg-muted")
     expect(bubble).toHaveTextContent("Do the thing")
     expect(container.querySelector("time")).toHaveAttribute("datetime", turn.timestamp)
     expect(screen.getByRole("button", { name: "Restore" })).toBeInTheDocument()
@@ -407,7 +408,7 @@ describe("TurnSection prompts", () => {
     expect(actionRow()).toHaveClass("min-h-6")
   })
 
-  it("shows no prompt for one that only carries injected context, keeping the turn's actions", () => {
+  it("hides a prompt that only carries injected context, including its action row", () => {
     const { container } = render(
       <TurnSection turn={{ ...turn, userMessage: "<system-reminder>The date changed.</system-reminder>" }} index={0} turnKey="turn" isLast={true} />,
       { wrapper },
@@ -415,7 +416,7 @@ describe("TurnSection prompts", () => {
 
     expect(bubblesOf(container)).toEqual([])
     expect(screen.queryByText(/The date changed/)).toBeNull()
-    expect(screen.getByRole("button", { name: "Restore" })).toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Restore" })).toBeNull()
   })
 
   it("shows a prompt sent mid-turn as the reader's bubble, labelled as queued", () => {
@@ -434,7 +435,7 @@ describe("TurnSection prompts", () => {
 
     expect(screen.getByText("Sent while it was working")).toBeInTheDocument()
     const queued = bubblesOf(container).find((bubble) => bubble.dataset.readerPrompt === "1")
-    expect(queued).toHaveClass("ml-auto", "color-scheme-inverse")
+    expect(queued).toHaveClass("ml-auto", "bg-muted")
     expect(queued).toHaveTextContent("Also check mobile")
   })
 

@@ -20,6 +20,8 @@ export function deliverNotification(
   kind: NotificationKind = "system",
 ): void {
   const entry = recordNotification(notification, kind)
+  // Finishing a turn stays in history; only real input requests interrupt this desktop.
+  if (process.env.COGPIT_CODEX_SIDEBAR === "1" && kind === "turnComplete") return
 
   try {
     showNotification(notification.title, notification.body, notification.nav, entry.id)

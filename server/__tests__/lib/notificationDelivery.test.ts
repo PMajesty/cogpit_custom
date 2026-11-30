@@ -29,11 +29,20 @@ beforeEach(() => {
   vi.spyOn(console, "error").mockImplementation(() => {})
 })
 afterEach(() => {
+  vi.unstubAllEnvs()
   setDesktopAttention(false)
   vi.restoreAllMocks()
 })
 
 describe("deliverNotification", () => {
+  it("keeps turn completions quiet while preserving real input alerts in the local UI", () => {
+    vi.stubEnv("COGPIT_CODEX_SIDEBAR", "1")
+    deliverNotification(NOTIFICATION, "turnComplete")
+    expect(mockShowNotification).not.toHaveBeenCalled()
+    expect(mockSendPush).not.toHaveBeenCalled()
+    deliverNotification(NOTIFICATION, "permission")
+    expect(mockShowNotification).toHaveBeenCalledOnce()
+  })
   it("pushes to the phone when nobody is at the desktop", () => {
     deliverNotification(NOTIFICATION)
     expect(mockShowNotification).toHaveBeenCalledOnce()

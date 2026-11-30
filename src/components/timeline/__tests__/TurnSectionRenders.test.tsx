@@ -18,7 +18,7 @@ const count = (key: string) => mocks.renders.set(key, (mocks.renders.get(key) ??
 
 vi.mock("@/contexts/AppContext", () => ({
   useAppContext: () => ({
-    state: { expandAll: false, expandToolPayloads: false },
+    state: { expandAll: true, expandToolPayloads: false },
     isMobile: false,
   }),
 }))

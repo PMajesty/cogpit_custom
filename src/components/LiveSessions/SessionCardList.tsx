@@ -42,6 +42,8 @@ type SessionCardListProps = SessionListSharedProps & {
   older: { canLoad: boolean; loading: boolean; load: () => void }
   /** Name each card's project; on when the list mixes projects. */
   showProject?: boolean
+  hideRecency?: boolean
+  compact?: boolean
   /** Fold each crew under the session that started it; off lists every session on its own. */
   groupCrews?: boolean
   /** Every listed session, to name a member's parent and root when they are not in this list. */
@@ -63,6 +65,8 @@ export function SessionCardList({
   pendingSession,
   older,
   showProject,
+  hideRecency = false,
+  compact = false,
   groupCrews = true,
   lineageSessions,
   memberStatusOf = () => DONE,
@@ -176,6 +180,7 @@ export function SessionCardList({
         // Cards are memoized: only a crew card needs the open session and the names its members show.
         const card = (
           <SessionCard
+            compact={compact}
             {...rowProps(session)}
             worktreeName={worktree?.worktreeName}
             projectLabel={projectLabel}
@@ -192,7 +197,7 @@ export function SessionCardList({
         )
         return (
           <Fragment key={key}>
-            {shelf && <RecencyDivider label={shelf} />}
+            {shelf && !hideRecency && <RecencyDivider label={shelf} />}
             {teammates && !collapsed ? (
               <div className="flex flex-col gap-px">
                 {card}

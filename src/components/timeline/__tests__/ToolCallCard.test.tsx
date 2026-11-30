@@ -922,7 +922,7 @@ text(r.output);`
     expect(screen.getByRole("region", { name: "Run command" })).toBeTruthy()
     expect(screen.getByText("/workspace/cogpit")).toBeTruthy()
     expect(screen.getByText("10 sec")).toBeTruthy()
-    expect(screen.getByText("20,000 tokens")).toBeTruthy()
+    expect(screen.getByText(/20[,\s]000 tokens/)).toBeTruthy()
     expect(screen.getByRole("button", { name: "Copy script" })).toBeTruthy()
     expect(screen.queryByText('"raw"')).toBeNull()
     expect(screen.getByText("focused tests passed")).toBeTruthy()
@@ -1511,8 +1511,9 @@ describe("CollapsibleToolCalls", () => {
       />,
     )
 
-    const disclosure = screen.getByRole("button", { name: /Collapse 2 tool calls/ })
+    const disclosure = screen.getByRole("button", { name: /Expand 2 tool calls/ })
     const pendingRow = { name: "Toggle Edit file details: /tmp/in-progress.ts" }
+    fireEvent.click(disclosure)
     expect(disclosure).toHaveAttribute("aria-expanded", "true")
     expect(screen.getByRole("button", pendingRow)).toBeInTheDocument()
 
@@ -1598,7 +1599,7 @@ describe("CollapsibleToolCalls", () => {
     expect(screen.queryByRole("button", { name: "Toggle Read file details: src/a.ts" })).toBeNull()
   })
 
-  it("bounds live history while keeping older pending and failed calls visible", () => {
+  it("keeps live history folded until the reader opens it, preserving pending and failed calls", () => {
     const toolCalls: ToolCall[] = Array.from({ length: 7 }, (_, index) => ({
       ...makeToolCall("Read", { file_path: `src/step-${index}.ts` }),
       id: `step-${index}`,
@@ -1610,17 +1611,14 @@ describe("CollapsibleToolCalls", () => {
     )
 
     const step = (index: number) => ({ name: `Toggle Read file details: src/step-${index}.ts` })
-    for (const index of [0, 1, 4, 5, 6]) {
+    expect(screen.queryByRole("button", step(0))).toBeNull()
+    fireEvent.click(screen.getByRole("button", { name: /Expand 7 tool calls/ }))
+    for (const index of [0, 1, 2, 3, 4, 5, 6]) {
       expect(screen.getByRole("button", step(index))).toBeInTheDocument()
     }
-    expect(screen.queryByRole("button", step(2))).toBeNull()
-    expect(screen.queryByRole("button", step(3))).toBeNull()
     expect(document.querySelectorAll('[data-tool-status="running"]')).toHaveLength(2)
     expect(document.querySelectorAll('[data-tool-status="failed"]')).toHaveLength(1)
 
-    fireEvent.click(screen.getByRole("button", { name: "Show 2 earlier steps" }))
-    expect(screen.getByRole("button", step(2))).toBeInTheDocument()
-    expect(screen.getByRole("button", step(3))).toBeInTheDocument()
     expect(screen.queryByRole("button", { name: /earlier steps/ })).toBeNull()
   })
 
@@ -1911,7 +1909,7 @@ describe("ToolCallCard sectioned Bash commands", () => {
     expect(screen.queryByText("1 read · 1 search · 1 run · 1 write")).toBeNull()
   })
 
-  it("exposes an earlier section failure before opening a shell call that returned success", () => {
+  it("keeps a successful shell result successful while retaining section diagnostics", () => {
     const swallowed: ToolCall = {
       ...makeToolCall("Bash", { command: "echo ---A; cat src/missing.ts; echo ---B; ls src" }),
       result: "---A\ncat: src/missing.ts: No such file or directory\n---B\nApp.tsx",
@@ -1921,16 +1919,15 @@ describe("ToolCallCard sectioned Bash commands", () => {
 
     const disclosure = screen.getByRole("button", { name: /Run command details/ })
     expect(disclosure).toHaveAttribute("aria-expanded", "false")
-    expect(within(disclosure).getByText("Failed")).toBeInTheDocument()
-    expect(disclosure).toHaveAccessibleDescription(/failed/i)
-    expect(within(disclosure).getByText("Ran")).toHaveClass("text-destructive")
-    expect(disclosure.querySelector("[data-tool-status]")).toHaveAttribute("data-tool-status", "failed")
+    expect(within(disclosure).queryByText("Failed")).toBeNull()
+    expect(within(disclosure).getByText("Ran")).not.toHaveClass("text-destructive")
+    expect(disclosure.querySelector("[data-tool-status]")).toHaveAttribute("data-tool-status", "completed")
 
     fireEvent.click(disclosure)
     expect(within(screen.getByRole("button", { name: /A section/ })).getByText("Failed")).toHaveClass("text-destructive")
   })
 
-  it("counts an earlier section failure in a collapsed activity group", () => {
+  it("does not infer an aggregate failure from text inside a successful command", () => {
     const swallowed: ToolCall = {
       ...makeToolCall("Bash", { command: "echo ---A; cat src/missing.ts; echo ---B; ls src" }),
       id: "sectioned-shell",
@@ -1945,8 +1942,7 @@ describe("ToolCallCard sectioned Bash commands", () => {
 
     const disclosure = screen.getByRole("button", { name: /Expand 2 tool calls/ })
     expect(disclosure).toHaveAttribute("aria-expanded", "false")
-    expect(within(disclosure).getByText("1 failed")).toHaveClass("text-destructive")
-    expect(disclosure).toHaveAccessibleDescription("1 failed")
+    expect(within(disclosure).queryByText("1 failed")).toBeNull()
     expect(screen.queryByRole("button", { name: /Run command details/ })).toBeNull()
   })
 

@@ -18,6 +18,7 @@ import { cn } from "@/lib/utils"
 import type { ProjectScopeOption } from "./projectScope"
 
 interface ProjectScopePickerProps {
+  nativeNavigation?: boolean
   options: ProjectScopeOption[]
   /** The focused project's group key, or null for every project. */
   value: string | null
@@ -81,6 +82,7 @@ function waitingElsewhere(options: ProjectScopeOption[], value: string | null): 
  * shows which.
  */
 export function ProjectScopePicker({
+  nativeNavigation = false,
   options,
   value,
   focused,
@@ -103,6 +105,11 @@ export function ProjectScopePicker({
     onChange(key)
     setOpen(false)
   }
+
+  if (nativeNavigation) return <div className={cn("flex h-12 shrink-0 items-center gap-1 px-3", className)}>
+    <span className="min-w-0 flex-1 text-sm font-medium">Chats</span>
+    <div className="electron-no-drag flex items-center gap-0.5">{children}</div>
+  </div>
 
   const trigger = (
     <PopoverTrigger

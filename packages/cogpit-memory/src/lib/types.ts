@@ -516,6 +516,7 @@ export interface ToolCall {
   resultRef?: ElidedResult
   /** Binary images returned by a tool, when the provider persists them. */
   resultImages?: ImageBlock[]
+  exitCode?: number
   isError: boolean
   awaitingReview?: boolean
   fileDiffs?: ToolFileDiff[]

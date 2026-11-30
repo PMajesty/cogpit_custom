@@ -116,6 +116,8 @@ function startNotifier(feedUrl: string): () => Promise<unknown> {
 
 export function initUpdater(): void {
   ipcMain.handle("update:get-state", () => state)
+  // This local navigation build is restored or updated explicitly with its backup.
+  if (process.env.COGPIT_CODEX_SIDEBAR === "1") return
   if (!app.isPackaged) return
 
   // Points every installer at a generic feed instead of the GitHub release, e.g. a mirror or a local QA server.

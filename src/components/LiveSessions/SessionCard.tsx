@@ -37,6 +37,7 @@ import { isRecentlyActive } from "@/lib/sessionActivity"
 const EMPTY_NAMES: Record<string, string> = {}
 
 type SessionCardProps = SessionRowProps & {
+  compact?: boolean
   projectLabel?: string
   /** Where the project's icon comes from; the card falls back to a folder. */
   projectPath?: string
@@ -104,6 +105,7 @@ export const SessionCard = memo(function SessionCard({
   lineage,
   sessionNames = EMPTY_NAMES,
   activeSessionKey = null,
+  compact = false,
 }: SessionCardProps) {
   const {
     isLive,
@@ -131,6 +133,9 @@ export const SessionCard = memo(function SessionCard({
   const hasTeamToggle = Boolean(teammateCount) && Boolean(onToggleTeammates)
   const hasPullRequests = Boolean(s.matchedPullRequestNumber) || Boolean(s.pullRequests?.length)
   const hasFooter = canResume || hasTeamToggle || hasPullRequests
+  const isCompact = compact && !hasFooter && !crew
+  const working = ["thinking", "tool_use", "processing", "compacting", "awaiting_agents"].includes(s.agentStatus ?? "")
+  const waiting = s.agentStatus === "deferred"
 
   const statusBoard = useStatusLinkBoard(s.sessionId)
   // The hover actions take the bottom corner unless a crew or a status line ends the card there.
@@ -154,7 +159,8 @@ export const SessionCard = memo(function SessionCard({
       data-session-card
       data-archived={isArchived || undefined}
       className={cn(
-        "motion-list-item list-row-lazy group relative flex flex-col rounded-lg transition-colors",
+        "group relative flex flex-col rounded-lg transition-colors",
+        !compact && "motion-list-item list-row-lazy",
         isActiveSession ? "bg-accent" : "hover:bg-accent/60",
         isArchived && "opacity-60 hover:opacity-100 focus-within:opacity-100",
       )}
@@ -188,9 +194,10 @@ export const SessionCard = memo(function SessionCard({
               onBlur={onHoverEnd}
               aria-current={isActiveSession ? "true" : undefined}
               className={cn(
-                "flex w-full flex-col gap-1 rounded-lg px-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                lineage ? "pt-1" : "pt-2",
-                hasFooter || crew ? "pb-1.5" : "pb-2",
+                "flex w-full flex-col rounded-lg px-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                isCompact ? "py-1.5" : "gap-1",
+                !isCompact && (lineage ? "pt-1" : "pt-2"),
+                !isCompact && (hasFooter || crew ? "pb-1.5" : "pb-2"),
               )}
             />
           }
@@ -212,8 +219,11 @@ export const SessionCard = memo(function SessionCard({
           >
             {headline}
           </span>
+          {isCompact && <span title={waiting ? "Waiting for input" : working ? "Working" : "Idle"} aria-label={waiting ? "Waiting for input" : working ? "Working" : "Idle"} className={cn("inline-flex shrink-0 items-center gap-1 self-center text-[10px] tabular-nums", waiting ? "text-amber-400" : working ? "text-emerald-400" : "text-muted-foreground")}>
+            <span className={cn("size-1.5 rounded-full", waiting ? "bg-amber-400" : working ? "bg-emerald-400 animate-pulse" : "bg-muted-foreground/40")} />{waiting ? "Waiting" : working ? "Working" : "Idle"}
+          </span>}
         </span>
-        <span className="flex flex-wrap items-center gap-x-2 gap-y-1 pl-3.5 text-[11px] text-muted-foreground">
+        <span className={cn("flex flex-wrap items-center gap-x-2 gap-y-1 pl-3.5 text-[11px] text-muted-foreground", isCompact && "hidden")}>
           {projectEyebrow && (
             <span data-session-project className="flex min-w-0 items-center gap-1">
               <ProjectFavicon
@@ -282,7 +292,7 @@ export const SessionCard = memo(function SessionCard({
         </TooltipContent>
       </Tooltip>
 
-      {statusBoard && <SessionStatusLine board={statusBoard} />}
+      {statusBoard && !isCompact && <SessionStatusLine board={statusBoard} />}
 
       {hasFooter && (
         <div className="flex flex-wrap items-center gap-1.5 px-2.5 pb-2 pl-6">

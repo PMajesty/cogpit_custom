@@ -1,3 +1,5 @@
+> **Cogpit Custom** — an unofficial Windows customization based on upstream v3.8.2. See [custom setup, changes, and validation](CUSTOMIZATIONS.md). The upstream documentation follows below.
+
 <h1 align="center">Cogpit</h1>
 
 <p align="center"><strong>Your coding agents, in one workspace.</strong></p>

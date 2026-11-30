@@ -22,7 +22,7 @@ const SOURCES = [
 ] as const
 
 function render(from: string): string {
-  const body = readFileSync(join(ROOT, from), "utf8").replace(/^---\n[\s\S]*?\n---\n+/, "")
+  const body = readFileSync(join(ROOT, from), "utf8").replace(/\r\n/g, "\n").replace(/^---\n[\s\S]*?\n---\n+/, "")
   return `<!-- Generated from ${from} by scripts/sync-cogpit-skill.ts. Edit the source, then run \`bun run sync-cogpit-skill\`. -->\n\n${body}`
 }
 
@@ -32,7 +32,7 @@ const KIT_END = "<!-- view-kit:end -->"
 /** references/views.md with the region between its markers rewritten from the kit's module docs. */
 function renderViews(): { to: string; path: string; content: string } {
   const path = join(SKILL, "references/views.md")
-  const source = readFileSync(path, "utf8")
+  const source = readFileSync(path, "utf8").replace(/\r\n/g, "\n")
   const start = source.indexOf(KIT_START)
   const end = source.indexOf(KIT_END)
   if (start === -1 || end < start) throw new Error(`references/views.md needs the ${KIT_START} and ${KIT_END} markers`)
@@ -49,7 +49,7 @@ function skillFiles(directory: string, prefix = ""): [string, string][] {
     if (entry.isDirectory()) return skillFiles(join(directory, entry.name), `${name}/`)
     if (!entry.name.endsWith(".md")) return []
     const generated = references.find((file) => file.to === name)
-    return [[name, generated?.content ?? readFileSync(join(directory, entry.name), "utf8")]]
+    return [[name, generated?.content ?? readFileSync(join(directory, entry.name), "utf8").replace(/\r\n/g, "\n")]]
   })
 }
 

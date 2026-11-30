@@ -1,6 +1,6 @@
 import type { ThinkingBlock, ToolCall } from "../../shared/session/types"
 import { getCommandText, getToolPresentation } from "../../shared/session/toolSummary"
-import { analyzeSection, parseSectionedCommand } from "./sectionedCommand"
+import { extractCodexExecInvocations, extractJsStringPropertyValues, isCodexExecCall } from "../../shared/session/codex-exec"
 import { describeCrewCall } from "./crewCommands"
 import type { ActivityItem } from "./timelineHelpers"
 
@@ -59,10 +59,21 @@ function operationLabel(toolCall: ToolCall): string {
 }
 
 export function toolCallFailed(toolCall: ToolCall): boolean {
-  if (toolCall.isError) return true
-  const command = getCommandText(toolCall.input)
-  if (!command || toolCall.result === null || getToolPresentation(toolCall).styleName !== "Bash") return false
-  return parseSectionedCommand(command, toolCall.result)?.some((section) => analyzeSection(section).failed) ?? false
+  return toolCall.isError && !toolCallNoMatches(toolCall)
+}
+
+/** rg uses exit 1 for an empty search. Keep genuine errors and multi-command batches failed. */
+export function toolCallNoMatches(toolCall: ToolCall): boolean {
+  if (toolCall.exitCode !== 1) return false
+  let command = getCommandText(toolCall.input)
+  if (!command && isCodexExecCall(toolCall)) {
+    const calls = extractCodexExecInvocations(String(toolCall.input.raw ?? toolCall.input.code ?? ""))
+    if (calls.length !== 1 || !/(?:^|[._])exec_command$/.test(calls[0].name)) return false
+    command = extractJsStringPropertyValues(calls[0].argumentSource, "cmd")[0] ?? ""
+  }
+  if (!/^\s*rg(?:\.exe)?\s/.test(command) || /\$\(|`/.test(command)) return false
+  const unquoted = command.replace(/'(?:[^']|'')*'|"(?:\\.|[^"\\])*"/g, "")
+  return !/[;&|\r\n<>]/.test(unquoted)
 }
 
 export function summarizeToolActivity(
@@ -71,7 +82,7 @@ export function summarizeToolActivity(
 ): ToolActivitySummary {
   const counts = new Map<string, { count: number; nouns?: [string, string] }>()
   const summary: ToolActivitySummary = {
-    total: toolCalls.length,
+    total: 0,
     completed: 0,
     awaitingReview: 0,
     failed: 0,
@@ -81,8 +92,14 @@ export function summarizeToolActivity(
     text: "",
   }
 
+  const failedOperations = new Set<string>()
   for (const toolCall of toolCalls) {
-    if (toolCallFailed(toolCall)) summary.failed++
+    const failed = toolCallFailed(toolCall)
+    const operationId = toolCall.id.replace(/:(?:patch|file)-\d+.*$/, "")
+    if (failed && failedOperations.has(operationId)) continue
+    if (failed) failedOperations.add(operationId)
+    summary.total++
+    if (failed) summary.failed++
     else if (toolCall.awaitingReview) summary.awaitingReview++
     else if (toolCall.result !== null) summary.completed++
     else if (isAgentActive) summary.running++

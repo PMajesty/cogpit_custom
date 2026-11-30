@@ -1,0 +1,46 @@
+import { ChevronRight, Folder, Pin, Plus } from "lucide-react"
+import { Button } from "@/components/ui/button"
+import { useLocalStorage } from "@/hooks/useLocalStorage"
+import { useDeviceScopedKey } from "@/contexts/DevicePaneContext"
+import type { CodexSidebarData } from "../../../shared/contracts/codexSidebar"
+import { SessionCardList, type SessionListSharedProps } from "./SessionCardList"
+import type { ActiveSessionInfo } from "./types"
+import { canonicalThreadId, codexProjectFor } from "./codexSidebarGroups"
+
+export function CodexProjectList({ data, sessions, onNewFolder, ...props }: SessionListSharedProps & {
+  data: CodexSidebarData
+  sessions: ActiveSessionInfo[]
+  onNewFolder?: (cwd: string) => void
+}) {
+  const [closed, setClosed] = useLocalStorage<string[]>(useDeviceScopedKey("codex-collapsed-projects"), [])
+  const pinned = data.pinned.flatMap((id) => sessions.filter((s) => !s.archived && canonicalThreadId(s.fileName, data) === id))
+  const pinnedIds = new Set(pinned.map((s) => s.sessionId))
+  const unpinned = sessions.filter((s) => !pinnedIds.has(s.sessionId))
+  const list = (items: ActiveSessionInfo[]) => <SessionCardList {...props} sessions={items} showProject={false} hideRecency compact groupCrews older={{ canLoad: false, loading: false, load: () => {} }} />
+  return <div className="flex flex-col gap-3" aria-label="Projects and chats">
+    {pinned.length > 0 && <section aria-label="Pinned chats">
+      <div className="mb-1 flex items-center gap-2 px-2 text-xs text-muted-foreground"><Pin className="size-3" />Pinned</div>
+      {list(pinned)}
+    </section>}
+    <section aria-label="Projects">
+      <div className="mb-1 px-2 text-xs text-muted-foreground">Projects</div>
+      {data.projects.map((project) => {
+        const items = unpinned.filter((s) => codexProjectFor(s, data) === project.path)
+        const open = !closed.includes(project.path)
+        return <div key={project.path}>
+          <div className="group flex items-center">
+            <button type="button" className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent" aria-expanded={open} onClick={() => setClosed(open ? [...closed, project.path] : closed.filter((path) => path !== project.path))}>
+              <ChevronRight className={`size-3 shrink-0 transition-transform ${open ? "rotate-90" : ""}`} /><Folder className="size-4 shrink-0 text-muted-foreground" /><span className="truncate">{project.label}</span><span className="ml-auto text-xs text-muted-foreground">{items.length || ""}</span>
+            </button>
+            {onNewFolder && <Button variant="ghost" size="icon-sm" aria-label={`New chat in ${project.label}`} onClick={() => onNewFolder(project.path)}><Plus className="size-3" /></Button>}
+          </div>
+          {open && items.length > 0 && <div className="ml-4 border-l pl-1">{list(items)}</div>}
+        </div>
+      })}
+    </section>
+    <section aria-label="Other chats">
+      <div className="mb-1 px-2 text-xs text-muted-foreground">Chats</div>
+      {list(unpinned.filter((s) => codexProjectFor(s, data) === null))}
+    </section>
+  </div>
+}

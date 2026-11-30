@@ -24,7 +24,7 @@ import { Button } from "@/components/ui/button"
 import { LiveElapsed } from "./AgentStatusIndicator"
 import { collectActivity, segmentActivity, type ActivityItem } from "@/lib/timelineHelpers"
 import { isReaderPrompt, promptSource, type PromptSource } from "@/lib/userMessageContent"
-import { InverseColorScheme } from "@/components/InverseColorScheme"
+import { useSessionNames } from "@/hooks/useSessionNames"
 import { getUserMessageImages, getUserMessageText } from "../../../shared/session/parser"
 import { useAppContext } from "@/contexts/AppContext"
 import { DisclosureScope, revealedBlock, useDisclosureKey, useIsActiveTurn, useRevealTarget, useTimelineState } from "./disclosure"
@@ -42,7 +42,7 @@ import { planTurnFold, turnFoldLabel } from "@/lib/turnFold"
 // ── Style constants ──────────────────────────────────────────────────────────
 
 /** What the reader sent: their side of the conversation, set apart on the right. */
-const READER_BUBBLE = "ml-auto w-fit max-w-[min(85%,44rem)] rounded-2xl rounded-tr-md bg-background px-4 py-2.5 text-foreground"
+const READER_BUBBLE = "ml-auto w-fit max-w-[min(85%,44rem)] rounded-2xl rounded-tr-md border border-border/60 bg-muted px-4 py-2.5 text-foreground"
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -212,21 +212,16 @@ const TurnSectionInner = memo(function TurnSectionInner({
     hasEditToolCalls(turn.toolCalls, cwd) ||
     turn.subAgentActivity.some((msg) => hasEditToolCalls(msg.toolCalls, cwd))
 
-  const foldPhase = isTurnDone ? "settled" : "working"
   const foldPlan = useMemo(
-    () => planTurnFold(turn.contentBlocks, foldPhase, openQuestionId),
-    [foldPhase, openQuestionId, turn.contentBlocks],
+    () => planTurnFold(turn.contentBlocks, "settled", openQuestionId),
+    [openQuestionId, turn.contentBlocks],
   )
-  // Undefined follows the global setting. A click becomes a local override,
-  // so the disclosure never ignores the user while "expand all" is active.
-  // A turn first mounted mid-work is pinned open: the reader is watching it,
-  // and the settle that follows must not fold it under them. The store keeps
-  // that first decision when the row remounts.
+  // Loading and live-status refreshes do not change the reader's disclosure choice.
   const [workExpanded, setWorkExpanded] = useTimelineState<boolean | undefined>(
     useDisclosureKey("work"),
-    () => isTurnDone ? undefined : true,
+    undefined,
   )
-  const workVisible = workExpanded ?? (expandAll || !isTurnDone)
+  const workVisible = workExpanded ?? expandAll
 
   const { leadingBlocks, trailingBlocks } = useMemo(() => {
     if (!foldPlan.foldable) {
@@ -401,14 +396,19 @@ function TurnActions({ index, branchCount, isMobile, onRestoreToHere, onOpenBran
  */
 function ReaderBubble({ messageKey, children }: { messageKey: string; children: React.ReactNode }) {
   return (
-    <InverseColorScheme data-reader-prompt={messageKey} className={READER_BUBBLE}>
+    <div data-reader-prompt={messageKey} className={READER_BUBBLE}>
       {children}
-    </InverseColorScheme>
+    </div>
   )
 }
 
 /** A prompt nobody typed: a session reporting back, a background task or a teammate. */
 function GeneratedPrompt({ source, content, timestamp }: { source: PromptSource; content: UserContent; timestamp: string }) {
+  const { names } = useSessionNames()
+  if (source.kind === "agent") return <div data-cross-chat-message className="my-2 rounded-lg border border-sky-500/30 bg-sky-500/5 p-3">
+    <div className="mb-2 text-xs font-semibold text-sky-400">Agent message · From {names[source.sender] ?? source.sender}</div>
+    <UserMessage content={source.body} timestamp={timestamp} compact />
+  </div>
   if (source.kind === "wakeup") {
     return (
       <div className="-mx-2">
@@ -423,7 +423,7 @@ function GeneratedPrompt({ source, content, timestamp }: { source: PromptSource;
       </div>
     )
   }
-  return <UserMessage content={content} timestamp={timestamp} compact />
+  return <div className="my-2 rounded-lg border-l-2 border-sky-500/50 bg-sky-500/5 px-3 py-2"><UserMessage content={content} timestamp={timestamp} compact /></div>
 }
 
 /**
@@ -463,7 +463,7 @@ function TurnPrompt({
     )
   }
 
-  if (source.kind === "silent") return <TurnActions {...actions} />
+  if (source.kind === "silent") return null
 
   // Nobody typed these, so they carry no hover row: Restore stays on the
   // context menu, and only branches, which are worth knowing about, show.

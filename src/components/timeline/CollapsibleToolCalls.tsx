@@ -28,14 +28,14 @@ export const CollapsibleToolCalls = memo(function CollapsibleToolCalls({
   thoughtForMs?: number
   skillMetadata?: Map<string, SkillMeta>
 }) {
-  // Null follows the calls: open while one runs, closed once they settle.
+  // Tool activity stays collapsed until the reader opens it.
   const [openOverride, setOpenOverride] = useTimelineState<boolean | null>(useDisclosureKey("group"), null)
   const panelId = useId()
   const statusId = useId()
   const summary = useMemo(() => summarizeToolActivity(toolCalls, isAgentActive), [toolCalls, isAgentActive])
   const hasInProgressCall = summary.running > 0
   const hasUserQuestion = toolCalls.some((call) => call.name === "AskUserQuestion")
-  const isOpen = expandAll || hasUserQuestion || (openOverride ?? hasInProgressCall)
+  const isOpen = expandAll || hasUserQuestion || (openOverride ?? false)
   const tailOnly = openOverride === null && hasInProgressCall && !expandAll && !hasUserQuestion
   const entries = useMemo(() => toolActivityEntries(toolCalls, activityItems), [toolCalls, activityItems])
   const tail = useMemo(() => visibleToolActivity(entries, tailOnly, isAgentActive), [entries, tailOnly, isAgentActive])

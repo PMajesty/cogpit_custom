@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest"
 import { renderHook, act } from "@testing-library/react"
-import { useSessionSelector, useSessionState } from "@/hooks/useSessionState"
+import { createSessionStore, useShownSession, useSessionSelector, useSessionState } from "@/hooks/useSessionState"
 import type { SessionState } from "@/hooks/useSessionState"
 import type { SessionSource } from "@/lib/sessionSource"
 import { makeToolCall, makeTurn } from "@/__tests__/fixtures"
@@ -63,6 +63,15 @@ function dispatch(hook: ReturnType<typeof renderState>, ...actions: Parameters<t
 // ── Initial State ───────────────────────────────────────────────────────
 
 describe("useSessionState", () => {
+  it("switches transcript identity together with the chat controls", () => {
+    const store = createSessionStore(makeSession({ sessionId: "previous" }))
+    const seen: Array<string | undefined> = []
+    renderHook(() => { const shown = useShownSession(store); seen.push(shown.session?.sessionId); return shown })
+    seen.length = 0
+    act(() => store.dispatch({ type: "LOAD_SESSION", session: makeSession({ sessionId: "next" }), source: makeSource(), isMobile: false }))
+    expect(seen.length).toBeGreaterThan(0)
+    expect(seen.every(id => id === "next")).toBe(true)
+  })
   describe("the shell state and the store", () => {
     it("does not re-render its caller for a streamed batch, only for what the shell shows", () => {
       let renders = 0

@@ -301,6 +301,18 @@ describe("parseSubagentJsonl", () => {
 })
 
 describe("useSubagentContent", () => {
+  it("keeps logical agent paths as inline messages instead of repeatedly fetching an invalid transcript", () => {
+    api.fetch.mockClear()
+    const message: SubAgentMessage = {
+      agentId: "/root/reviewer", agentName: "reviewer", subagentType: null, type: "assistant", content: null,
+      toolCalls: [], thinking: [], text: [], timestamp: "2026-03-01T19:00:00Z", tokenUsage: null, model: null,
+      isBackground: true, status: "async_launched",
+    }
+    const { result } = renderHook(() => useSubagentContent([message], true))
+    expect(api.fetch).not.toHaveBeenCalled()
+    expect(result.current.enrichedMessages).toEqual([message])
+    expect(result.current.isLoading).toBe(false)
+  })
   it("loads a finished agent's return from its transcript tail and keeps the launch stats on the first loaded message", async () => {
     const assistant = (text: string, model: string) => JSON.stringify({
       type: "assistant",

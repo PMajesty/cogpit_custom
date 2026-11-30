@@ -1287,6 +1287,7 @@ function walkCodexRecords(
       const output = parsedOutput.text
       toolCall.result = output
       toolCall.isError = parsedOutput.isError
+      if (parsedOutput.exitCode !== undefined) toolCall.exitCode = parsedOutput.exitCode
       if (parsedOutput.images) toolCall.resultImages = parsedOutput.images
       pendingToolCalls.delete(payload.call_id)
 
@@ -1403,7 +1404,7 @@ function walkCodexRecords(
 
     if (payload.type === "custom_tool_call_output" && typeof payload.call_id === "string") {
       const callId = payload.call_id as string
-      const { text, isError, images } = parseCustomToolOutput(payload.output)
+      const { text, isError, images, exitCode } = parseCustomToolOutput(payload.output)
 
       // Check if this is an apply_patch result (maps to multiple per-file calls)
       const patchCalls = patchCallIds.get(callId)
@@ -1426,6 +1427,7 @@ function walkCodexRecords(
       if (toolCall) {
         toolCall.result = text
         toolCall.isError = isError
+        if (exitCode !== undefined) toolCall.exitCode = exitCode
         if (images) toolCall.resultImages = images
         pendingToolCalls.delete(callId)
       }

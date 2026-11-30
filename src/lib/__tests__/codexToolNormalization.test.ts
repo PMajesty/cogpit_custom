@@ -36,6 +36,12 @@ describe("normalizeFunctionName", () => {
 })
 
 describe("hasFailedExit", () => {
+  it("does not mistake quoted source and stdout for the shell wrapper's result", () => {
+    expect(hasFailedExit('expect(output).toBe("Process exited with code 17")')).toBe(false)
+    expect(hasFailedExit('Output:\nProcess exited with code 17')).toBe(false)
+    expect(hasFailedExit('Chunk ID: x\nWall time: 0.1 seconds\nProcess exited with code 0\nFinal output:\nProcess exited with code 17')).toBe(false)
+    expect(hasFailedExit('Exit code: -1')).toBe(true)
+  })
   it("honors explicit process exit codes", () => {
     expect(hasFailedExit("Process exited with code 0\nerror appears in a successful log")).toBe(false)
     expect(hasFailedExit("Process exited with code 17")).toBe(true)
@@ -86,11 +92,11 @@ describe("parseCustomToolOutput boundaries", () => {
     expect(parseCustomToolOutput(JSON.stringify({
       output: "error appears in a successful diagnostic",
       metadata: { exit_code: 0 },
-    }))).toEqual({ text: "error appears in a successful diagnostic", isError: false })
+    }))).toEqual({ text: "error appears in a successful diagnostic", isError: false, exitCode: 0 })
     expect(parseCustomToolOutput(JSON.stringify({
       output: "no diagnostic text",
       metadata: { exit_code: 2 },
-    }))).toEqual({ text: "no diagnostic text", isError: true })
+    }))).toEqual({ text: "no diagnostic text", isError: true, exitCode: 2 })
   })
 
   it("falls back safely for malformed JSON and unsupported values", () => {
@@ -138,8 +144,8 @@ describe("parseCustomToolOutput boundaries", () => {
   it("honors explicit errors and top-level exit codes", () => {
     expect(parseCustomToolOutput({ content: [], isError: true })).toEqual({ text: "", isError: true })
     expect(parseCustomToolOutput({ output: "No matching resource", is_error: true })).toEqual({ text: "No matching resource", isError: true })
-    expect(parseCustomToolOutput({ output: "error in diagnostic sample", exit_code: 0 })).toEqual({ text: "error in diagnostic sample", isError: false })
-    expect(parseCustomToolOutput({ output: "Stopped", exit_code: 2 })).toEqual({ text: "Stopped", isError: true })
+    expect(parseCustomToolOutput({ output: "error in diagnostic sample", exit_code: 0 })).toEqual({ text: "error in diagnostic sample", isError: false, exitCode: 0 })
+    expect(parseCustomToolOutput({ output: "Stopped", exit_code: 2 })).toEqual({ text: "Stopped", isError: true, exitCode: 2 })
   })
 
   it("reads exit codes out of chunked exec results", () => {

@@ -49,6 +49,17 @@ describe("UserMessage — teammate-message rendering", () => {
 })
 
 describe("UserMessage — image attachments", () => {
+  it("uses lazy small previews for native file attachments and opens the original on demand", () => {
+    render(<UserMessage content={'# Files mentioned by the user:\n\n## shot.png: C:/Users/user/Temp/shot.png\nImage attachment: true\n\n## My request:\nCheck the screenshot.'} timestamp="" />)
+    const preview = screen.getByRole("img", { name: "Attached image 1" })
+    expect(preview).toHaveAttribute("loading", "lazy")
+    expect(preview).toHaveAttribute("decoding", "async")
+    expect(preview.getAttribute("src")).not.toContain("full=1")
+    expect(screen.queryByText("Files mentioned by the user:")).toBeNull()
+    expect(screen.getByText("Check the screenshot.")).toBeInTheDocument()
+    fireEvent.click(screen.getByRole("button", { name: "Open Attached image 1" }))
+    expect(document.querySelector('img[src$="full=1"]')).toBeInTheDocument()
+  })
   it("renders base64 image blocks as clickable thumbnails", () => {
     render(
       <UserMessage

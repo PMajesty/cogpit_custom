@@ -25,6 +25,15 @@
 
 ## What the user sees
 
+With `COGPIT_CODEX_SIDEBAR=1`, the local custom build uses native Codex
+projects/pins, muted sent bubbles and labeled cross-chat deliveries. Automatic
+goal-continuation prompts are hidden. Tool work stays folded until opened;
+the latest answer and unanswered questions remain visible. Native screenshot
+attachments use cached lazy previews and open their originals on click.
+Turn-completion events remain in history without a popup; actual pending
+interactions keep their attention behavior. See `CUSTOMIZATIONS.md` in the
+source checkout for the local setup and its limits.
+
 - Your replies render as Markdown. Your tool calls, command output and diffs
   appear in the timeline under each turn, so a reply does not need to repeat
   them.

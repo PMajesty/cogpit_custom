@@ -107,11 +107,18 @@ async function sweep(): Promise<void> {
     if (!present.has(filePath)) known.delete(filePath)
   }
 
-  for (const alert of tracker.alerts(snapshots)) {
+  const notifiable = snapshots.map(session => {
+    if (session.status !== "deferred" || session.agentKind !== "codex" || process.env.COGPIT_CODEX_SIDEBAR !== "1") return session
+    const id = session.threadId
+    const runtime = runtimeFor("codex", session.instanceId)
+    const blocked = id && (runtime.listPendingApprovals(id).length || runtime.listPendingQuestions(id).length || runtime.listPendingPlans?.(id).length)
+    return blocked ? session : { ...session, status: "processing" as const }
+  })
+  for (const alert of tracker.alerts(notifiable)) {
     deliverNotification(
       {
         title: await titleFor(alert.session),
-        body: alert.reason === "permission" ? "Needs your attention" : "Waiting for your input",
+        body: alert.reason === "permission" ? "Needs your attention" : "Turn completed",
         nav: { sessionId: alert.session.urlId, dirName: alert.session.dirName },
       },
       alert.reason,

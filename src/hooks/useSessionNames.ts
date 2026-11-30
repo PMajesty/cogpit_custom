@@ -1,4 +1,5 @@
-import { useSyncExternalStore } from "react"
+import { useMemo, useSyncExternalStore } from "react"
+import { useCodexSidebar } from "./useCodexSidebar"
 import { createNameStore } from "@/lib/nameStore"
 
 interface SessionNamesResult {
@@ -12,5 +13,8 @@ export const rename = store.rename
 
 export function useSessionNames(): SessionNamesResult {
   const names = useSyncExternalStore(store.subscribe, store.getSnapshot)
-  return { names, rename }
+  const native = useCodexSidebar()
+  const nativeNames = native?.names
+  const combined = useMemo(() => ({ ...nativeNames, ...names }), [nativeNames, names])
+  return { names: combined, rename }
 }

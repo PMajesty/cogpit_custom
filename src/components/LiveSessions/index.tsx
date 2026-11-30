@@ -37,6 +37,9 @@ import { foldCrewRows, memberStatus, type CrewPendingInput } from "./crew"
 import { AttentionStrip } from "./AttentionStrip"
 import { LiveSessionsFeedback, SessionListOptions, SessionSearchField } from "./LiveSessionsChrome"
 import { SessionCardList, type SessionListSharedProps } from "./SessionCardList"
+import { CodexProjectList } from "./CodexProjectList"
+import { codexSidebarSessions } from "./codexSidebarGroups"
+import { useCodexSidebar } from "@/hooks/useCodexSidebar"
 import { ProjectScopePicker } from "./ProjectScopePicker"
 import { NewSessionButton } from "./NewSessionButton"
 import { mergeSessions, projectScopeOptions, scopeSessions } from "./projectScope"
@@ -390,9 +393,13 @@ export const LiveSessions = memo(function LiveSessions({ activeSessionKey, onSel
     onResumeSession: canUseTerminal ? handleResumeSession : undefined,
   }
 
+  const nativeSidebar = useCodexSidebar()
+  const nativeSessions = nativeSidebar ? codexSidebarSessions(filteredSessions, nativeSidebar, showArchived || searching, projectScope === null && !searching) : filteredSessions
+
   return (
     <div className="flex h-full min-h-0 flex-col" onKeyDown={searching ? handleSearchKeyDown : undefined}>
       <ProjectScopePicker
+        nativeNavigation={Boolean(nativeSidebar)}
         className={cn(!isMobile && "electron-drag window-inset-start")}
         options={scopeOptions}
         value={projectScope}
@@ -478,7 +485,7 @@ export const LiveSessions = memo(function LiveSessions({ activeSessionKey, onSel
             onRetry={pullRequestResults.error ? pullRequestResults.refresh : fetchData}
           />
 
-          {showAttentionStrip && (
+          {showAttentionStrip && !nativeSidebar && (
             <AttentionStrip
               groups={attention}
               activeSessionKey={activeSessionKey}
@@ -493,9 +500,9 @@ export const LiveSessions = memo(function LiveSessions({ activeSessionKey, onSel
             />
           )}
 
-          <SessionCardList
+          {nativeSidebar && projectScope === null && !searching ? <CodexProjectList {...sessionListProps} data={nativeSidebar} sessions={nativeSessions} onNewFolder={onNewFolder} /> : <SessionCardList
             {...sessionListProps}
-            sessions={filteredSessions}
+            sessions={nativeSessions}
             pendingSession={showPendingSession ? pendingSession : null}
             showProject={projectScope === null}
             groupCrews={groupCrews}
@@ -508,9 +515,13 @@ export const LiveSessions = memo(function LiveSessions({ activeSessionKey, onSel
               loading: older.loading,
               load: older.load,
             }}
-          />
+          />}
 
           <ConversationSearchResults response={conversationSearch.response} onSelectSession={onSelectSession} onOpenQuoteSource={onOpenQuoteSource} />
+          {nativeSidebar && <>
+            <Button variant="ghost" size="xs" className="justify-start text-muted-foreground" onClick={() => setShowArchived(!showArchived)}>{showArchived ? "Hide archived chats" : "Archived chats"}</Button>
+            {showArchived && !older.loaded && !searching && <Button variant="ghost" size="xs" disabled={older.loading} onClick={older.load}>{older.loading ? "Loading…" : "Load older chats"}</Button>}
+          </>}
         </div>
       </ScrollArea>
     </div>

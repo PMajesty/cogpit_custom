@@ -367,16 +367,16 @@ export function useSessionState(): readonly [SessionShellState, SessionStore["di
 
 /**
  * The open session as the transcript shows it. A store update always renders
- * at once, so this follows a deferred copy: a live batch or a switch renders
+ * at once, so this follows a deferred copy: a live batch renders
  * at low priority, where input or the next batch interrupts it. What counts
  * the turns comes in the same copy, so an index never meets another list. A
- * session opened onto an empty screen shows at once, as there is nothing to
- * keep on screen meanwhile.
+ * different chat shows at once, keeping its controls and transcript together.
  */
 export function useShownSession(store: SessionStore): ShownSession {
   const open = useStoreSelector(store, selectShown, shallowEqual)
   const shown = useDeferredValue(open)
-  return shown.session === null ? open : shown
+  // Keep the new chat's header, controls and transcript on the same identity.
+  return shown.session?.sessionId !== open.session?.sessionId ? open : shown
 }
 
 /**

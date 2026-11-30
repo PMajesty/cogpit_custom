@@ -4,6 +4,7 @@ import {
 } from "lucide-react"
 import type { ToolCall } from "../../../shared/session/types"
 import { cn } from "@/lib/utils"
+import { toolCallNoMatches } from "@/lib/toolActivity"
 
 export function ToolOperationIcon({ styleName }: { styleName: string }) {
   const Icon = ({
@@ -16,6 +17,7 @@ export function ToolOperationIcon({ styleName }: { styleName: string }) {
 }
 
 const TOOL_STATUS = {
+  noMatches: { label: "No matches", visible: true },
   failed: { label: "Failed", visible: true },
   awaitingReview: { label: "Awaiting review", visible: true },
   running: { label: "Running", visible: false },
@@ -24,6 +26,7 @@ const TOOL_STATUS = {
 }
 
 function statusFor(toolCall: ToolCall, failed: boolean, isAgentActive?: boolean): keyof typeof TOOL_STATUS {
+  if (toolCallNoMatches(toolCall)) return "noMatches"
   if (failed) return "failed"
   if (toolCall.awaitingReview) return "awaitingReview"
   if (toolCall.result !== null) return "completed"

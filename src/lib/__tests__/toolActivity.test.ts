@@ -33,13 +33,22 @@ function partialShellFailure(name = "Bash", commandKey = "command"): ToolCall {
 }
 
 describe("toolCallFailed", () => {
+  it("distinguishes an empty rg search from errors and compound commands", () => {
+    const search = call("rg", "exec_command", { input: { cmd: "rg -n 'Astra|Whole-app' notes.md" }, isError: true, exitCode: 1, result: "" })
+    expect(toolCallFailed(search)).toBe(false)
+    expect(toolCallFailed({ ...search, exitCode: 2 })).toBe(true)
+    expect(toolCallFailed({ ...search, input: { cmd: "rg missing notes.md; failing-command" } })).toBe(true)
+    expect(toolCallFailed({ ...search, name: "exec", input: { raw: 'text(await tools.exec_command({cmd: "rg missing notes.md"}));' } })).toBe(false)
+    expect(toolCallFailed({ ...search, name: "exec", input: { raw: 'await tools.exec_command({cmd: "rg missing notes.md"}); await tools.exec_command({cmd: "test"});' } })).toBe(true)
+  })
   it("retains an explicit failure even without output", () => {
     expect(toolCallFailed(call("failed", "Read", { isError: true, result: null }))).toBe(true)
   })
 
-  it("detects a failed command hidden by a successful final command in a shell batch", () => {
-    expect(toolCallFailed(partialShellFailure())).toBe(true)
-    expect(toolCallFailed(partialShellFailure("functions.exec_command", "cmd"))).toBe(true)
+  it("uses the tool's reported outcome instead of guessing from command output", () => {
+    expect(toolCallFailed(partialShellFailure())).toBe(false)
+    expect(toolCallFailed(partialShellFailure("functions.exec_command", "cmd"))).toBe(false)
+    expect(toolCallFailed({ ...partialShellFailure(), isError: true })).toBe(true)
   })
 
   it("does not interpret arbitrary tool output or source code as shell failures", () => {
@@ -121,10 +130,18 @@ describe("summarizeToolActivity", () => {
     })
   })
 
-  it("counts a partially failed shell batch as failed instead of completed", () => {
+  it("retains successful wrapper status when its output includes an error-looking section", () => {
     expect(summarizeToolActivity([partialShellFailure(), call("success")], true)).toMatchObject({
-      total: 2, completed: 1, failed: 1, running: 0, unavailable: 0,
+      total: 2, completed: 2, failed: 0, running: 0, unavailable: 0,
     })
+  })
+  it("counts one failed wrapper once across its synthetic file operations", () => {
+    const summary = summarizeToolActivity([
+      call("batch", "exec", { isError: true }),
+      call("batch:patch-0:file-0", "Edit", { isError: true }),
+      call("batch:patch-0:file-1", "Edit", { isError: true }),
+    ])
+    expect(summary).toMatchObject({ total: 1, failed: 1, completed: 0 })
   })
 })
 
@@ -163,12 +180,12 @@ describe("toolActivityEntries", () => {
 })
 
 describe("visibleToolActivity", () => {
-  it("keeps an earlier partially failed shell batch visible", () => {
+  it("does not pin a successful batch solely because its output resembles an error", () => {
     const entries = toolActivityEntries([
       partialShellFailure(), call("old-success"), call("one"), call("two"), call("three"),
     ])
     expect(visibleToolActivity(entries, true, true)).toEqual({
-      visible: [entries[0], ...entries.slice(-3)], hidden: 1,
+      visible: entries.slice(-3), hidden: 2,
     })
   })
 

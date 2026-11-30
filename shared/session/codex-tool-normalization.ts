@@ -53,7 +53,8 @@ export function normalizeFunctionName(rawName: string): string {
  * logs carries words like "error" that say nothing about how it ended.
  */
 export function hasFailedExit(output: string | null): boolean {
-  const exitMatch = output?.match(/Process exited with code (\d+)/)
+  const header = output?.split(/^(?:Final output|Output):\s*$/m, 1)[0].split("\n").slice(0, 8).join("\n")
+  const exitMatch = header?.match(/^(?:Process exited with code|Exit code:)\s*(-?\d+)\s*$/m)
   return exitMatch ? exitMatch[1] !== "0" : false
 }
 
@@ -121,6 +122,7 @@ export function normalizePlanToTodos(input: Record<string, unknown>): Record<str
 export interface CodexToolOutput {
   text: string
   isError: boolean
+  exitCode?: number
   images?: ImageBlock[]
 }
 
@@ -180,7 +182,7 @@ function scriptFailed(parts: readonly string[]): boolean | undefined {
     try { chunk = JSON.parse(part) } catch { continue }
     for (const entry of Array.isArray(chunk) ? chunk : [chunk]) collectExitCodes(entry, codes)
   }
-  return codes.length > 0 ? codes.some((code) => code !== 0) : undefined
+  return codes.length > 0 ? codes.some((code) => code !== 0) : false
 }
 
 /** Read function, custom-tool, and MCP output without losing structured images. */
@@ -197,7 +199,17 @@ export function parseCustomToolOutput(output: unknown): CodexToolOutput {
     : original
   const images = content === original ? original.images : [...original.images, ...content.images]
   const metadata = isObject(envelope?.metadata) ? envelope.metadata : null
-  const exitCode = metadata?.exit_code ?? envelope?.exit_code
+  const scriptCodes: number[] = []
+  if (SCRIPT_STATUS.test(original.parts[0] ?? "")) {
+    for (const part of original.parts.slice(1)) {
+      try {
+        const chunk = JSON.parse(part)
+        for (const entry of Array.isArray(chunk) ? chunk : [chunk]) collectExitCodes(entry, scriptCodes)
+      } catch { /* Plain status text. */ }
+    }
+  }
+  const headerCode = /^(?:Process exited with code|Exit code:)\s*(-?\d+)\s*$/m.exec(content.text.split(/^(?:Final output|Output):\s*$/m)[0].split("\n").slice(0, 8).join("\n"))
+  const exitCode = metadata?.exit_code ?? envelope?.exit_code ?? (scriptCodes.length === 1 ? scriptCodes[0] : headerCode ? Number(headerCode[1]) : undefined)
   const explicitError = typeof envelope?.isError === "boolean"
     ? envelope.isError
     : typeof envelope?.is_error === "boolean" ? envelope.is_error : undefined
@@ -208,6 +220,7 @@ export function parseCustomToolOutput(output: unknown): CodexToolOutput {
   return {
     text: content.text,
     isError,
+    ...(typeof exitCode === "number" ? { exitCode } : {}),
     ...(images.length > 0 ? { images } : {}),
   }
 }

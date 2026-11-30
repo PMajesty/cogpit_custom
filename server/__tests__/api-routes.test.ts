@@ -23,6 +23,8 @@ const CANONICAL_ROUTE_IDS = [
   "telemetry",
   "edition",
   "projects",
+  "codex-sidebar",
+  "codex-attachments",
   "session-send",
   "session-commands",
   "session-new",

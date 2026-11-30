@@ -14,12 +14,14 @@ import { ReservedImage } from "./ReservedImage"
  */
 export function LocalImage({
   src,
+  previewSrc,
   alt,
   id = "markdown-image",
   className,
   maxHeightRem = 24,
 }: {
   src?: string
+  previewSrc?: string
   alt?: string
   id?: string
   className?: string
@@ -72,7 +74,7 @@ export function LocalImage({
         )}
       >
         <ReservedImage
-          src={resolved}
+          src={previewSrc ?? resolved}
           alt={alt ?? ""}
           maxHeightRem={maxHeightRem}
           onError={() => setFailedSrc(resolved)}

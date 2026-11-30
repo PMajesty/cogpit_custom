@@ -169,6 +169,7 @@ export async function loadSubagentReturn(
   agentId: string,
   format: Pick<AgentFormat, "pageCuts">,
 ): Promise<SubAgentMessage[] | null> {
+  if (/[\\/]/.test(agentId)) return null
   const tailRes = await authFetch(`${transcriptUrl}?tail=1&projection=${RESULT_PROJECTION}`)
   if (!tailRes.ok) return null
   const tail = await tailRes.json() as TailResponse
@@ -231,6 +232,8 @@ export function useSubagentContent(messages: SubAgentMessage[], enabled: boolean
   // Running agents are not loaded here -- Phase 3 polling handles those.
   const agentsToLoad = useMemo(
     () => messages.filter((m) => {
+      // Logical agent paths are not transcript IDs; requesting them repeatedly returns 403.
+      if (/[\\/]/.test(m.agentId)) return false
       if (m.text.length > 0 || m.thinking.length > 0 || m.toolCalls.length > 0) return false
       return isLive ? m.durationMs != null : m.status === "async_launched"
     }),

@@ -42,3 +42,7 @@ qa-notes.md
 /core-dist
 .vitest-reports/
 test-report.json
+
+# Personal custom-mode preferences and attachment cache
+codex-sidebar.json
+/attachments/
