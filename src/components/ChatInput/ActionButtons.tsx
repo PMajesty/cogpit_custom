@@ -1,4 +1,4 @@
-import { Send, Square } from "lucide-react"
+import { Loader2, Send, Square } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip"
 import { cn } from "@/lib/utils"
@@ -18,8 +18,8 @@ export function ActionButtons({
   submitLabel = "Send message",
 }: ActionButtonsProps) {
   const { isLive, sessionSource } = useSessionControls()
-  const { chat: { isConnected, interrupt: onInterrupt } } = useSessionChatContext()
-  const showAgentControls = isConnected || isLive
+  const { chat: { isConnected, isStopping, interrupt: onInterrupt } } = useSessionChatContext()
+  const showAgentControls = isConnected || isLive || isStopping
   const agentKind = sessionSource?.agentKind ?? agentKindForDirName(sessionSource?.dirName ?? null)
   const interruptLabel = agentInterruptLabel(agentKind)
 
@@ -33,10 +33,12 @@ export function ActionButtons({
               size="icon-sm"
               className="motion-enter shrink-0 rounded-full text-warning"
               onClick={onInterrupt}
+              disabled={isStopping}
+              aria-busy={isStopping || undefined}
               aria-label={interruptLabel}
               title={interruptLabel}
             />}>
-              <Square data-icon="inline-start" className="fill-current" />
+              {isStopping ? <Loader2 className="animate-spin" /> : <Square data-icon="inline-start" className="fill-current" />}
           </TooltipTrigger>
           <TooltipContent>{interruptLabel} (Esc)</TooltipContent>
         </Tooltip>

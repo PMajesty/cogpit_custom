@@ -32,6 +32,7 @@ interface NewSessionBody {
   effort?: string
   contextWindowTokens?: number | null
   fastMode?: boolean
+  serviceTier?: string
   ultracode?: boolean
   worktreeName?: string
   mcpConfig?: string | null
@@ -79,7 +80,7 @@ export function registerCreateAndSendRoute(use: UseFn) {
       const receivedAt = Date.now()
       const {
         requestId, dirName, cwd, agent, instanceId, parentSessionId, message, images, permissions,
-        model, effort, contextWindowTokens, fastMode, ultracode, worktreeName, mcpConfig, name,
+        model, effort, contextWindowTokens, fastMode, serviceTier, ultracode, worktreeName, mcpConfig, name,
       } = body
       if (!message && (!images || !images.length)) {
         sendError(res, new RouteError(
@@ -116,6 +117,7 @@ export function registerCreateAndSendRoute(use: UseFn) {
         effort,
         contextWindowTokens,
         fastMode,
+        serviceTier,
         ultracode,
         worktreeName,
         mcpConfig,

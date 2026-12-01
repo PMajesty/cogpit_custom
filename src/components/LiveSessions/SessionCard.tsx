@@ -134,8 +134,8 @@ export const SessionCard = memo(function SessionCard({
   const hasPullRequests = Boolean(s.matchedPullRequestNumber) || Boolean(s.pullRequests?.length)
   const hasFooter = canResume || hasTeamToggle || hasPullRequests
   const isCompact = compact && !hasFooter && !crew
-  const working = ["thinking", "tool_use", "processing", "compacting", "awaiting_agents"].includes(s.agentStatus ?? "")
   const waiting = s.agentStatus === "deferred"
+  const working = isRunning && !waiting
 
   const statusBoard = useStatusLinkBoard(s.sessionId)
   // The hover actions take the bottom corner unless a crew or a status line ends the card there.

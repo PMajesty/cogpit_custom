@@ -1,4 +1,5 @@
 import { publishSessionCancellation } from "../lib/sessionCancellation"
+import { runtimeSessionId } from "../agents/runtimeSession"
 import {
   allRuntimes,
   resolveSessionAgent,
@@ -83,8 +84,10 @@ async function interactiveSession(
   if (!sessionId) return null
   const authorized = await authorizeSession(req, res, { sessionId }, "interact")
   if (authorized === null) return null
-  const { kind, instanceId } = await resolveSessionAgent(sessionId)
-  return { sessionId, runtime: runtimeFor(kind, instanceId), audit: { sessionId: authorized.sessionId, agent: kind } }
+  const { kind, instanceId, filePath } = await resolveSessionAgent(sessionId)
+  const nativeId = await runtimeSessionId(filePath, sessionId)
+  if (nativeId !== sessionId && await authorizeSession(req, res, { sessionId: nativeId }, "interact") === null) return null
+  return { sessionId: nativeId, runtime: runtimeFor(kind, instanceId), audit: { sessionId: nativeId, agent: kind } }
 }
 
 export function registerSessionManageRoutes(use: UseFn) {

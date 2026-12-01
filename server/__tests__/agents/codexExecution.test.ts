@@ -38,6 +38,16 @@ function client(overrides: Partial<CodexExecutionClient> = {}): CodexExecutionCl
 }
 
 describe("Codex execution mappings", () => {
+  it("preserves Ultrafast and explicit standard instead of reducing them to a Fast toggle", async () => {
+    const runtime = client()
+    const started = await startCodexExecution(runtime, { cwd: "/work", message: "Go", serviceTier: "ultrafast", fastMode: true })
+    expect(runtime.startThread).toHaveBeenCalledWith(expect.objectContaining({ serviceTier: "ultrafast" }))
+    expect(runtime.startTurn).toHaveBeenCalledWith(expect.objectContaining({ serviceTier: "ultrafast" }))
+    expect(started.turnModel).toMatchObject({ serviceTier: "ultrafast" })
+    await continueCodexExecution(runtime, "thread-1", { cwd: "/work", message: "Next", serviceTier: "", fastMode: true })
+    expect(runtime.resumeThread).toHaveBeenLastCalledWith("thread-1", expect.objectContaining({ serviceTier: null }))
+    expect(runtime.startTurn).toHaveBeenLastCalledWith(expect.objectContaining({ serviceTier: null }))
+  })
 
   it("waits for initialized-cwd readiness before delivering the first turn", async () => {
     const runtime = client({ startThread: vi.fn().mockResolvedValue({ thread: thread({ cwd: "/native/worktree" }) }) })

@@ -48,6 +48,7 @@ export interface CodexExecutionOptions {
   effort?: string
   contextWindowTokens?: number | null
   fastMode?: boolean
+  serviceTier?: string
   beforeFirstTurn?: (identity: { sessionId?: string; cwd: string; nativeWorktree?: boolean }) => Promise<void>
   reloadContextWindow?: boolean
   automaticHandoff?: boolean
@@ -65,6 +66,7 @@ export interface CodexTurnModel {
   model?: string
   effort?: string
   fastMode?: boolean
+  serviceTier?: string
 }
 
 export type CodexContinuationResult =
@@ -159,7 +161,7 @@ async function threadSettings(client: CodexExecutionClient, options: CodexExecut
   }
   const model = nonEmpty(options.model)
   if (model) settings.model = model
-  const tier = serviceTier(options.fastMode)
+  const tier = options.serviceTier === undefined ? serviceTier(options.fastMode) : options.serviceTier || null
   if (tier !== undefined) settings.serviceTier = tier
   const config: JsonObject = { ...await codexSessionConfig(client, options.cwd, sessionId) }
   if (options.automaticHandoff !== undefined) config["features.step_model_switching"] = true
@@ -176,12 +178,13 @@ async function threadSettings(client: CodexExecutionClient, options: CodexExecut
 function startedTurnModel(options: CodexExecutionOptions, thread: ThreadResponse): CodexTurnModel {
   const model = nonEmpty(options.model) ?? nonEmpty(thread.model)
   const effort = nonEmpty(options.effort) ?? nonEmpty(thread.reasoningEffort)
-  const tier = thread.serviceTier
-  const fastMode = options.fastMode ?? (typeof tier === "string" ? tier === serviceTier(true) : tier === null ? false : undefined)
+  const tier = options.serviceTier !== undefined ? options.serviceTier || null : options.fastMode !== undefined ? serviceTier(options.fastMode) : thread.serviceTier
+  const fastMode = typeof tier === "string" ? tier === serviceTier(true) : tier === null ? false : undefined
   return {
     ...(model ? { model } : {}),
     ...(effort ? { effort } : {}),
     ...(fastMode !== undefined ? { fastMode } : {}),
+    ...(options.serviceTier !== undefined || typeof tier === "string" && tier !== serviceTier(true) ? { serviceTier: typeof tier === "string" ? tier : "" } : {}),
   }
 }
 
@@ -195,7 +198,7 @@ function turnSettings(options: CodexExecutionOptions, isResume = false): JsonObj
   }
   const model = nonEmpty(options.model)
   const effort = nonEmpty(options.effort)
-  const tier = serviceTier(options.fastMode)
+  const tier = options.serviceTier === undefined ? serviceTier(options.fastMode) : options.serviceTier || null
   if (model) settings.model = model
   if (effort) settings.effort = effort
   if (tier !== undefined) settings.serviceTier = tier

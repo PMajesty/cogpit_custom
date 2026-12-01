@@ -62,6 +62,11 @@ function cardBody() {
 }
 
 describe("SessionCard", () => {
+  it("does not label a stopped chat Working because its transcript ends in thinking", () => {
+    renderCard({ isActive: false, agentStatus: "thinking" }, { compact: true })
+    expect(screen.getByLabelText("Idle")).toBeInTheDocument()
+    expect(screen.queryByLabelText("Working")).not.toBeInTheDocument()
+  })
   it("carries the edition's badges for the session, given the row's access", () => {
     __installEditionUiForTest({ SessionBadges: ({ access }) => <span>Badge: {access?.level}</span> })
     renderCard({ access: { level: "view", mine: false } })

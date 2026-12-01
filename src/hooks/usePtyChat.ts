@@ -24,6 +24,7 @@ interface UsePtyChatOpts {
   effort?: string
   contextWindowTokens?: number | null
   fastMode?: boolean
+  serviceTier?: string
   ultracode?: boolean
   /** The settings the user picked, which the send names so that they, not the session's stored ones, take effect. */
   settingsChange?: readonly SessionSettingField[]
@@ -43,10 +44,12 @@ interface UsePtyChatOpts {
 
 const NO_SETTINGS_CHANGE: readonly SessionSettingField[] = []
 
-export function usePtyChat({ sessionSource, parsedSessionId, cwd, permissions, onPermissionsApplied, model, effort, contextWindowTokens, fastMode, ultracode, settingsChange = NO_SETTINGS_CHANGE, onSettingsChangeSent, mcpConfig, onModelRejected, readOnly = false, onCreateSession }: UsePtyChatOpts) {
+export function usePtyChat({ sessionSource, parsedSessionId, cwd, permissions, onPermissionsApplied, model, effort, contextWindowTokens, fastMode, serviceTier, ultracode, settingsChange = NO_SETTINGS_CHANGE, onSettingsChangeSent, mcpConfig, onModelRejected, readOnly = false, onCreateSession }: UsePtyChatOpts) {
   const [status, setStatus] = useState<PtyChatStatus>("idle")
   const [error, setError] = useState<string | undefined>()
   const [pendingMessages, setPendingMessages] = useState<string[]>([])
+  const [isStopping, setIsStopping] = useState(false)
+  const stopRequestRef = useRef<Promise<void> | null>(null)
 
   // Track active requests per session so concurrent sessions work
   const activeAbortRef = useRef<AbortController | null>(null)
@@ -68,6 +71,8 @@ export function usePtyChat({ sessionSource, parsedSessionId, cwd, permissions, o
     activeAbortRef.current = null
     creatingRef.current = false
     setStatus("idle")
+    setIsStopping(false)
+    stopRequestRef.current = null
     setError(undefined)
     setPendingMessages([])
   }, [])
@@ -113,7 +118,7 @@ export function usePtyChat({ sessionSource, parsedSessionId, cwd, permissions, o
    */
   const sendMessage = useCallback(
     async (text: string, images?: Array<{ data: string; mediaType: string }>, onCreated?: ComposerCreated): Promise<boolean> => {
-      if (readOnly) return false
+      if (readOnly || stopRequestRef.current) return false
       // If there's no sessionId yet, this is a pending session — create it first
       if (!sessionId && onCreateSession) {
         setPendingMessages(prev => [...prev, text])
@@ -168,6 +173,7 @@ export function usePtyChat({ sessionSource, parsedSessionId, cwd, permissions, o
           contextWindowTokens,
           // Turned off, these go out only as a pick, to replace the stored setting.
           fastMode: fastMode || settingsChange.includes("fastMode") ? fastMode : undefined,
+          serviceTier,
           ultracode: ultracode || settingsChange.includes("ultracode") ? ultracode : undefined,
           mcpConfig: mcpConfig || undefined,
           settingsChange: settingsChange.length > 0 ? settingsChange : undefined,
@@ -217,7 +223,7 @@ export function usePtyChat({ sessionSource, parsedSessionId, cwd, permissions, o
         return false
       }
     },
-    [sessionId, agentKind, cwd, permissions, onPermissionsApplied, model, effort, contextWindowTokens, fastMode, ultracode, settingsChange, onSettingsChangeSent, mcpConfig, onModelRejected, readOnly, onCreateSession]
+    [sessionId, agentKind, cwd, permissions, onPermissionsApplied, model, effort, contextWindowTokens, fastMode, serviceTier, ultracode, settingsChange, onSettingsChangeSent, mcpConfig, onModelRejected, readOnly, onCreateSession]
   )
 
   /** Abort the in-flight HTTP request without stopping the server-side agent.
@@ -227,22 +233,40 @@ export function usePtyChat({ sessionSource, parsedSessionId, cwd, permissions, o
   }, [resetState])
 
   /** Send a stop request to the server for the current session. */
-  const sendStopRequest = useCallback(() => {
+  const sendStopRequest = useCallback(async () => {
     if (!sessionId || readOnly) return
-    authFetch("/api/interrupt-session", {
+    const res = await authFetch("/api/stop-session", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ sessionId }),
-    }).catch(() => {})
+      body: JSON.stringify({ sessionId, cancelQueued: true }),
+      signal: AbortSignal.timeout(15_000),
+    })
+    const body = await res.json().catch(() => ({}))
+    if (!res.ok || body.success !== true) throw new Error(body.error || "The stop request was not confirmed. Try again.")
   }, [sessionId, readOnly])
 
   const interrupt = useCallback(() => {
+    if (!sessionId || readOnly || stopRequestRef.current) return
+    const stoppingSessionId = sessionId
     activeAbortRef.current?.abort()
     activeAbortRef.current = null
-    sendStopRequest()
-    setStatus("idle")
-    setPendingMessages([])
-  }, [sendStopRequest])
+    setIsStopping(true)
+    setError(undefined)
+    const request = sendStopRequest().then(() => {
+      if (sessionIdRef.current !== stoppingSessionId) return
+      setStatus("idle")
+      setPendingMessages([])
+    }).catch((err: unknown) => {
+      if (sessionIdRef.current !== stoppingSessionId) return
+      setError(err instanceof Error ? `Could not stop: ${err.message}` : "Could not stop the turn")
+      setStatus("error")
+    }).finally(() => {
+      if (stopRequestRef.current !== request) return
+      stopRequestRef.current = null
+      setIsStopping(false)
+    })
+    stopRequestRef.current = request
+  }, [sessionId, readOnly, sendStopRequest])
 
   // stopAgent is semantically identical to interrupt — kept as a separate
   // export so callers can choose the name that best fits their context.
@@ -255,6 +279,7 @@ export function usePtyChat({ sessionSource, parsedSessionId, cwd, permissions, o
 
   return {
     status,
+    isStopping,
     error,
     pendingMessages,
     sendMessage,

@@ -19,6 +19,7 @@ import type { ComposerAttachment, ComposerContextItem, QuoteSource } from "../..
 // ── Chat (pty) ──────────────────────────────────────────────────────────────
 
 export interface ChatState {
+  isStopping?: boolean
   status: PtyChatStatus
   error: string | undefined
   pendingMessages: string[]
@@ -64,6 +65,7 @@ export interface SessionContextValue {
   sseState: SseConnectionState
   /** Whether the session is currently compacting (in progress) */
   isCompacting: boolean
+  runtimeRunning?: boolean
   /** A turn that failed with no HTTP response waiting on it (null when none) */
   turnError: string | null
   /** Predicted next prompt from the last turn (null when the CLI sent none) */

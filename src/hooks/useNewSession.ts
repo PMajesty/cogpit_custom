@@ -34,6 +34,7 @@ interface UseNewSessionOpts {
   effort: string
   contextWindowTokens?: number | null
   fastMode?: boolean
+  serviceTier?: string
   ultracode?: boolean
   mcpConfig?: string | null
 }
@@ -287,6 +288,7 @@ export function useNewSession({
   effort,
   contextWindowTokens,
   fastMode,
+  serviceTier,
   ultracode,
   mcpConfig,
 }: UseNewSessionOpts) {
@@ -405,6 +407,7 @@ export function useNewSession({
           effort: effort || undefined,
           contextWindowTokens,
           fastMode: fastMode ? true : undefined,
+          serviceTier,
           ultracode: capabilities.ultracode && ultracode ? true : undefined,
           name: capabilities.namedSessions ? (sessionName || undefined) : undefined,
           worktreeName,
@@ -448,7 +451,7 @@ export function useNewSession({
         }
       }
     },
-    [permissionsConfig, model, effort, contextWindowTokens, fastMode, ultracode, mcpConfig, worktreeEnabled, paneLifetime, dispatch, sessions, isMobile, onSessionFinalized, onCreateStarted, onModelRejected]
+    [permissionsConfig, model, effort, contextWindowTokens, fastMode, serviceTier, ultracode, mcpConfig, worktreeEnabled, paneLifetime, dispatch, sessions, isMobile, onSessionFinalized, onCreateStarted, onModelRejected]
   )
 
   const clearCreateError = useCallback(() => setCreateError(null), [])

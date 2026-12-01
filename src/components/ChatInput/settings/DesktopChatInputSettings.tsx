@@ -1,6 +1,7 @@
 import type { ReactNode } from "react"
 import { GitBranch } from "lucide-react"
 import { McpPicker } from "./McpPicker"
+import { SpeedPicker } from "./SpeedPicker"
 import { ModelPicker } from "./ModelPicker"
 import { PermissionPicker } from "./PermissionPicker"
 import { QUIET_CHIPS } from "./PickerShell"
@@ -34,6 +35,9 @@ export function DesktopChatInputSettings({
   contextWindowTokens,
   onContextWindowTokensChange,
   fastTier,
+  serviceTier,
+  serviceTiers,
+  onServiceTierChange,
   fastModeEnabled,
   onFastModeEnabledChange,
   isNewSession,
@@ -107,6 +111,11 @@ export function DesktopChatInputSettings({
 
       <ContextMeter usage={contextUsage} />
 
+      {onServiceTierChange && !!serviceTiers?.length && (
+        <SpeedPicker value={serviceTier ?? (fastModeEnabled ? fastTier?.value ?? "" : "")} options={serviceTiers}
+          onChange={tier => changeAndApply(() => onServiceTierChange(tier))} isNewSession={isNewSession} />
+      )}
+
       <ModelPicker
         agentKind={agentKind}
         onAgentKindChange={onAgentKindChange}
@@ -119,7 +128,8 @@ export function DesktopChatInputSettings({
         onEffortChange={onEffortChange}
         contextWindowTokens={contextWindowTokens}
         onContextWindowTokensChange={onContextWindowTokensChange}
-        fastTier={fastTier}
+        fastTier={onServiceTierChange ? undefined : fastTier}
+        hideFastMode={!!onServiceTierChange}
         fastModeEnabled={fastModeEnabled}
         onFastModeEnabledChange={onFastModeEnabledChange
           ? (enabled) => changeAndApply(() => onFastModeEnabledChange(enabled))

@@ -41,6 +41,7 @@ interface AppHandlersDeps {
   selectedModel: string
   selectedEffort: string
   fastMode: boolean
+  serviceTier?: string
   ultracode: boolean
   mcpConfig: string | null
   scrollRequestScrollToTop: () => void
@@ -72,6 +73,7 @@ interface AppliedSettings {
   model: string
   effort: string
   fastMode: boolean
+  serviceTier?: string
   ultracode: boolean
   mcpConfig: string | null
 }
@@ -111,6 +113,7 @@ export function useAppHandlers(deps: AppHandlersDeps): AppHandlersResult {
     selectedModel,
     selectedEffort,
     fastMode,
+    serviceTier,
     ultracode,
     mcpConfig,
     scrollRequestScrollToTop, handleDashboardSelect,
@@ -194,6 +197,8 @@ export function useAppHandlers(deps: AppHandlersDeps): AppHandlersResult {
   mcpConfigRef.current = mcpConfig
   const fastModeRef = useRef(fastMode)
   fastModeRef.current = fastMode
+  const serviceTierRef = useRef(serviceTier)
+  serviceTierRef.current = serviceTier
   const ultracodeRef = useRef(ultracode)
   ultracodeRef.current = ultracode
   const permissionsConfigRef = useRef(permissionsConfig)
@@ -220,6 +225,7 @@ export function useAppHandlers(deps: AppHandlersDeps): AppHandlersResult {
           model: selectedModelRef.current,
           effort: selectedEffortRef.current,
           fastMode: fastModeRef.current,
+          serviceTier: serviceTierRef.current,
           ultracode: ultracodeRef.current,
           mcpConfig: mcpConfigRef.current,
         },
@@ -233,6 +239,7 @@ export function useAppHandlers(deps: AppHandlersDeps): AppHandlersResult {
     (selectedModel !== applied.model ||
      selectedEffort !== applied.effort ||
      fastMode !== applied.fastMode ||
+     serviceTier !== applied.serviceTier ||
      ultracode !== applied.ultracode ||
      hasPermsPendingChanges ||
      mcpChanged)
@@ -246,6 +253,7 @@ export function useAppHandlers(deps: AppHandlersDeps): AppHandlersResult {
     const nextModel = selectedModelRef.current
     const nextEffort = selectedEffortRef.current
     const nextFastMode = fastModeRef.current
+    const nextServiceTier = serviceTierRef.current
     const nextUltracode = ultracodeRef.current
     const nextMcpConfig = mcpConfigRef.current
     const nextPermissions = permissionsConfigRef.current
@@ -261,6 +269,7 @@ export function useAppHandlers(deps: AppHandlersDeps): AppHandlersResult {
           model: nextModel,
           effort: nextEffort,
           fastMode: nextFastMode,
+          serviceTier: nextServiceTier,
           ultracode: nextUltracode,
           mcpConfig: nextMcpConfig,
           ...(nextPermissions && {
@@ -281,6 +290,7 @@ export function useAppHandlers(deps: AppHandlersDeps): AppHandlersResult {
         model: nextModel,
         effort: nextEffort,
         fastMode: nextFastMode,
+        serviceTier: nextServiceTier,
         ultracode: nextUltracode,
         mcpConfig: nextMcpConfig,
       },
@@ -292,12 +302,16 @@ export function useAppHandlers(deps: AppHandlersDeps): AppHandlersResult {
   const handleStopSession = useCallback(async () => {
     if (!currentSessionId || !canInteract) return
     try {
-      await authFetch("/api/stop-session", {
+      const res = await authFetch("/api/stop-session", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ sessionId: currentSessionId }),
       })
-    } catch { /* ignore — session may already be dead */ }
+      const body = await res.json().catch(() => ({}))
+      if (!res.ok || body.success !== true) toast.error(body.error || "Could not stop the session")
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not stop the session")
+    }
   }, [currentSessionId, canInteract])
 
   // ── Load session scroll-aware ──────────────────────────────────────────────

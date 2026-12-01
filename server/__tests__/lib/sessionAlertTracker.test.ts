@@ -12,6 +12,13 @@ function s(
 }
 
 describe("SessionAlertTracker", () => {
+  it("announces a new decision even when it immediately follows a different pending decision", () => {
+    const tracker = new SessionAlertTracker()
+    const first = s("a", "deferred", { pendingRequestId: "question-1" })
+    expect(tracker.alerts([first])).toHaveLength(1)
+    expect(tracker.alerts([first])).toEqual([])
+    expect(tracker.alerts([s("a", "deferred", { pendingRequestId: "question-2" })])).toHaveLength(1)
+  })
   it("announces a turn completion on the working → finished edge", () => {
     const tracker = new SessionAlertTracker()
     expect(tracker.alerts([s("a", "processing")])).toEqual([])

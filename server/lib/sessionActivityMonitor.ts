@@ -108,23 +108,35 @@ async function sweep(): Promise<void> {
     if (!present.has(filePath)) known.delete(filePath)
   }
 
-  const notifiable = snapshots.map(session => {
-    if (session.status !== "deferred" || descriptorFor(session.agentKind).capabilities.goals !== "thread-api" || process.env[NATIVE_NAVIGATION_ENV] !== "1") return session
-    const id = session.threadId
-    const runtime = runtimeFor(session.agentKind, session.instanceId)
-    const blocked = id && (runtime.listPendingApprovals(id).length || runtime.listPendingQuestions(id).length || runtime.listPendingPlans?.(id).length)
-    return blocked ? session : { ...session, status: "processing" as const }
-  })
+  const notifiable = snapshots.map(withPendingInput)
   for (const alert of tracker.alerts(notifiable)) {
     deliverNotification(
       {
         title: await titleFor(alert.session),
-        body: alert.reason === "permission" ? "Needs your attention" : "Turn completed",
+        body: alert.reason === "permission" ? "Needs your answer or approval" : "Turn completed",
         nav: { sessionId: alert.session.urlId, dirName: alert.session.dirName },
+        ...(alert.reason === "permission" ? { foregroundToast: true } : {}),
       },
       alert.reason,
     )
   }
+}
+
+/** Runtime questions can arrive without a corresponding transcript status change. */
+export function withPendingInput(session: SessionSnapshot): SessionSnapshot {
+  const id = session.threadId
+  if (!id) return session
+  const runtime = runtimeFor(session.agentKind, session.instanceId)
+  const requests = [
+    ...runtime.listPendingApprovals(id).map(request => `approval:${request.requestId}`),
+    ...runtime.listPendingQuestions(id).map(request => `question:${request.toolUseId}`),
+    ...(runtime.listPendingPlans?.(id) ?? []).map(request => `plan:${request.requestId}`),
+  ]
+  if (requests.length) return { ...session, sessionId: id, status: "deferred", pendingRequestId: JSON.stringify(requests.sort()) }
+  if (session.status === "deferred" && descriptorFor(session.agentKind).capabilities.goals === "thread-api" && process.env[NATIVE_NAVIGATION_ENV] === "1") {
+    return { ...session, status: session.isActiveTurn ? "processing" : "idle" }
+  }
+  return session
 }
 
 async function collectRecentCandidates(minMtimeMs: number): Promise<Candidate[]> {

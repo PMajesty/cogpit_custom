@@ -29,7 +29,7 @@ function isStartedAs(turn: Turn, command: CommandReceipt): boolean {
 export function waitingCommands(commands: CommandReceipt[], turns: Turn[]): CommandReceipt[] {
   const shown = new Set<number>()
   return commands
-    .filter((command) => NOT_STARTED.has(command.state) && (command.intent !== "steer" || command.state === "queued" || command.state === "held"))
+    .filter((command) => NOT_STARTED.has(command.state) && command.delivery !== "steered" && (command.intent !== "steer" || command.state === "queued" || command.state === "held"))
     .sort((a, b) => a.position - b.position)
     .filter((command) => {
       if (command.state === "held") return true
@@ -51,9 +51,10 @@ function occurrenceKeys(messages: string[]): string[] {
   })
 }
 
-function QueuedMessage({ message, actions, editor, error }: { message: string; actions?: ReactNode; editor?: ReactNode; error?: string }) {
+function QueuedMessage({ message, actions, editor, error, label }: { message: string; actions?: ReactNode; editor?: ReactNode; error?: string; label?: string }) {
   return (
     <div className="group/queued rounded-lg border border-dashed border-border bg-prompt-surface p-3 transition-colors focus-within:border-ring">
+      {label && <div className="mb-1 text-xs text-muted-foreground">{label}</div>}
       {editor ?? (
         <div className="flex items-start gap-3">
           <div className="min-w-0 flex-1">
@@ -95,6 +96,7 @@ export function QueuedTurns({ sessionId, turns = NO_TURNS, pendingMessages, canM
   const canSteer = state.conversation ? descriptorFor(state.conversation.binding.agent).capabilities.midTurnSteering : false
   const movable = waiting.filter((command) => command.state === "queued" || command.state === "held").map((command) => command.id)
   const paused = waiting.find((command) => command.state === "held")
+  const allDelivered = waiting.length > 0 && !pendingMessages.length && waiting.every(command => command.state === "delivered")
   const keys = occurrenceKeys([...waiting.map((command) => command.message ?? ""), ...pendingMessages])
 
   async function act(commandId: string | null, body: Record<string, unknown>) {
@@ -121,7 +123,7 @@ export function QueuedTurns({ sessionId, turns = NO_TURNS, pendingMessages, canM
   return (
     <section aria-label="Queued messages" className={cn("flex flex-col gap-2 py-5", !isMobile && "px-4")}>
       <div className="flex min-h-6 items-center gap-2 text-xs text-muted-foreground">
-        <span className="shrink-0">{paused ? "Queue paused" : "Queued"}</span>
+        <span className="shrink-0">{paused ? "Queue paused" : allDelivered ? "Sent" : "Queued"}</span>
         {paused?.error && <span className="min-w-0 truncate" title={paused.error}>{paused.error}</span>}
         {paused && canManage && <Button size="xs" variant="outline" className="ml-auto" disabled={busy} onClick={() => void act(null, { action: "resume" })}>Resume</Button>}
       </div>
@@ -134,6 +136,7 @@ export function QueuedTurns({ sessionId, turns = NO_TURNS, pendingMessages, canM
           <QueuedMessage
             key={keys[i]}
             message={message}
+            {...(command.state === "delivered" && !allDelivered ? { label: "Sent" } : {})}
             error={failure?.id === command.id ? failure.message : undefined}
             actions={manageable && draft === null && <>
               {movable.indexOf(command.id) > 0 && (

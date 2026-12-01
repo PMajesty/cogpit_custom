@@ -56,10 +56,18 @@ describe("waitingCommands", () => {
   it("drops a delivered steer, which joins the running turn", () => {
     expect(waitingCommands([command({ intent: "steer", state: "delivered" })], [])).toEqual([])
     expect(waitingCommands([command({ intent: "steer", state: "queued" })], [])).toHaveLength(1)
+    expect(waitingCommands([command({ intent: "queue", state: "delivered", delivery: "steered" })], [])).toEqual([])
   })
 })
 
 describe("QueuedTurns", () => {
+  it("labels a confirmed delivery Sent while its transcript catches up", () => {
+    withCommands([command({ state: "delivered", delivery: "started", message: "Agent update" })])
+    render(<QueuedTurns sessionId="s1" turns={[]} pendingMessages={[]} canManage isMobile={false} />)
+    expect(screen.getByText("Sent")).toBeInTheDocument()
+    expect(screen.queryByText("Queued")).not.toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Remove from queue" })).not.toBeInTheDocument()
+  })
   it("puts the queue controls inside each queued message", async () => {
     withCommands([command({ id: "first", position: 1, message: "first" }), command({ id: "second", position: 2, message: "second" })])
     render(<QueuedTurns sessionId="s1" turns={[makeTurn()]} pendingMessages={[]} canManage isMobile={false} />)

@@ -41,6 +41,7 @@ export function useLiveSession(
   loadedSession: () => SessionView | null,
 ) {
   const [isLive, setIsLive] = useState(false)
+  const [runtimeRunning, setRuntimeRunning] = useState(false)
   const [sseState, setSseState] = useState<SseConnectionState>("disconnected")
   const [isCompacting, setIsCompacting] = useState(false)
   // A turn that failed with no HTTP response waiting on it (see
@@ -138,10 +139,12 @@ export function useLiveSession(
       setTurnError(null)
       setSignInEndsAt(null)
       setIsLive(false)
+      setRuntimeRunning(false)
     }
     if (!dirName || !fileName) {
       streamedRef.current = null
       setIsLive(false)
+      setRuntimeRunning(false)
       setSseState("disconnected")
       return
     }
@@ -171,6 +174,7 @@ export function useLiveSession(
       if (staleTimer) clearTimeout(staleTimer)
       staleTimer = setTimeout(() => {
         setIsLive(false)
+        setRuntimeRunning(false)
         // A dropped stream never delivers the end of the compaction, so clear
         // the flag here — otherwise "Compressing context…" is pinned forever.
         setIsCompacting(false)
@@ -370,8 +374,11 @@ export function useLiveSession(
           setIsLive(true)
           resetStaleTimer()
         } else if (data.type === "runtime_activity") {
+          setRuntimeRunning(true)
           setIsLive(true)
           resetStaleTimer()
+        } else if (data.type === "heartbeat") {
+          setRuntimeRunning(false)
         } else if (data.type === "stream_snapshot") {
           // Mid-turn connect/reconnect: replace the overlay wholesale.
           setIsLive(true)
@@ -403,6 +410,11 @@ export function useLiveSession(
         } else if (data.type === "turn_error") {
           setTurnError(typeof data.message === "string" ? data.message : "The turn failed")
         } else if (data.type === "stream_clear") {
+          setRuntimeRunning(data.runtimeRunning === true)
+          if (data.runtimeRunning === true) {
+            setIsLive(true)
+            resetStaleTimer()
+          }
           clearOverlay()
           setIsCompacting(false)
         } else if (data.type === "reset") {
@@ -436,6 +448,7 @@ export function useLiveSession(
     }
     const onError = () => {
       setIsLive(false)
+      setRuntimeRunning(false)
       setIsCompacting(false)
       sseStateRef.current = "disconnected"
       setSseState("disconnected")
@@ -490,5 +503,5 @@ export function useLiveSession(
     }
   }, [dirName, fileName, loadId, watchOffset, streamingOverlayStore])
 
-  return { isLive, sseState, isCompacting, streamingOverlayStore, sessionShown, turnError, agentProgress, promptSuggestion, rateLimit, signInEndsAt }
+  return { isLive, runtimeRunning, sseState, isCompacting, streamingOverlayStore, sessionShown, turnError, agentProgress, promptSuggestion, rateLimit, signInEndsAt }
 }

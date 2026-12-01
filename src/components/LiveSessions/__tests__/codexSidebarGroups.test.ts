@@ -14,6 +14,14 @@ const data: CodexSidebarData = {
 const session: ActiveSessionInfo = { sessionId: alias, dirName: "codex__project", fileName: `2026/11/30/${file}`, projectShortName: "app", cwd: "C:\\Work\\app\\src", size: 5, lastModified: "2026-11-30T12:00:00Z" }
 
 describe("Codex sidebar navigation", () => {
+  it("uses current runtime state for a continuation instead of its last recorded thought", () => {
+    const paused = { ...data, threads: { [root]: { ...data.threads[root], running: false } } }
+    expect(codexSidebarSessions([{ ...session, agentStatus: "thinking", isActive: true }], paused, false)[0]).toMatchObject({ isActive: false, agentStatus: "idle" })
+    const active: CodexSidebarData = { ...data, threads: { [root]: { ...data.threads[root], running: true } } }
+    expect(codexSidebarSessions([{ ...session, agentStatus: "completed", isActive: false }], active, false)[0]).toMatchObject({ isActive: true, agentStatus: "thinking" })
+    active.threads[root] = { ...active.threads[root], waitingForInput: true }
+    expect(codexSidebarSessions([session], active, false)[0].agentStatus).toBe("deferred")
+  })
   it("includes a current Codex chat omitted from the recent transcript page", () => {
     const full = { ...data, threads: { [root]: { ...data.threads[root], cwd: "C:\\Work\\app", relativeFileName: `2026/11/30/${file}`, updatedAt: "2026-11-30T12:00:00Z" } } }
     expect(codexSidebarSessions([], full, false, true).map(s => s.sessionId)).toEqual([alias])
@@ -30,6 +38,14 @@ describe("Codex sidebar navigation", () => {
     expect(codexSidebarSessions([legacy], data, false)).toEqual([])
     expect(codexSidebarSessions([legacy], data, true)).toHaveLength(1)
     expect(codexSidebarSessions([legacy], { ...data, kept: { legacy: 20 } }, false)).toHaveLength(1)
+  })
+  it("does not duplicate a restored old file when its current continuation exists", () => {
+    const old = { ...session, fileName: `2026/11/29/rollout-${root}.jsonl`, sessionId: root }
+    const restored = { ...data, kept: { [root]: 20 } }
+    expect(codexSidebarSessions([old, session], restored, false)).toEqual([expect.objectContaining({ sessionId: alias })])
+    expect(codexSidebarSessions([old, session], restored, true)[0].archived).toBe(true)
+    const full = { ...restored, threads: { [root]: { ...data.threads[root], cwd: session.cwd, relativeFileName: session.fileName } } }
+    expect(codexSidebarSessions([old], full, false, true).map(s => s.sessionId)).toEqual([alias])
   })
   it("uses the latest archive or restore choice", () => {
     const archived = { ...data, threads: { [root]: { ...data.threads[root], archived: true, archivedAt: 10 } } }

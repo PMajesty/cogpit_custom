@@ -109,6 +109,9 @@ interface MobileModelControlsProps {
   selectedEffort: string
   onEffortChange: (effort: string) => void
   effortOptions: readonly SettingOption[]
+  serviceTier?: string
+  serviceTiers?: CommonSettingsControlProps["serviceTiers"]
+  onServiceTierChange?: (tier: string) => void
   fastTier?: CommonSettingsControlProps["fastTier"]
   fastModeEnabled?: boolean
   onFastModeEnabledChange?: (enabled: boolean) => void
@@ -130,6 +133,9 @@ function MobileModelControls({
   onEffortChange,
   effortOptions,
   fastTier,
+  serviceTier,
+  serviceTiers,
+  onServiceTierChange,
   fastModeEnabled,
   onFastModeEnabledChange,
   permissionMode,
@@ -177,7 +183,13 @@ function MobileModelControls({
           />
         )}
 
-        {fastTier && onFastModeEnabledChange && (
+        {onServiceTierChange && !!serviceTiers?.length && (
+          <MobileSelectControl label="Speed" ariaLabel="Response speed"
+            value={serviceTier ?? (fastModeEnabled ? fastTier?.value ?? "" : "")}
+            options={[{ value: "", label: "Standard" }, ...serviceTiers.filter(tier => tier.value)]}
+            onChange={tier => changeAndApply(() => onServiceTierChange(tier))} />
+        )}
+        {!onServiceTierChange && fastTier && onFastModeEnabledChange && (
           <MobileControl label="Speed">
             <Button
               type="button"
@@ -360,6 +372,9 @@ export function MobileChatInputSettings({
   contextWindowTokens,
   onContextWindowTokensChange,
   fastTier,
+  serviceTier,
+  serviceTiers,
+  onServiceTierChange,
   fastModeEnabled,
   onFastModeEnabledChange,
   isNewSession,
@@ -446,6 +461,9 @@ export function MobileChatInputSettings({
               onEffortChange={onEffortChange}
               effortOptions={effortOptions}
               fastTier={fastTier}
+              serviceTier={serviceTier}
+              serviceTiers={serviceTiers}
+              onServiceTierChange={onServiceTierChange}
               fastModeEnabled={fastModeEnabled}
               onFastModeEnabledChange={onFastModeEnabledChange}
               permissionMode={permissionMode}

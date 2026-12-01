@@ -17,6 +17,8 @@ export interface ChatInputSettingsProps {
   onEffortChange: (effort: string) => void
   contextWindowTokens?: number | null
   onContextWindowTokensChange?: (tokens: number | null) => void
+  serviceTier?: string
+  onServiceTierChange?: (tier: string) => void
   fastModeEnabled?: boolean
   onFastModeEnabledChange?: (enabled: boolean) => void
   isNewSession: boolean
@@ -64,6 +66,8 @@ export const ChatInputSettings = memo(function ChatInputSettings({
   onEffortChange,
   contextWindowTokens,
   onContextWindowTokensChange,
+  serviceTier,
+  onServiceTierChange,
   fastModeEnabled,
   onFastModeEnabledChange,
   isNewSession,
@@ -111,6 +115,7 @@ export const ChatInputSettings = memo(function ChatInputSettings({
     options: catalogOptions,
     effortOptions,
     fastTier,
+    serviceTiers,
     autoPermissionMode: autoModeAvailable,
     normalizeEffort,
   } = useModelCapabilities(agentKind, selectedModel)
@@ -148,6 +153,9 @@ export const ChatInputSettings = memo(function ChatInputSettings({
     contextWindowTokens,
     onContextWindowTokensChange,
     fastTier,
+    serviceTier,
+    onServiceTierChange,
+    serviceTiers,
     fastModeEnabled,
     onFastModeEnabledChange,
     isNewSession,

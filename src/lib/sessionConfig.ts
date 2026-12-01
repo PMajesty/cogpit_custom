@@ -13,6 +13,7 @@ export interface SessionConfig {
   effort?: string
   contextWindowTokens?: number | null
   fastMode?: boolean
+  serviceTier?: string
   ultracode?: boolean
   permissionMode?: PermissionMode
   mcpServers?: string[]

@@ -9,6 +9,7 @@ export interface TrackedSessionSnapshot {
   sessionId: string
   status: SessionStatus | null
   isActiveTurn?: boolean
+  pendingRequestId?: string
   /** Teammates report through their lead, mirroring classifyAttention. */
   isTeammate?: boolean
   /**
@@ -69,6 +70,7 @@ function isFinished(session: TrackedSessionSnapshot): boolean {
 export class SessionAlertTracker {
   private running = new Set<string>()
   private announced = new Set<string>()
+  private requests = new Map<string, string>()
   private seededRunningState = false
 
   /** Alerts earned since the previous snapshot. */
@@ -88,10 +90,13 @@ export class SessionAlertTracker {
       }
 
       if (isBlocked) {
+        if (session.pendingRequestId && session.pendingRequestId !== this.requests.get(id)) this.announced.delete(key(id, "permission"))
+        if (session.pendingRequestId) this.requests.set(id, session.pendingRequestId)
         if (this.insertIfNew(id, "permission")) {
           alerts.push({ session, reason: "permission" })
         }
       } else {
+        this.requests.delete(id)
         this.announced.delete(key(id, "permission"))
       }
 
@@ -106,6 +111,7 @@ export class SessionAlertTracker {
     // A session that dropped out of the sweep cannot be reasoned about, so
     // forget it instead of holding its state forever.
     const present = new Set(sessions.map((s) => s.sessionId))
+    for (const id of this.requests.keys()) if (!present.has(id)) this.requests.delete(id)
     for (const announcedKey of this.announced) {
       if (!present.has(sessionIdFromKey(announcedKey))) this.announced.delete(announcedKey)
     }

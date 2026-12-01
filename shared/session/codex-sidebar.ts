@@ -9,6 +9,8 @@ export interface CodexSidebarThread {
   projectPath?: string | null
   relativeFileName?: string
   updatedAt?: string
+  running?: boolean
+  waitingForInput?: boolean
 }
 export interface CodexSidebarData {
   projects: Array<{ label: string; path: string }>

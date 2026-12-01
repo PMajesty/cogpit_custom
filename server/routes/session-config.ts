@@ -1,4 +1,5 @@
 import { isValidContextWindowTokens } from "../../shared/session/contextWindowSettings"
+import { isValidServiceTier } from "../../shared/contracts/sessionSettings"
 import type { IncomingMessage, ServerResponse } from "node:http"
 import { mayActHostWide, authorizeSession, markDecided } from "../edition"
 import { sendJson } from "../helpers"
@@ -90,6 +91,9 @@ function parsePatch(parsed: unknown): Record<string, unknown> {
   if (!isValidContextWindowTokens(patch.contextWindowTokens)) {
     throw new RouteError(400, ErrorCodes.INVALID_REQUEST, "Context window must be a positive whole number of tokens or null")
   }
+  if (!isValidServiceTier(patch.serviceTier)) {
+    throw new RouteError(400, ErrorCodes.INVALID_REQUEST, "Invalid service tier")
+  }
   return patch
 }
 
@@ -130,7 +134,7 @@ export function registerSessionConfigRoutes(use: UseFn) {
         // session does, so a mode the server stored first stays.
         const fill = url.searchParams.has("fill")
         const config = await writeSessionConfig(req, key, target === "project" ? null : target.sessionId, patch, { fill })
-        const fields = (["model", "effort", "fastMode"] as const).filter((field) => Object.hasOwn(patch, field))
+        const fields = (["model", "effort", "fastMode", "serviceTier"] as const).filter((field) => Object.hasOwn(patch, field))
         if (target !== "project" && !fill && fields.length > 0) {
           const control = allRuntimes().find((runtime) => runtime.modelHandoff?.status(target.sessionId).preferredModel)?.modelHandoff
           await control?.prefer?.(target.sessionId, fields)

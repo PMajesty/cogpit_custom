@@ -5,6 +5,7 @@ import { agentHomeDir, getDataRoot } from "../../config"
 import { readArchive } from "../../lib/sessionArchive"
 import { sendJson, type UseFn } from "../../http"
 import type { CodexSidebarData } from "../../../shared/session/codex-sidebar"
+import { runtimeFor } from "../../agents/runtimes"
 
 /** Local navigation preferences; the Codex database is always opened read-only. */
 export function registerCodexSidebarRoutes(use: UseFn): void {
@@ -24,6 +25,7 @@ export function registerCodexSidebarRoutes(use: UseFn): void {
       }
       for (const row of rows) {
         const id = String(row.id)
+        const runtime = runtimeFor("codex")
         const name = String(row.name || row.title || "Untitled chat")
         const rawPath = String(row.rollout_path)
         const cleanPath = rawPath.startsWith("\\\\?\\") ? rawPath.slice(4) : rawPath
@@ -33,6 +35,8 @@ export function registerCodexSidebarRoutes(use: UseFn): void {
         const relativeFileName = relative(join(agentHomeDir("codex"), "sessions"), cleanPath).replaceAll("\\", "/")
         const fileName = basename(String(row.rollout_path).replaceAll("\\", "/")).replace(/\.zst$/, "")
         result.threads[id] = {
+          running: runtime.activity(id).running,
+          waitingForInput: !!(runtime.listPendingQuestions(id).length || runtime.listPendingApprovals(id).length || runtime.listPendingPlans?.(id).length),
           id, name, fileName, archived: Boolean(row.archived), archivedAt: Number(row.archived_at || (row.archived ? 0.001 : 0)) * 1000,
           worker: row.thread_source !== "user" || Boolean(row.attached_thread_parent_id),
           cwd, projectPath,

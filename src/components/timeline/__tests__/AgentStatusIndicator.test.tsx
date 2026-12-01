@@ -76,6 +76,7 @@ function indicatorWithContext({
   session = completedSession(),
   isLive = true,
   isCompacting = false,
+  runtimeRunning = false,
   pendingInteraction = null,
   agentProgress,
   dirName,
@@ -83,6 +84,7 @@ function indicatorWithContext({
   session?: MockSession
   isLive?: boolean
   isCompacting?: boolean
+  runtimeRunning?: boolean
   pendingInteraction?: SessionControls["pendingInteraction"]
   agentProgress?: Record<string, string>
   dirName?: string
@@ -92,6 +94,7 @@ function indicatorWithContext({
     isLive,
     sseState: "connected",
     isCompacting,
+    runtimeRunning,
     pendingInteraction,
   } as SessionControls
 
@@ -299,4 +302,11 @@ describe("AgentStatusIndicator failed turns", () => {
     expect(screen.getByRole("status")).toHaveTextContent("Claude Code stopped with an error.API Error: Rate limited")
     expect(document.querySelector("[data-agent-ready]")).toBeNull()
   })
+})
+
+it("shows thinking when the runtime is active but the transcript still contains the previous completion", () => {
+  const view = render(indicatorWithContext({ runtimeRunning: true }))
+  expect(screen.getByText(/Thinking/)).toBeInTheDocument()
+  view.rerender(indicatorWithContext({ runtimeRunning: false }))
+  expect(screen.queryByText(/Thinking/)).not.toBeInTheDocument()
 })

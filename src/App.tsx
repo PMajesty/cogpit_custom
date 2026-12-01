@@ -360,7 +360,7 @@ export default function App() {
     dispatch({ type: "UPDATE_SESSION", session, loadId })
   }, [dispatch])
   const {
-    isLive, sseState, isCompacting, streamingOverlayStore, sessionShown, turnError, agentProgress, promptSuggestion, rateLimit, signInEndsAt,
+    isLive, runtimeRunning, sseState, isCompacting, streamingOverlayStore, sessionShown, turnError, agentProgress, promptSuggestion, rateLimit, signInEndsAt,
   } = useLiveSession(
     state.sessionSource,
     handleLiveUpdate,
@@ -394,6 +394,9 @@ export default function App() {
     selectedEffort,
     setSelectedEffort,
     fastModeEnabled,
+    serviceTier,
+    serviceTierAvailable,
+    setServiceTier,
     ultracodeEnabled,
     effectiveEffort,
     fastModeAvailable,
@@ -432,6 +435,7 @@ export default function App() {
       effort: selectedEffort,
       contextWindowTokens,
       fastMode: fastModeEnabled,
+      serviceTier,
       ultracode: ultracodeEnabled,
       permissionMode: perms.config.mode,
     },
@@ -440,9 +444,10 @@ export default function App() {
       if (config.model !== undefined) setSelectedModel(config.model)
       if (config.effort !== undefined) setSelectedEffort(config.effort)
       if (config.fastMode !== undefined) setFastModeEnabled(config.fastMode)
+      setServiceTier(config.serviceTier)
       if (config.ultracode !== undefined) setUltracodeEnabled(config.ultracode)
       if (config.permissionMode) permsSetMode(config.permissionMode)
-    }, [setContextWindowTokens, setSelectedModel, setSelectedEffort, setFastModeEnabled, setUltracodeEnabled, permsSetMode]),
+    }, [setContextWindowTokens, setSelectedModel, setSelectedEffort, setFastModeEnabled, setServiceTier, setUltracodeEnabled, permsSetMode]),
   })
   // A session keeps its own permission mode unless the user picked one here.
   const pickedPermissions = sessionConfig.picked.includes("permissionMode") ? perms.config : undefined
@@ -498,6 +503,7 @@ export default function App() {
     effort: effectiveEffort,
     contextWindowTokens: contextWindowAvailable ? contextWindowTokens : undefined,
     fastMode: fastModeActive,
+    serviceTier: serviceTierAvailable ? serviceTier : undefined,
     ultracode: ultracodeActive,
     mcpConfig: mcpEnabled ? mcpData.mcpConfigJson : null,
   })
@@ -515,6 +521,7 @@ export default function App() {
     effort: effectiveEffort,
     contextWindowTokens: contextWindowAvailable ? contextWindowTokens : undefined,
     fastMode: fastModeActive,
+    serviceTier: serviceTierAvailable ? serviceTier : undefined,
     ultracode: ultracodeActive,
     mcpConfig: mcpEnabled ? mcpData.mcpConfigJson : null,
     onModelRejected: handleModelRejected,
@@ -671,6 +678,7 @@ export default function App() {
     selectedModel,
     selectedEffort: effectiveEffort,
     fastMode: fastModeActive,
+    serviceTier: serviceTierAvailable ? serviceTier : undefined,
     ultracode: ultracodeActive,
     mcpConfig: mcpEnabled ? mcpData.mcpConfigJson : null,
     scrollRequestScrollToTop: requestScrollToTop,
@@ -866,6 +874,7 @@ export default function App() {
     isLive,
     sseState,
     isCompacting,
+    runtimeRunning,
     turnError,
     promptSuggestion,
     rateLimit,
@@ -895,7 +904,7 @@ export default function App() {
     },
   }), [
     state.sessionSource,
-    isLive, sseState, isCompacting, turnError, promptSuggestion, rateLimit, signInEndsAt,
+    isLive, runtimeRunning, sseState, isCompacting, turnError, promptSuggestion, rateLimit, signInEndsAt,
     undoRedo, pendingInteraction, isSubAgentView, sessionPermissions,
     permReqs.requests, permReqs.responding, permReqs.respond, permReqs.respondAll,
     slashSuggestions.suggestions, slashSuggestions.loading,
@@ -1158,6 +1167,8 @@ export default function App() {
       onEffortChange={setSelectedEffort}
       contextWindowTokens={contextWindowTokens}
       onContextWindowTokensChange={contextWindowAvailable ? setContextWindowTokens : undefined}
+      serviceTier={serviceTier}
+      onServiceTierChange={serviceTierAvailable ? setServiceTier : undefined}
       fastModeEnabled={fastModeActive}
       onFastModeEnabledChange={fastModeAvailable ? setFastModeEnabled : undefined}
       isNewSession={isNewSession}

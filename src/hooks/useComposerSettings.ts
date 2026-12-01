@@ -36,11 +36,13 @@ export function useComposerSettings({
   const [selectedEffort, setSelectedEffort] = useState("")
   const [contextWindowTokens, setContextWindowTokens] = useState<number | null>(null)
   const [fastModeEnabled, setFastModeEnabled] = useState(false)
+  const [selectedServiceTier, setServiceTier] = useState<string | undefined>()
   const [ultracodeEnabled, setUltracodeEnabled] = useState(false)
 
   const {
     options: availableModelOptions,
     fastTier,
+    serviceTiers,
     imageInput: imageInputAvailable,
     normalizeEffort,
   } = useModelCapabilities(effectiveAgentKind, selectedModel, splitInstanceDirName(sessionSource?.dirName ?? pendingDirName).instanceId)
@@ -51,7 +53,8 @@ export function useComposerSettings({
   const ultracodeActive = ultracodeEnabled && ultracodeAvailable
   const effectiveEffort = normalizeEffort(selectedEffort)
   const fastModeAvailable = !!fastTier
-  const fastModeActive = fastModeAvailable && fastModeEnabled
+  const serviceTier = selectedServiceTier === undefined ? undefined : serviceTiers.some(tier => tier.value === selectedServiceTier) ? selectedServiceTier : ""
+  const fastModeActive = fastModeAvailable && (serviceTier === undefined ? fastModeEnabled : serviceTier === fastTier?.value)
 
   const [modelFallbackNotice, setModelFallbackNotice] = useState<string | null>(null)
   const lastFallbackRef = useRef<string | null>(null)
@@ -124,6 +127,9 @@ export function useComposerSettings({
     selectedEffort,
     setSelectedEffort,
     fastModeEnabled,
+    serviceTier,
+    serviceTierAvailable: !!descriptorFor(effectiveAgentKind).serviceTier,
+    setServiceTier,
     ultracodeEnabled,
     effectiveEffort,
     fastModeAvailable,

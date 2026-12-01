@@ -32,6 +32,7 @@ interface ModelPickerProps {
   effortOptions: readonly SettingOption[]
   onEffortChange: (effort: string) => void
   fastTier?: ServiceTierOption
+  hideFastMode?: boolean
   contextWindowTokens?: number | null
   onContextWindowTokensChange?: (tokens: number | null) => void
   fastModeEnabled?: boolean
@@ -55,6 +56,7 @@ export function ModelPicker({
   contextWindowTokens,
   onContextWindowTokensChange,
   fastTier,
+  hideFastMode = false,
   fastModeEnabled = false,
   onFastModeEnabledChange,
   ultracodeEnabled = false,
@@ -77,7 +79,7 @@ export function ModelPicker({
   // silently dropping a control.
   const showEffort = capabilities.reasoningEffort
   const showContext = capabilities.configurableContextWindow && !!onContextWindowTokensChange
-  const showFast = capabilities.fastTier
+  const showFast = capabilities.fastTier && !hideFastMode
   const showUltracode = capabilities.ultracode
   const fastAvailable = !!fastTier && !!onFastModeEnabledChange
   const ultracodeAvailable = !!onUltracodeEnabledChange

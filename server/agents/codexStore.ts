@@ -94,7 +94,15 @@ export function createCodexStore(homeDir = process.env.CODEX_HOME || join(homedi
     // whichever rollout the walk met first.
     if (!isSessionUuid(sessionId)) return null
     const files = await walk()
-    return files.find((file) => descriptor.sessionFile.sessionId(file.fileName) === sessionId)?.filePath ?? null
+    const id = sessionId.toLowerCase()
+    const candidates = files.filter(file => file.fileName.match(/[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}/gi)?.some(value => value.toLowerCase() === id))
+      .sort((a, b) => b.mtimeMs - a.mtimeMs)
+    for (const file of candidates) {
+      if (descriptor.sessionFile.sessionId(file.fileName)?.toLowerCase() === id) return file.filePath
+      // Continuations retain the native thread id in their header; real forks do not.
+      if ((await readCodexSessionIdentity(file.filePath))?.sessionId.toLowerCase() === id) return file.filePath
+    }
+    return null
   }
 
   const codexStore: AgentStore = {

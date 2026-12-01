@@ -3,6 +3,7 @@ import type { AgentKind } from "@/lib/agents"
 import {
   getEffortOptions,
   getFastServiceTierOption,
+  selectModelOption,
   normalizeEffortForAgent,
   supportsAutoPermissionMode,
   supportsImageInput,
@@ -16,6 +17,7 @@ export interface ModelCapabilities {
   options: readonly ModelOption[]
   effortOptions: readonly EffortOption[]
   fastTier: ServiceTierOption | undefined
+  serviceTiers: readonly ServiceTierOption[]
   imageInput: boolean
   autoPermissionMode: boolean
   /** `effort` clamped to what the model offers, or "" when it offers nothing. */
@@ -34,6 +36,7 @@ export function useModelCapabilities(agentKind: AgentKind, model: string | null 
     options,
     effortOptions: getEffortOptions(agentKind, options, model),
     fastTier: getFastServiceTierOption(options, model),
+    serviceTiers: selectModelOption(options, model)?.serviceTiers ?? [],
     imageInput: supportsImageInput(agentKind, options, model),
     autoPermissionMode: supportsAutoPermissionMode(agentKind, options, model),
     normalizeEffort: (effort) => normalizeEffortForAgent(agentKind, options, effort, model),

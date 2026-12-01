@@ -296,9 +296,8 @@ describe("usePtyChat", () => {
 
   it("stopAgent aborts request and resets state", async () => {
     // Make fetch hang indefinitely
-    mockedAuthFetch.mockImplementation(
-      () => new Promise(() => {})
-    )
+    mockedAuthFetch.mockImplementation((url) => typeof url === "string" && url.includes("stop-session")
+      ? Promise.resolve(reply({ success: true })) : new Promise(() => {}))
 
     const { result } = renderHook(() =>
       usePtyChat({
@@ -320,11 +319,11 @@ describe("usePtyChat", () => {
     expect(result.current.pendingMessages).toEqual([])
   })
 
-  it("interrupt calls the non-destructive interrupt endpoint and resets state", async () => {
+  it("interrupt stops the active turn and cancels queued sends after acknowledgement", async () => {
     // Make send-message hang so we have an active request
     mockedAuthFetch.mockImplementation((url) => {
       if (typeof url === "string" && url.includes("stop-session")) {
-        return Promise.resolve({} as Response)
+        return Promise.resolve(reply({ success: true }))
       }
       return new Promise(() => {})
     })
@@ -349,9 +348,22 @@ describe("usePtyChat", () => {
 
     expect(result.current.status).toBe("idle")
     expect(result.current.pendingMessages).toEqual([])
-    expect(mockedAuthFetch).toHaveBeenCalledWith("/api/interrupt-session", expect.objectContaining({
+    expect(mockedAuthFetch).toHaveBeenCalledWith("/api/stop-session", expect.objectContaining({
       method: "POST",
     }))
+  })
+
+  it("keeps a stop pending until acknowledged and exposes an actual failure", async () => {
+    let reject!: (error: Error) => void
+    mockedAuthFetch.mockImplementationOnce(() => new Promise((_done, fail) => { reject = fail }))
+    const { result } = renderHook(() => usePtyChat({ sessionSource: { dirName: "proj", fileName: "sess.jsonl", watchOffset: 0, loadId: 1 } }))
+    act(() => { result.current.interrupt(); result.current.interrupt() })
+    expect(result.current.isStopping).toBe(true)
+    expect(mockedAuthFetch).toHaveBeenCalledOnce()
+    await act(async () => reject(new Error("connection lost")))
+    expect(result.current.isStopping).toBe(false)
+    expect(result.current.error).toContain("Could not stop: connection lost")
+    expect(result.current.status).toBe("error")
   })
 
   it("interrupt does nothing without sessionId", () => {

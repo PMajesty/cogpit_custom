@@ -18,7 +18,7 @@ const modelOptions: Record<AgentKind, ModelOption[]> = {
       value: "gpt-5.6-sol",
       label: "GPT-5.6 Sol",
       defaultReasoningEffort: "medium",
-      serviceTiers: [{ value: "priority", label: "Fast" }],
+      serviceTiers: [{ value: "priority", label: "Fast" }, { value: "ultrafast", label: "Ultrafast" }],
     },
   ],
   copilot: [
@@ -87,6 +87,18 @@ function renderSettings(initial: {
 }
 
 describe("useComposerSettings", () => {
+  it("preserves the exact advertised tier and falls back when a model does not offer it", () => {
+    const { result } = renderSettings({ agentKind: "codex" })
+    act(() => result.current.setSelectedModel("gpt-5.6-sol"))
+    act(() => result.current.setServiceTier("ultrafast"))
+    expect(result.current.serviceTier).toBe("ultrafast")
+    expect(result.current.fastModeActive).toBe(false)
+    act(() => result.current.setServiceTier("priority"))
+    expect(result.current.fastModeActive).toBe(true)
+    act(() => result.current.setServiceTier("unavailable"))
+    expect(result.current.serviceTier).toBe("")
+  })
+
   beforeEach(() => {
     vi.useRealTimers()
   })

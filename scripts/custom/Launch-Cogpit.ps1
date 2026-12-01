@@ -12,6 +12,9 @@ if ($LASTEXITCODE -ne 0) { throw 'Install Pillow in the selected Python environm
 $supportDir = Join-Path $env:LOCALAPPDATA 'Cogpit'
 New-Item -ItemType Directory -Path $supportDir -Force | Out-Null
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'make_thumbnail.py') -Destination (Join-Path $supportDir 'make_thumbnail.py') -Force
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'apply-pending-update.ps1') -Destination (Join-Path $supportDir 'apply-pending-update.ps1') -Force
+try { & (Join-Path $supportDir 'apply-pending-update.ps1') -ApplicationDirectory (Split-Path -Parent $AppPath) | Out-Null }
+catch { Write-Warning $_.Exception.Message }
 $env:HTTP_PROXY = $ProxyUri
 $env:HTTPS_PROXY = $ProxyUri
 $env:ALL_PROXY = $ProxyUri

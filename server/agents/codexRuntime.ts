@@ -6,6 +6,7 @@ import { sessionOrigin } from "../lib/sessionOrigins"
 import { beforeFirstTurn, isStartupFailure } from "./startup"
 import { prepareManagedWorktree } from "./managedWorktree"
 import { isValidContextWindowTokens } from "../../shared/session/contextWindowSettings"
+import { isValidServiceTier } from "../../shared/contracts/sessionSettings"
 import type { ChildProcess } from "node:child_process"
 import { descriptorFor } from "../../shared/session/agent-descriptors"
 import { asRecord } from "../../shared/objects"
@@ -128,6 +129,7 @@ function executionOptions(
     effort: req.effort,
     contextWindowTokens: req.contextWindowTokens,
     fastMode: req.fastMode,
+    serviceTier: req.serviceTier,
   }
 }
 
@@ -168,12 +170,12 @@ function prepareHandoff(options: CodexExecutionOptions, receipt?: unknown, allow
       if (!allowed || response.thread.parentThreadId || (await sessionOrigin(response.thread.id))?.parentSessionId) return
       const model = options.model || (typeof response.model === "string" ? response.model : "")
       if (!model) return
-      const tier = options.fastMode === undefined ? response.serviceTier : options.fastMode ? descriptor.serviceTier?.appServerValue : null
+      const tier = options.serviceTier !== undefined ? options.serviceTier || null : options.fastMode === undefined ? response.serviceTier : options.fastMode ? descriptor.serviceTier?.appServerValue : null
       handoff.attach(response.thread.id, { model, effort: options.effort ?? (String(response.reasoningEffort ?? "") || undefined), serviceTier: typeof tier === "string" ? tier : null }, options.automaticHandoff !== false)
       await handoff.recover(response.thread.id, receipt, {
         ...(options.model ? { model: options.model } : {}),
         ...(options.effort ? { effort: options.effort } : {}),
-        ...(options.fastMode !== undefined ? { serviceTier: options.fastMode ? descriptor.serviceTier?.appServerValue ?? null : null } : {}),
+        ...(options.serviceTier !== undefined ? { serviceTier: options.serviceTier || null } : options.fastMode !== undefined ? { serviceTier: options.fastMode ? descriptor.serviceTier?.appServerValue ?? null : null } : {}),
       })
       handoff.installed(response.thread.id)
     },
@@ -185,7 +187,7 @@ function rememberThreadSettings(sessionId: string, options: CodexExecutionOption
   rememberedSettings.set(sessionId, settings)
 }
 
-type ModelOptions = Pick<ThreadSettings, "model" | "effort" | "fastMode">
+type ModelOptions = Pick<ThreadSettings, "model" | "effort" | "fastMode" | "serviceTier">
 
 // A running turn keeps the model it started with and a steer carries input
 // only, so what a steered send picks waits here for the thread's next turn.
@@ -196,6 +198,7 @@ function namedModelOptions(options: CodexExecutionOptions): ModelOptions {
     ...(options.model ? { model: options.model } : {}),
     ...(options.effort ? { effort: options.effort } : {}),
     ...(options.fastMode !== undefined ? { fastMode: options.fastMode } : {}),
+    ...(options.serviceTier !== undefined ? { serviceTier: options.serviceTier } : {}),
   }
 }
 
@@ -231,13 +234,14 @@ async function modelToRestore(sessionId: string): Promise<CodexTurnModel | undef
 
 /** The send's own settings, without the waiting pick its turn ran on, to start that turn again with. */
 function withoutWaitingPick(requested: CodexExecutionOptions, waiting: ModelOptions): CodexExecutionOptions {
-  const { message: _message, images: _images, commandId: _command, model: _model, effort, fastMode, ...settings } = requested
+  const { message: _message, images: _images, commandId: _command, model: _model, effort, fastMode, serviceTier, ...settings } = requested
   return {
     ...settings,
     deliveryIntent: "queue",
     reloadContextWindow: false,
     ...(effort && effort !== waiting.effort ? { effort } : {}),
     ...(fastMode !== undefined && fastMode !== waiting.fastMode ? { fastMode } : {}),
+    ...(serviceTier !== undefined && serviceTier !== waiting.serviceTier ? { serviceTier } : {}),
   }
 }
 
@@ -371,7 +375,7 @@ function legacyArgs(
     effortArgs: descriptor.launchArgs.effort(req.effort),
     turnArgs: [
       ...(req.contextWindowTokens != null ? ["-c", `model_context_window=${req.contextWindowTokens}`] : []),
-      ...descriptor.launchArgs.fastTier(req.fastMode),
+      ...(req.serviceTier !== undefined ? ["-c", `service_tier=${JSON.stringify(req.serviceTier || "default")}`] : descriptor.launchArgs.fastTier(req.fastMode)),
       ...imagePaths.flatMap((filePath) => ["-i", filePath]),
     ],
     promptArgs: prompt ? [prompt] : [],
@@ -912,6 +916,7 @@ export const codexRuntime: AgentRuntime = {
   descriptor,
 
   async start(req) {
+    if (!isValidServiceTier(req.serviceTier)) throw new AgentRuntimeError(400, "INVALID_REQUEST", "Invalid service tier")
     req.signal?.throwIfAborted()
     req = await prepareManagedWorktree(req)
     validateContextWindow(req.contextWindowTokens)
@@ -960,6 +965,7 @@ export const codexRuntime: AgentRuntime = {
   },
 
   async send(sessionId, req) {
+    if (!isValidServiceTier(req.serviceTier)) throw new AgentRuntimeError(400, "INVALID_REQUEST", "Invalid service tier")
     if (isSessionStarting(sessionId)) return { delivery: "busy" }
     validateContextWindow(req.contextWindowTokens)
     const legacy = persistentSessions.get(sessionId)
@@ -1002,10 +1008,9 @@ export const codexRuntime: AgentRuntime = {
   },
 
   async interrupt(sessionId) {
-    handoff.cancel(sessionId)
-    await handoff.settled(sessionId)
+    const cancelling = handoff.cancel(sessionId)
     const turnId = codexAppServer.getActiveTurnId(sessionId)
-    if (!turnId) return false
+    if (!turnId) return cancelling
     await codexAppServer.interruptTurn(sessionId, turnId)
     return true
   },
@@ -1013,9 +1018,7 @@ export const codexRuntime: AgentRuntime = {
   waitForCompletion: waitForTurn,
 
   async stop(sessionId) {
-    handoff.cancel(sessionId)
-    await handoff.settled(sessionId)
-    let stopped = false
+    let stopped = handoff.cancel(sessionId)
     const turnId = codexAppServer.getActiveTurnId(sessionId)
     if (turnId) {
       try {
@@ -1032,8 +1035,7 @@ export const codexRuntime: AgentRuntime = {
   async stopAll() {
     // Turn-level, not session-level: interrupting leaves each thread resumable,
     // and the list includes sub-agent turns the parent thread does not own.
-    const pending = handoff.cancelAll()
-    await Promise.all(pending.map((threadId) => handoff.settled(threadId)))
+    handoff.cancelAll()
     const turns = codexAppServer.listActiveTurns()
     const results = await Promise.allSettled(
       turns.map(({ threadId, turnId }) => codexAppServer.interruptTurn(threadId, turnId)),
@@ -1183,9 +1185,9 @@ export const codexRuntime: AgentRuntime = {
         const effort = typeof settings.effort === "string" && settings.effort ? settings.effort
           : fields.includes("effort") ? models?.find((option) => option.value === model)?.defaultReasoningEffort : previous.effort
         if (fields.includes("effort") && !settings.effort && !effort) throw new Error("The default reasoning effort could not be resolved. Retry when the model catalog is available.")
-        const serviceTier = typeof settings.fastMode === "boolean" || fields.includes("fastMode")
+        const serviceTier = typeof settings.serviceTier === "string" ? settings.serviceTier || null : typeof settings.fastMode === "boolean" || fields.includes("fastMode")
           ? settings.fastMode === true ? descriptor.serviceTier?.appServerValue ?? null : null : previous.serviceTier
-        const options = { model, effort, fastMode: serviceTier === descriptor.serviceTier?.appServerValue }
+        const options = { model, effort, fastMode: serviceTier === descriptor.serviceTier?.appServerValue, serviceTier: serviceTier ?? "" }
         const remembered = rememberedSettings.get(id)
         if (remembered) rememberedSettings.set(id, { ...remembered, ...options })
         steeredModelOptions.set(id, options)

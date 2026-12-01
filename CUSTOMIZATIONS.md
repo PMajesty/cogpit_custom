@@ -5,11 +5,14 @@ An unofficial, local Windows customization of [Cogpit v3.8.2](https://github.com
 ## Current changes
 
 - Compact sidebar with pinned chats, collapsible project folders, native Codex names, and a separate archived-history view. Canonical thread IDs and continuation aliases resolve to the current native rollout. The native SQLite database is opened read-only.
-- Explicit Working / Waiting / Idle badges. These reflect recorded agent activity; they are not an independent process-health monitor.
+- Explicit Working / Waiting / Idle badges. Native navigation reads the running thread and pending input directly; stopped chats no longer inherit a stale Thinking label from their transcript. Continuation files share the canonical thread's current activity.
+- A separate response-speed picker exposes the selected model's advertised tiers, including Ultrafast when available. The exact tier survives session settings and temporary model handoffs; legacy Fast settings remain supported.
+- Stop shows acknowledgement progress and real request errors, cancels queued messages, and interrupts the active turn before waiting for a model handoff to settle. A late handoff acknowledgement is interrupted too.
+- Token-overlay resets preserve the running-turn indicator during steering and automatic continuations. Session lookup follows the latest continuation while keeping real forks distinct.
 - Darker sent-message bubbles, distinct cross-chat agent cards, readable asynchronous question replies, and hidden automatic goal-continuation prompts. Underlying transcript records are retained.
 - Tool disclosures remain under the reader's control. The latest answer and pending questions stay visible; status refreshes do not automatically expand and collapse old work. Cold long chats get a short layout-settling screen. Existing row and block virtualization remains enabled.
 - Failure badges use reported tool outcomes rather than guessing from printed source. Failed multi-file patches count once per operation. A single `rg` search returning exit code 1 displays **No matches**; real patch errors, test failures and command errors remain visible.
-- Turn completion is retained in notification history without repeatedly asking for input. Genuine pending interactions retain their attention behavior.
+- Turn completion is retained in notification history without repeatedly asking for input. Actual pending questions, permissions and plans announce once per request, including an in-app toast for the focused chat. Confirmed delivered messages show Sent while their transcript catches up; delivered steering messages leave the queue.
 - Native attached image files become fixed-size, lazy thumbnails with click-to-open originals. Previews are capped at 512 pixels, decoded one at a time, cached on disk, and loaded independently of transcript length. Attachments are copied on first view so Temp cleanup does not remove that saved preview. Files already missing before first view cannot be recovered. The local image route rejects non-image paths, traversal outside owner/project roots, cross-site requests, and network-sharing mode. Large or unsupported images show an unavailable placeholder.
 - Custom-mode automatic application updates are paused to avoid overwriting the local changes.
 
@@ -51,6 +54,13 @@ node scripts/custom/package-windows.mjs 'C:/path/to/stock/app.asar'
 
 The last command writes `artifacts/custom-build/custom-app.asar` and preserves a stock backup beside it. Close Cogpit after its owned sessions finish, then replace the installed `resources/app.asar` with that file. Start through the proxy-aware launcher. To revert, close Cogpit and restore the stock backup. Keep the application profile and native Codex data in place.
 
+For a staged local update, place the reviewed package at
+`%LOCALAPPDATA%/Cogpit/pending-update/app.asar`, with `pending.json` containing
+its `sha256` and the installed package's `previousSha256`. The launcher applies
+it on a launch after Cogpit exits, checks both hashes, replaces the package
+atomically and retains the previous package beside it. It preserves an
+installation that changed after staging. No background updater stops active chats.
+
 This is a source snapshot, not an installer release. The upstream release/update configuration and license remain upstream's; do not publish upstream-branded installers from this branch without reviewing that configuration.
 
 ## Validation and known limits
@@ -79,11 +89,13 @@ installed native Codex executable and run
 The fixture isolates CODEX_HOME and uses a local model endpoint; no model tokens
 are purchased. Ordinary unit tests do not require a Codex installation.
 
-The root suite and the separate memory-package suite pass on Windows. The
-agent-vocabulary and dependency-architecture checks pass; native sidebar,
-attachment and message parsing helpers live in their agent-specific layers.
-Windows test fixtures use platform-correct paths, locale-aware display checks
-and release SQLite statements before removing temporary databases.
+The focused regression suites and the separate memory-package suite pass on
+Windows. Typechecks, lint, agent-vocabulary and dependency-architecture checks
+pass. Full-suite runs under a standard Windows account encounter fixtures
+requiring symlink privileges and SQLite cleanup file locks; those full runs
+are not wholly green. Local tests and builds are restricted to half of the
+host's logical processors. Native sidebar, attachment and message parsing
+helpers live in their agent-specific layers.
 
 Native handoff tests run the real Codex executable against a local deterministic
 model endpoint. They cover active and completed turns, return to the primary

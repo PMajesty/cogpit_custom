@@ -319,6 +319,16 @@ describe("/api/watch stream-bus forwarding", () => {
 
     harness.closeConnection()
   })
+  it("keeps runtime liveness when a steer clears only the token overlay", async () => {
+    mockTurnActive.mockReturnValue(true)
+    const harness = await connect(`/proj-a/${SESSION}.jsonl`)
+    clear(SESSION)
+    expect(parseFrames(harness.frames)).toContainEqual({ type: "stream_clear", runtimeRunning: true })
+    mockTurnActive.mockReturnValue(false)
+    clear(SESSION)
+    expect(parseFrames(harness.frames).at(-1)).toEqual({ type: "stream_clear" })
+    harness.closeConnection()
+  })
 
   it("keeps a session live while its agents run, then lets it lapse", async () => {
     vi.useFakeTimers()

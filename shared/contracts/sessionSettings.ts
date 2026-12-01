@@ -11,10 +11,16 @@ export const SESSION_SETTING_FIELDS = [
   "effort",
   "contextWindowTokens",
   "fastMode",
+  "serviceTier",
   "ultracode",
 ] as const
 
 export type SessionSettingField = (typeof SESSION_SETTING_FIELDS)[number]
+
+/** Empty selects standard speed; undefined leaves the provider's tier unchanged. */
+export function isValidServiceTier(value: unknown): value is string | undefined {
+  return value === undefined || typeof value === "string" && /^[a-zA-Z0-9_-]{0,64}$/.test(value)
+}
 
 export function isSessionSettingField(value: unknown): value is SessionSettingField {
   return SESSION_SETTING_FIELDS.some((field) => field === value)

@@ -7,6 +7,10 @@ export function canonicalThreadId(fileName: string, data: CodexSidebarData): str
 }
 /** Old continuation files and legacy history stay available through Show archived. */
 export function codexSidebarSessions(sessions: readonly ActiveSessionInfo[], data: CodexSidebarData, includeArchived: boolean, includeMissing = false): ActiveSessionInfo[] {
+  const currentThreads = new Set(sessions.filter(s => {
+    const id = s.dirName.startsWith("codex__") ? canonicalThreadId(s.fileName, data) : undefined
+    return id && s.fileName.replace(/\.zst$/, "").endsWith(data.threads[id].fileName)
+  }).map(s => canonicalThreadId(s.fileName, data)))
   const listed = sessions.flatMap((session) => {
     if (!session.dirName.startsWith("codex__")) return [session]
     const id = canonicalThreadId(session.fileName, data)
@@ -17,9 +21,14 @@ export function codexSidebarSessions(sessions: readonly ActiveSessionInfo[], dat
     const keptAt = data.kept[session.sessionId] ?? 0
     const nativeArchiveAt = thread?.archived ? thread.archivedAt : 0
     const marked = Math.max(localArchiveAt, nativeArchiveAt)
-    const archived = Boolean((obsolete && !keptAt) || (marked > keptAt) || (!thread && !keptAt) || (session.archived && !keptAt))
+    const hasCurrent = currentThreads.has(id) || (includeMissing && thread?.relativeFileName && thread.cwd)
+    const archived = Boolean((obsolete && (hasCurrent || !keptAt)) || (marked > keptAt) || (!thread && !keptAt) || (session.archived && !keptAt))
     if (archived && !includeArchived) return []
-    return [{ ...session, cwd: thread?.cwd ?? session.cwd, archived, archivedReason: archived ? "manual" as const : undefined }]
+    const live = thread?.running === undefined ? {} : {
+      isActive: thread.running,
+      agentStatus: thread.waitingForInput ? "deferred" as const : thread.running ? session.agentStatus === "idle" || session.agentStatus === "completed" ? "thinking" as const : session.agentStatus : "idle" as const,
+    }
+    return [{ ...session, ...live, cwd: thread?.cwd ?? session.cwd, archived, archivedReason: archived ? "manual" as const : undefined }]
   })
   if (includeMissing && !includeArchived) {
     const seen = new Set(listed.map(s => canonicalThreadId(s.fileName, data)))
@@ -30,7 +39,8 @@ export function codexSidebarSessions(sessions: readonly ActiveSessionInfo[], dat
       const keptAt = Math.max(...aliases.map(id => data.kept[id] ?? 0))
       if (archivedAt > keptAt) continue
       listed.push({ sessionId: aliases.at(-1)!, dirName: projectDirNameFor("codex", thread.cwd), fileName: thread.relativeFileName,
-        projectShortName: "", customTitle: thread.name, cwd: thread.cwd, size: 0, lastModified: thread.updatedAt ?? "" })
+        projectShortName: "", customTitle: thread.name, cwd: thread.cwd, size: 0, lastModified: thread.updatedAt ?? "",
+        isActive: thread.running, agentStatus: thread.waitingForInput ? "deferred" : thread.running ? "thinking" : "idle" })
     }
   }
   return listed

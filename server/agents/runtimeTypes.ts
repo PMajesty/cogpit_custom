@@ -43,6 +43,8 @@ export interface AgentTurnSettings {
   effort?: string
   contextWindowTokens?: number | null
   fastMode?: boolean
+  /** Exact provider tier; an empty string explicitly selects standard speed. */
+  serviceTier?: string
   ultracode?: boolean
   mcpConfig?: string | null
 }
@@ -229,7 +231,7 @@ export interface AgentRuntime {
   modelHandoff?: {
     status(sessionId: string): import("../../shared/contracts/modelHandoff").ModelHandoffStatus
     configure(sessionId: string, enabled: boolean): Promise<void>
-    prefer?(sessionId: string, fields: readonly ("model" | "effort" | "fastMode")[]): Promise<void>
+    prefer?(sessionId: string, fields: readonly ("model" | "effort" | "fastMode" | "serviceTier")[]): Promise<void>
     continue(sessionId: string): Promise<void>
     restore(sessionId: string): Promise<void>
     supersede(sessionId: string): Promise<void>

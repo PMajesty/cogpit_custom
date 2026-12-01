@@ -234,7 +234,7 @@ function CompletedAgentStatus({
 }
 
 export const AgentStatusIndicator = memo(function AgentStatusIndicator() {
-  const { session, sessionSource, isLive, sseState, isCompacting, pendingInteraction } = useSessionContext()
+  const { session, sessionSource, isLive, runtimeRunning, sseState, isCompacting, pendingInteraction } = useSessionContext()
 
   // Suppress stale "completed" when isLive transitions false→true (new turn starting).
   // Without this, the old "Done" briefly flashes before the new user message arrives.
@@ -263,8 +263,9 @@ export const AgentStatusIndicator = memo(function AgentStatusIndicator() {
     // In-progress compaction announced by the runtime over the watch stream
     if (isCompacting) return { status: "compacting" as const }
 
-    return session.digest.status
-  }, [session, sseState, isCompacting])
+    const status = session.digest.status
+    return runtimeRunning && (status.status === "idle" || status.status === "completed") ? { status: "thinking" as const } : status
+  }, [session, sseState, isCompacting, runtimeRunning])
 
   // Advance the stale-completion state only after React commits the status that
   // caused it. This keeps speculative renders from mutating future UI state.

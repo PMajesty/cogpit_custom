@@ -22,9 +22,12 @@ export interface CommonSettingsControlProps {
   selectedEffort: string
   effortOptions: readonly SettingOption[]
   onEffortChange: (effort: string) => void
+  serviceTiers?: readonly ServiceTierOption[]
   fastTier?: ServiceTierOption
   contextWindowTokens?: number | null
   onContextWindowTokensChange?: (tokens: number | null) => void
+  serviceTier?: string
+  onServiceTierChange?: (tier: string) => void
   fastModeEnabled?: boolean
   onFastModeEnabledChange?: (enabled: boolean) => void
   isNewSession: boolean

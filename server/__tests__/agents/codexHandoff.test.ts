@@ -46,6 +46,23 @@ describe("refusal marker contract", () => {
 })
 
 describe("temporary model handoff", () => {
+  it("interrupts a temporary turn acknowledged after Stop without announcing it", async () => {
+    const f = fixture()
+    f.complete()
+    let acknowledge!: () => void
+    f.call.mockImplementation(async (method) => {
+      if (method === "turn/start") return new Promise(done => { acknowledge = () => { f.setActive("late"); done({ turn: { id: "late" } }) } })
+      return {}
+    })
+    const switching = f.controller.request("thread", "first")
+    await vi.waitFor(() => expect(acknowledge).toBeTypeOf("function"))
+    expect(f.controller.cancel("thread")).toBe(true)
+    acknowledge()
+    await switching
+    expect(f.call).toHaveBeenCalledWith("turn/interrupt", { threadId: "thread", turnId: "late" })
+    expect(f.notify).not.toHaveBeenCalled()
+    expect(f.controller.status("thread").phase).toBe("stopped")
+  })
   it("announces confirmed transitions once and keeps question continuations in one segment", async () => {
     const f = fixture()
     f.delta("TASK_REFUSED.")

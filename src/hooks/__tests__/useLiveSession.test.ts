@@ -1387,6 +1387,7 @@ describe("useLiveSession", () => {
       vi.advanceTimersByTime(29_000)
     })
     expect(result.current.isLive).toBe(true)
+    expect(result.current.runtimeRunning).toBe(true)
 
     act(() => {
       vi.advanceTimersByTime(1_000)

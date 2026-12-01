@@ -9,6 +9,7 @@ import { storeForPath } from "../agents"
 import { projectLine } from "../agents/resultRefs"
 import { sessionAgentsRunning } from "../agents/agentsRunning"
 import { runtimeForDirName } from "../agents/runtimes"
+import { runtimeSessionId } from "../agents/runtimeSession"
 import { resolveTaskOutput } from "../agents/taskOutput"
 import {
   isCompressedTranscript,
@@ -213,6 +214,8 @@ export function registerFileWatchRoutes(use: UseFn) {
       return
     }
     let sessionFilePath = filePath
+    const streamSessionId = transcript.transcriptSessionId === null ? null : await runtimeSessionId(filePath, transcript.transcriptSessionId)
+    if (streamSessionId !== null && streamSessionId !== transcript.sessionId && await authorizeStreamSession(req, res, { sessionId: streamSessionId }) === null) return
     const format = formatFor(descriptorForDirName(dirName).kind)
     const { isNoiseLine } = format
     const url = new URL(req.url || "/", "http://localhost")
@@ -369,7 +372,7 @@ export function registerFileWatchRoutes(use: UseFn) {
     // subscribing is inert for them and they continue to rely on JSONL file
     // updates. A transcript filed under its session keeps its file stem, which
     // nothing publishes under.
-    const sessionId = transcript.transcriptSessionId ?? fileName.replace(/\.jsonl$/, "")
+    const sessionId = streamSessionId ?? fileName.replace(/\.jsonl$/, "")
     // Tokens alone cannot keep a turn "live": none flow while a command runs
     // or the model thinks (thinking arrives without text), often for longer
     // than the client's stale timer. So the runtime's own turn state is
@@ -430,7 +433,7 @@ export function registerFileWatchRoutes(use: UseFn) {
         res.write(`event: ${SESSION_CONFIG_EVENT}\ndata: ${JSON.stringify({ sessionId } satisfies SessionConfigFrame)}\n\n`)
         return
       }
-      const payload = JSON.stringify(ev)
+      const payload = JSON.stringify(ev.type === "stream_clear" && runtimeTurnActive() ? { ...ev, runtimeRunning: true } : ev)
       recordActivity("Token stream batches", { bytes: Buffer.byteLength(payload) })
       res.write(`data: ${payload}\n\n`)
     })

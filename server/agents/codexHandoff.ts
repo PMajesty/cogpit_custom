@@ -210,9 +210,10 @@ export class CodexHandoff {
   }
 
   /** Explicit input or stop supersedes a handoff, even while an RPC is pending. */
-  cancel(threadId: string): void {
+  cancel(threadId: string): boolean {
     const state = this.threads.get(threadId)
-    if (!state) return
+    if (!state) return false
+    const pending = !!state.operation
     state.epoch++
     state.attempts = 0
     state.prefixes.clear()
@@ -228,6 +229,7 @@ export class CodexHandoff {
         state.status.message = `Cancellation could not be saved: ${error instanceof Error ? error.message : String(error)}`
       })
     }
+    return pending
   }
 
   async settled(threadId: string): Promise<void> {
@@ -471,6 +473,10 @@ export class CodexHandoff {
           acknowledged = result.turn.id
           if (commandId) receipt.answerTurnId = result.turn.id
           receipt.fallbackTurnIds = [...new Set([...(receipt.fallbackTurnIds ?? []), result.turn.id])]
+          if (state.epoch !== epoch) {
+            await this.ports.call("turn/interrupt", { threadId, turnId: result.turn.id })
+            return acknowledged
+          }
           state.status.phase = "temporary"
           receipt.phase = "temporary"
           this.notifyTransition(threadId, state, "fallback")
