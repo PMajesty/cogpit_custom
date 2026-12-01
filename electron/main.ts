@@ -155,6 +155,7 @@ function startServerWorker(userDataDir: string, isDev: boolean, log: StartupLog)
     log.write(chunk)
   })
   worker.stderr?.on("data", (chunk: Buffer) => {
+    if (/FATAL ERROR:[^\r\n]*heap out of memory/i.test(chunk.toString("utf8"))) serverEvent("worker fatal error: JavaScript heap exhausted")
     process.stderr.write(chunk)
     log.write(chunk)
   })

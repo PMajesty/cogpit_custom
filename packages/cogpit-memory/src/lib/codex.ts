@@ -594,7 +594,7 @@ function recordOpensTurn(record: CodexRecord, payload: Record<string, unknown> |
   return true
 }
 
-function extractMetadataFromRecords(records: CodexRecord[]): CodexMetadata {
+function createMetadataReader() {
   let sessionId = ""
   let version = ""
   let gitBranch = ""
@@ -611,10 +611,9 @@ function extractMetadataFromRecords(records: CodexRecord[]): CodexMetadata {
   let agentPath = "/root"
 
   const readPrompt = createCodexPromptReader()
-  const isInherited = inheritedHistoryFilter(records)
 
-  for (const record of records) {
-    if (!isObject(record.payload) || isInherited?.(record)) continue
+  function add(record: CodexRecord): void {
+    if (!isObject(record.payload)) return
     if (record.type === "session_meta") {
       sessionId ||= typeof record.payload.id === "string" ? record.payload.id : ""
       version ||= typeof record.payload.cli_version === "string" ? record.payload.cli_version : ""
@@ -651,7 +650,7 @@ function extractMetadataFromRecords(records: CodexRecord[]): CodexMetadata {
     }
 
     const prompt = composerPromptText(readPrompt(record))
-    if (!prompt) continue
+    if (!prompt) return
 
     if (!firstUserMessage) firstUserMessage = prompt
     lastUserMessage = prompt
@@ -660,26 +659,82 @@ function extractMetadataFromRecords(records: CodexRecord[]): CodexMetadata {
     lastTimestamp = record.timestamp ?? lastTimestamp
   }
 
-  if (lastTimestamp === "") lastTimestamp = timestamp
-
-  return {
-    sessionId,
-    version,
-    gitBranch,
-    cwd,
-    model,
-    slug: "",
-    name: "",
-    branchedFrom,
-    firstUserMessage,
-    lastUserMessage,
-    timestamp,
-    lastTimestamp,
-    turnCount,
-    isSubagent,
-    parentSessionId,
-    agentPath,
+  function result(): CodexMetadata {
+    return {
+      sessionId,
+      version,
+      gitBranch,
+      cwd,
+      model,
+      slug: "",
+      name: "",
+      branchedFrom,
+      firstUserMessage,
+      lastUserMessage,
+      timestamp,
+      lastTimestamp: lastTimestamp || timestamp,
+      turnCount,
+      isSubagent,
+      parentSessionId,
+      agentPath,
+    }
   }
+
+  return { add, result }
+}
+
+function extractMetadataFromRecords(records: CodexRecord[]): CodexMetadata {
+  const reader = createMetadataReader()
+  const isInherited = inheritedHistoryFilter(records)
+  for (const record of records) {
+    if (!isInherited?.(record)) reader.add(record)
+  }
+  return reader.result()
+}
+
+/** Scan metadata without retaining the transcript or its parsed tool payloads. */
+export async function scanCodexMetadata(readLines: () => AsyncIterable<string>) {
+  const reader = createMetadataReader()
+  let own: ReturnType<typeof createMetadataReader> | undefined
+  let sawMeta = false
+  let sawEarlierRecord = false
+  let startOrdinal: number | undefined
+  let maxOrdinal = -Infinity
+  let lineCount = 0
+
+  const isOwn = (record: CodexRecord) =>
+    startOrdinal === undefined || typeof record.ordinal !== "number" || record.ordinal <= 0 || record.ordinal >= startOrdinal
+
+  for await (const line of readLines()) {
+    if (!line) continue
+    lineCount++
+    const record = safeParseLine(line)
+    if (!isCodexRecord(record)) continue
+    if (!sawMeta && record.type === "session_meta") {
+      sawMeta = true
+      const start = record.payload?.subagent_history_start_ordinal
+      if (typeof start === "number") {
+        startOrdinal = start
+        if (!sawEarlierRecord) own = createMetadataReader()
+        if (typeof record.rolloutLastOrdinal === "number") maxOrdinal = Math.max(maxOrdinal, record.rolloutLastOrdinal)
+      }
+    }
+    sawEarlierRecord = true
+    if (typeof record.ordinal === "number") maxOrdinal = Math.max(maxOrdinal, record.ordinal)
+    reader.add(record)
+    if (own && isOwn(record)) own.add(record)
+  }
+
+  if (startOrdinal === undefined || maxOrdinal < startOrdinal) return { meta: reader.result(), lineCount }
+  if (!own) {
+    // Older files can put valid records before session_meta. Re-read only that layout.
+    own = createMetadataReader()
+    for await (const line of readLines()) {
+      const record = safeParseLine(line)
+      if (isCodexRecord(record) && isOwn(record)) own.add(record)
+    }
+  }
+  return { meta: own.result(), lineCount }
 }
 
 export function isCodexSessionText(jsonlText: string): boolean {

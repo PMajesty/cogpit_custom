@@ -14,6 +14,7 @@ import {
   uncompressedTranscriptName,
 } from "../../agents/transcriptFile"
 import { readHeadLines, readTranscriptHead } from "../../agents/transcriptHead"
+import { readCodexSessionMeta } from "../../agents/codexMetadata"
 
 const LINES = Array.from({ length: 2000 }, (_, index) => JSON.stringify({ index, text: `line ${index} ${"x".repeat(40)}` }))
 const CONTENT = `${LINES.join("\n")}\n`
@@ -69,6 +70,28 @@ describe("transcript files", () => {
       lines: LINES,
       isPartialRead: false,
       size: Buffer.byteLength(CONTENT),
+    })
+  })
+
+  it.each([true, false])("preserves Codex metadata when streaming a child rollout whose boundary is reached: %s", async (reached) => {
+    const filePath = join(dir, "large-child.jsonl")
+    const record = (ordinal: number, type: string, payload: object) => JSON.stringify({ ordinal, type, payload })
+    const lines = [
+      record(0, "session_meta", { id: "child", cwd: "/project", subagent_history_start_ordinal: 4 }),
+      record(1, "event_msg", { type: "user_message", message: "Parent prompt" }),
+      record(2, "response_item", { type: "function_call_output", output: "x".repeat(75_000) }),
+      ...(reached ? [record(4, "event_msg", { type: "user_message", message: "Child prompt" })] : []),
+    ]
+    await writeFile(filePath, lines.join("\n") + "\n")
+    const head = await readTranscriptHead(filePath)
+    expect(head.isPartialRead).toBe(true)
+    const whole = await readCodexSessionMeta(filePath, { ...head, lines, isPartialRead: false })
+    expect(await readCodexSessionMeta(filePath, head)).toEqual(whole)
+    expect(whole).toMatchObject({
+      lineCount: lines.length,
+      firstUserMessage: reached ? "Child prompt" : "Parent prompt",
+      lastUserMessage: reached ? "Child prompt" : "Parent prompt",
+      turnCount: 1,
     })
   })
 

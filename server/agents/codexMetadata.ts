@@ -1,6 +1,8 @@
-import { codexParentId, extractCodexMetadataFromLines } from "../../shared/session/codex"
+import { createInterface } from "node:readline"
+import { codexParentId, extractCodexMetadataFromLines, scanCodexMetadata } from "../../shared/session/codex"
 import { isRecord } from "../../shared/objects"
-import { HEAD_BYTES, readHeadLines, readWholeTranscript } from "./transcriptHead"
+import { HEAD_BYTES, readHeadLines } from "./transcriptHead"
+import { transcriptReadStream } from "./transcriptFile"
 import type { SessionIdentity, SessionMeta, TranscriptHead } from "./types"
 
 /**
@@ -43,21 +45,30 @@ export async function readCodexSessionIdentity(filePath: string): Promise<Sessio
   return { sessionId, cwd, gitBranch, isSubagent, parentSessionId }
 }
 
-/**
- * A rollout's header carries no turn count and no last prompt — both only
- * settle at the end of the file — so the whole transcript is read.
- */
+async function* transcriptLines(filePath: string): AsyncGenerator<string> {
+  const input = transcriptReadStream(filePath)
+  const lines = createInterface({ input, crlfDelay: Infinity })
+  try {
+    yield* lines
+  } finally {
+    lines.close()
+    input.destroy()
+  }
+}
+
+/** A rollout's last prompt and turn count settle at the end of the file. */
 export async function readCodexSessionMeta(
   filePath: string,
   head: TranscriptHead,
 ): Promise<SessionMeta> {
-  const lines = await readWholeTranscript(filePath, head)
-  const meta = extractCodexMetadataFromLines(lines)
+  const { meta, lineCount } = head.isPartialRead
+    ? await scanCodexMetadata(() => transcriptLines(filePath))
+    : { meta: extractCodexMetadataFromLines(head.lines), lineCount: head.lines.length }
   return {
     ...meta,
     aiTitle: "",
     customTitle: "",
-    lineCount: lines.length,
+    lineCount,
     teamName: "",
     agentName: "",
   }
