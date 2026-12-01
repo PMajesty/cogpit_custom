@@ -130,6 +130,17 @@ describe("usePtyChat", () => {
     expect(result.current.pendingMessages).toEqual(["hello"])
   })
 
+  it("removes the right optimistic message when the first of two sends fails late", async () => {
+    let finish!: (result: Response) => void
+    mockedAuthFetch.mockImplementationOnce(() => new Promise(resolve => { finish = resolve })).mockResolvedValueOnce(reply({ success: true }))
+    const { result } = renderHook(() => usePtyChat({ sessionSource: { dirName: "proj", fileName: "sess.jsonl", watchOffset: 0, loadId: 1 } }))
+    let first!: Promise<boolean>
+    await act(async () => { first = result.current.sendMessage("First draft"); await result.current.sendMessage("Second draft") })
+    expect(result.current.pendingMessages).toEqual(["First draft", "Second draft"])
+    await act(async () => { finish(reply({ error: "Unavailable" }, 503)); await first })
+    expect(result.current.pendingMessages).toEqual(["Second draft"])
+  })
+
   it("sets error status on failed response", async () => {
     mockedAuthFetch.mockResolvedValueOnce(reply({ error: "Server error" }, 500))
 

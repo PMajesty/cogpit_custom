@@ -16,7 +16,7 @@ it("only generates a private recap after checking host and transcript ownership"
     const address = server.address()
     if (!address || typeof address === "string") throw new Error("Missing test port")
     const url = "http://127.0.0.1:" + address.port
-    const post = () => fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ dirName: "workspace", fileName: "chat.jsonl" }) })
+    const post = (periodMinutes?: unknown) => fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ dirName: "workspace", fileName: "chat.jsonl", periodMinutes }) })
     vi.mocked(mayActHostWide).mockReturnValue(false)
     expect((await post()).status).toBe(403)
     expect(authorizeTranscript).not.toHaveBeenCalled()
@@ -30,7 +30,10 @@ it("only generates a private recap after checking host and transcript ownership"
     expect(response.headers.get("cache-control")).toBe("no-store")
     expect(await response.json()).toEqual({ text: "The tests passed.", partial: false })
     expect(vi.mocked(authorizeTranscript).mock.lastCall?.slice(2)).toEqual([{ dirName: "workspace", fileName: "chat.jsonl" }, "own"])
-    expect(generateRecap).toHaveBeenCalledExactlyOnceWith("resolved-file")
+    expect(generateRecap).toHaveBeenCalledExactlyOnceWith("resolved-file", 60)
+    expect((await post("15")).status).toBe(400)
+    expect((await post(240)).status).toBe(200)
+    expect(generateRecap).toHaveBeenLastCalledWith("resolved-file", 240)
   } finally {
     server.closeAllConnections()
     await new Promise<void>(resolve => server.close(() => resolve()))

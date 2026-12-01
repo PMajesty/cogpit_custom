@@ -40,4 +40,6 @@ export interface WatchInitEvent {
   offset: number
   size: number
   recentlyActive: boolean
+  /** A quiet turn can still be running when its transcript has not changed recently. */
+  runtimeRunning?: boolean
 }

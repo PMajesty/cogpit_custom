@@ -364,6 +364,7 @@ export class TimelineScrollController implements TimelineHandle, BlockWindowHost
   }
 
   getPlan = (): RenderPlan => this.plan
+  planFor(sessionChangeKey: number): RenderPlan { return this.sessionChangeKey === sessionChangeKey ? this.plan : EMPTY_PLAN }
 
   subscribeIndicators = (listener: () => void): (() => void) => {
     this.indicatorListeners.add(listener)
@@ -395,7 +396,8 @@ export class TimelineScrollController implements TimelineHandle, BlockWindowHost
   private applyInput(input: TimelineRowsInput): void {
     const previous = this.input
     this.input = input
-    if (input.sessionChangeKey !== this.sessionChangeKey) this.startSession(input.sessionChangeKey)
+    const sessionChanged = input.sessionChangeKey !== this.sessionChangeKey
+    if (sessionChanged) this.startSession(input.sessionChangeKey)
     if (!this.heightStore || previous?.sessionKey !== input.sessionKey) {
       this.heightStore = timelineHeights.forSession(input.sessionKey)
       this.blockStore = blockHeights.forSession(input.sessionKey)
@@ -404,7 +406,7 @@ export class TimelineScrollController implements TimelineHandle, BlockWindowHost
     if (input.keys[0] !== this.keys[0]) this.resetHistoryClock()
     const expandToggled = previous?.expandAll !== input.expandAll
     if (expandToggled) this.liveHeights.clear()
-    if (expandToggled || !sameKeys(input.keys, this.keys)) {
+    if (sessionChanged || expandToggled || !sameKeys(input.keys, this.keys)) {
       this.keys = input.keys
       this.indexOf = new Map(input.keys.map((key, index) => [key, index]))
       this.rebuildHeights()
@@ -413,6 +415,10 @@ export class TimelineScrollController implements TimelineHandle, BlockWindowHost
 
   private startSession(sessionChangeKey: number): void {
     this.sessionChangeKey = sessionChangeKey
+    this.range = null
+    this.plan = EMPTY_PLAN
+    this.plannedFirstTop = null
+    this.resetHistoryClock()
     this.placement = this.topOnNextSession ? "top" : "bottom"
     this.topOnNextSession = false
     this.endNavigation(false)

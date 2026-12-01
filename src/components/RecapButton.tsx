@@ -3,39 +3,53 @@ import { History, RefreshCw } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { jsonFetch } from "@/lib/auth"
+import { recapPeriods, type RecapMinutes } from "../../shared/contracts/activityRecap"
+
+interface Recap { text: string; partial?: boolean; asOf: string }
+interface PeriodState { recap?: Recap; error?: string; loading: boolean }
 
 export function RecapButton({ dirName, fileName }: { dirName: string; fileName: string }) {
-  const [recap, setRecap] = useState<{ text: string; partial?: boolean; asOf: string }>()
-  const [error, setError] = useState("")
-  const [loading, setLoading] = useState(false)
-  const pending = useRef(false)
-  async function load() {
-    if (pending.current) return
-    pending.current = true
-    setLoading(true)
-    setError("")
+  const [minutes, setMinutes] = useState<RecapMinutes | null>(null)
+  const [records, setRecords] = useState<Partial<Record<RecapMinutes, PeriodState>>>({})
+  const pending = useRef(new Set<RecapMinutes>())
+  const { recap, error, loading } = minutes === null ? {} : records[minutes] ?? {}
+
+  async function load(period: RecapMinutes, refresh = false) {
+    if (pending.current.has(period) || (!refresh && records[period])) return
+    pending.current.add(period)
+    setRecords(old => ({ ...old, [period]: { recap: old[period]?.recap, loading: true } }))
     try {
-      const response = await jsonFetch("/api/session-recap", { dirName, fileName })
+      const response = await jsonFetch("/api/session-recap", { dirName, fileName, periodMinutes: period })
       if (!response.ok) throw new Error()
       const { text, partial } = await response.json()
-      setRecap({ text, partial, asOf: new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) })
-    } catch { setError("Couldn’t get a recap. Check your CLI sign-in and try again.") }
-    finally { pending.current = false; setLoading(false) }
+      const asOf = new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })
+      setRecords(old => ({ ...old, [period]: { recap: { text, partial, asOf }, loading: false } }))
+    } catch {
+      setRecords(old => ({ ...old, [period]: { recap: old[period]?.recap, error: "Couldn’t get a recap. Try again.", loading: false } }))
+    } finally { pending.current.delete(period) }
   }
-  return <Popover onOpenChange={open => { if (open && !recap && !error) void load() }}>
-    <PopoverTrigger render={<Button type="button" variant="ghost" size="xs" />} aria-label="Catch me up" title="Private recap of the past hour · uses your CLI allowance">
+  return <Popover>
+    <PopoverTrigger render={<Button type="button" variant="ghost" size="xs" />} aria-label="Catch me up" title="Catch me up · uses your CLI allowance">
       <History /><span className="hidden xl:inline">Catch me up</span>
     </PopoverTrigger>
-    <PopoverContent side="top" className="w-80 max-w-[90vw] space-y-2 p-3 text-sm">
-      <div className="flex items-center justify-between"><strong>Past hour{recap && !loading && <span className="ml-1 font-normal text-muted-foreground">· {recap.asOf}</span>}</strong>
-        <span className="text-xs text-muted-foreground">Only you</span></div>
-      <div aria-live="polite">
-        {loading && <p>Reading recent activity…</p>}
-        {error && <p>{error}</p>}
-        {!loading && recap && <p>{recap.text}</p>}
-        {!loading && recap?.partial && <small>Based on the most recent portion of this busy hour.</small>}
+    <PopoverContent side="top" className="w-80 max-w-[90vw] space-y-3 p-3 text-sm">
+      <div className="flex items-baseline justify-between"><strong>Catch me up</strong>
+        {recap && <span className="text-xs text-muted-foreground">Updated {recap.asOf}</span>}
       </div>
-      {!loading && (error || recap) && <Button variant="ghost" size="xs" onClick={load}><RefreshCw />{error ? "Try again" : "Refresh"}</Button>}
+      <div role="group" aria-label="Recap period" className="grid grid-cols-4 gap-0.5 rounded-lg bg-background p-1">
+        {recapPeriods.map(period => <Button key={period.minutes} type="button" size="xs" variant={minutes === period.minutes ? "secondary" : "ghost"}
+          aria-pressed={minutes === period.minutes} aria-label={period.description} onClick={() => { setMinutes(period.minutes); void load(period.minutes) }}>
+          {period.label}
+        </Button>)}
+      </div>
+      <div aria-live="polite" className="space-y-2 leading-relaxed">
+        {minutes === null && <p className="text-muted-foreground">Choose how far back to summarize.</p>}
+        {loading && <p className="text-muted-foreground">{recap ? "Updating…" : "Reading recent activity…"}</p>}
+        {recap?.text.trim().split(/\r?\n\s*\n/).map((paragraph, index) => <p key={index}>{paragraph}</p>)}
+        {recap?.partial && <small>Based on the latest part of this period.</small>}
+        {error && <p>{error}</p>}
+      </div>
+      {minutes !== null && !loading && (error || recap) && <Button variant="ghost" size="xs" onClick={() => void load(minutes, true)}><RefreshCw />{error ? "Try again" : "Refresh"}</Button>}
     </PopoverContent>
   </Popover>
 }

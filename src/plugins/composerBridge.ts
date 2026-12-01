@@ -66,7 +66,9 @@ export function activeComposer(): ComposerHandle | null { return active }
  * finish a send that may outlive its composer, so they are always delivered;
  * the others only while the emitting composer is active.
  */
-export function emitComposerEvent(handle: ComposerHandle, event: ComposerEvent): void {
+export function emitComposerEvent(handle: ComposerHandle, input: ComposerEvent | (() => ComposerEvent)): void {
+  if (!listeners.size) return
+  const event = typeof input === "function" ? input() : input
   if (handle !== active && event.type !== "settled" && event.type !== "created") return
   for (const listener of [...listeners]) {
     try { listener(event) } catch { /* One extension cannot stop another or the composer. */ }

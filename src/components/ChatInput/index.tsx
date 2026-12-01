@@ -15,7 +15,7 @@ import { useDeviceScopedKey } from "@/contexts/DevicePaneContext"
 import { combineContext } from "./composerEditing"
 import { unsentRecovery, downloadUnsentBackup } from "./unsentRecovery"
 import { ContextChips } from "./ContextChips"
-import { contextRefusal, validateContext, EMPTY_DRAFT, isDraftEmpty, parseComposerMessage, renderComposerMessage, type ComposerAttachment, type ComposerContextItem, type ComposerDraft } from "../../../shared/session/composerContext"
+import { contextRefusal, validateContext, EMPTY_DRAFT, isDraftEmpty, sameComposerDraft, parseComposerMessage, renderComposerMessage, type ComposerAttachment, type ComposerContextItem, type ComposerDraft } from "../../../shared/session/composerContext"
 import { ActionButtons } from "./ActionButtons"
 import { registerComposer, emitComposerEvent, dispatchComposerKey, type ComposerHandle, type ComposerSnapshot } from "@/plugins/composerBridge"
 import { RuntimePluginActions } from "@/plugins/RuntimePluginActions"
@@ -245,15 +245,20 @@ const ScopedChatInput = forwardRef<ChatInputHandle, ChatInputProps & { scope: st
   const uploadingRef = useRef(false)
   uploadingRef.current = Boolean(uploading)
   const inFlight = useRef(new Set<string>())
-  const revision = useRef({ token: crypto.randomUUID() as string, value: "" })
+  const revision = useRef<{ token: string; draft: ComposerDraft; busy: boolean } | null>(null)
+  const composerScope = useMemo(() => {
+    const [, cwd, identity] = JSON.parse(scope) as [string, string, string]
+    return { key: scope, cwd: cwd || null, identity }
+  }, [scope])
   const composer = useMemo<ComposerHandle>(() => ({
     snapshot(): ComposerSnapshot {
-      const draft = structuredClone(draftNow())
+      const draft = draftNow()
       const busy = uploadingRef.current || inFlight.current.size > 0
-      const value = JSON.stringify([draft, busy])
-      if (value !== revision.current.value) revision.current = { token: crypto.randomUUID(), value }
-      const [, cwd, identity] = JSON.parse(scope) as [string, string, string]
-      return { token: revision.current.token, scope: { key: scope, cwd: cwd || null, identity }, draft, busy, uploading: uploadingRef.current }
+      const previous = revision.current
+      if (!previous || previous.busy !== busy || !sameComposerDraft(previous.draft, draft)) {
+        revision.current = { token: crypto.randomUUID(), draft, busy }
+      }
+      return { token: revision.current!.token, scope: { ...composerScope }, draft: structuredClone(draft), busy, uploading: uploadingRef.current }
     },
     replace(draft, expectedToken) {
       const current = this.snapshot()
@@ -265,11 +270,11 @@ const ScopedChatInput = forwardRef<ChatInputHandle, ChatInputProps & { scope: st
       return snapshot
     },
     focus() { textareaRef.current?.focus() },
-  }), [scope, draftNow, applyDraft, recovery])
+  }), [composerScope, draftNow, applyDraft, recovery])
 
   useLayoutEffect(() => {
     const unregister = registerComposer(composer)
-    emitComposerEvent(composer, { type: "scope", snapshot: composer.snapshot() })
+    emitComposerEvent(composer, () => ({ type: "scope", snapshot: composer.snapshot() }))
     return unregister
   }, [composer])
 
@@ -297,7 +302,7 @@ const ScopedChatInput = forwardRef<ChatInputHandle, ChatInputProps & { scope: st
     requestAnimationFrame(() => textareaRef.current?.focus())
   }, [removeContextImages])
 
-  useLayoutEffect(() => { recovery.edit(draftNow()); emitComposerEvent(composer, { type: "change", snapshot: composer.snapshot() }) }, [text, context, images, recovery, draftNow, composer, uploading])
+  useLayoutEffect(() => { recovery.edit(draftNow()); emitComposerEvent(composer, () => ({ type: "change", snapshot: composer.snapshot() })) }, [text, context, images, recovery, draftNow, composer, uploading])
   useEffect(() => {
     mounted.current = true
     const unload = (event: BeforeUnloadEvent) => {
@@ -464,13 +469,13 @@ const ScopedChatInput = forwardRef<ChatInputHandle, ChatInputProps & { scope: st
     if (textResponse && !trimmed) return
 
     const imagePayload = allowImages && images.length > 0 ? images.map((img) => ({ data: img.data, mediaType: img.mediaType })) : undefined
-    const draft = structuredClone({ ...draftNow(), text: message })
+    const draft = { ...draftNow(), text: message }
     // A capture names its image by where it lands among the images sent.
     const sentContext = context.map((item) => item.kind === "browser" ? { ...item, image: images.findIndex((image) => image.contextId === item.id) + 1 } : item)
     const entryId = recovery.capture(draft)
     inFlight.current.add(entryId)
-    revision.current = { token: crypto.randomUUID(), value: "" }
-    emitComposerEvent(composer, { type: "before-send", sendId: entryId, scope: composer.snapshot().scope, draft: structuredClone(draft) })
+    revision.current = null
+    emitComposerEvent(composer, () => ({ type: "before-send", sendId: entryId, scope: { ...composerScope }, draft: structuredClone(draft) }))
     applyDraft(textResponse ? { ...draft, text: "" } : EMPTY_DRAFT)
     recovery.edit(draftNow())
     const clearedRevision = recovery.getSnapshot().revision
@@ -479,7 +484,7 @@ const ScopedChatInput = forwardRef<ChatInputHandle, ChatInputProps & { scope: st
       const restored = recovery.settle(entryId, sent, clearedRevision)
       if (mounted.current && restored) applyDraft(restored)
       emitComposerEvent(composer, { type: "settled", sendId: entryId, sent })
-      if (mounted.current) emitComposerEvent(composer, { type: "change", snapshot: composer.snapshot() })
+      if (mounted.current) emitComposerEvent(composer, () => ({ type: "change", snapshot: composer.snapshot() }))
     }
     try {
       const delivery = pendingInteraction?.type === "question"
@@ -491,7 +496,7 @@ const ScopedChatInput = forwardRef<ChatInputHandle, ChatInputProps & { scope: st
     } catch { settle(false) }
     updateMultiline(false)
     if (textareaRef.current) textareaRef.current.style.height = "auto"
-  }, [images, context, allowImages, onSend, updateMultiline, pendingInteraction, submitUserQuestion, submitPlanResponse, sessionId, uploading, recovery, draftNow, applyDraft, composer, agentKind, signInTarget])
+  }, [images, context, allowImages, onSend, updateMultiline, pendingInteraction, submitUserQuestion, submitPlanResponse, sessionId, uploading, recovery, draftNow, applyDraft, composer, composerScope, agentKind, signInTarget])
   const handleSubmit = useCallback(() => submitText(text), [submitText, text])
 
   // Spoken text continues the draft; sending it sends the whole draft.
@@ -723,6 +728,7 @@ const ScopedChatInput = forwardRef<ChatInputHandle, ChatInputProps & { scope: st
               "flex shrink-0 items-center justify-end",
               getActionRowClass(stacked, isMultiline),
             )}>
+              {snapshot.messages.some(message => message.pending) && <span role="status" className="shrink-0 px-1 text-xs text-muted-foreground">Sending…</span>}
               {footer}
               {dictation && dictationStatus !== "idle" ? <DictationBar dictation={dictation} /> : <>
                 <RuntimePluginActions />

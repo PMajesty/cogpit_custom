@@ -1,4 +1,5 @@
 import type { IncomingMessage, ServerResponse } from "node:http"
+import { DEFAULT_RECAP_MINUTES, recapPeriods } from "../../../shared/contracts/activityRecap"
 import { isRecord } from "../../../shared/objects"
 import { generateRecap } from "../../agents/activityRecap"
 import { mayActHostWide } from "../../edition"
@@ -14,14 +15,18 @@ export function handleRecap(req: IncomingMessage, res: ServerResponse, next: Nex
   withJsonBody(req, res, async body => {
     if (!isRecord(body) || typeof body.dirName !== "string" || typeof body.fileName !== "string" || !body.fileName.endsWith(".jsonl"))
       return sendJson(res, 400, { error: "Choose a chat first." })
+    const minutes = body.periodMinutes === undefined ? DEFAULT_RECAP_MINUTES : body.periodMinutes
+    const period = recapPeriods.find(option => option.minutes === minutes)
+    if (!period) return sendJson(res, 400, { error: "Unsupported recap period." })
     const transcript = await authorizeTranscript(req, res, { dirName: body.dirName, fileName: body.fileName }, "own")
     if (!transcript) return
     const path = transcript.filePath
     if (!path) return sendJson(res, 404, { error: "Chat history unavailable." })
-    let job = pending.get(path)
+    const key = JSON.stringify([path, period.minutes])
+    let job = pending.get(key)
     if (!job) {
-      job = generateRecap(path).finally(() => pending.delete(path))
-      pending.set(path, job)
+      job = generateRecap(path, period.minutes).finally(() => pending.delete(key))
+      pending.set(key, job)
     }
     try { sendJson(res, 200, await job) } catch { sendJson(res, 503, { error: "Recap unavailable. Check your CLI sign-in and try again." }) }
   }, { maxBytes: 8192 })

@@ -117,6 +117,9 @@ export function QueuedTurns({ sessionId, turns = NO_TURNS, pendingMessages, canM
   const canSteer = state.conversation ? descriptorFor(state.conversation.binding.agent).capabilities.midTurnSteering : false
   const movable = waiting.filter((command) => command.state === "queued" || command.state === "held").map((command) => command.id)
   const paused = waiting.find((command) => command.state === "held")
+  const pauseReason = paused?.error === "Host restarted; resume this queue after reviewing it."
+    ? "Cogpit restarted before delivery. Send or remove the saved messages."
+    : paused?.error
   const allDelivered = waiting.length > 0 && !pendingMessages.length && waiting.every(command => command.state === "delivered")
   const keys = occurrenceKeys([...waiting.map((command) => command.message ?? ""), ...pendingMessages])
 
@@ -141,20 +144,31 @@ export function QueuedTurns({ sessionId, turns = NO_TURNS, pendingMessages, canM
     void act(commandId, { action: "edit", commandId, newCommandId: crypto.randomUUID(), message })
   }
 
-  if (!queueEnabled && sessionId && !paused && !pendingMessages.length && expandedSession !== sessionId) {
+  if (!queueEnabled && !waiting.length) {
+    return <div className={cn("space-y-2 py-2", !isMobile && "px-4")}>
+      {pendingMessages.map((message, i) => <QueuedMessage key={keys[i]} message={message} />)}
+    </div>
+  }
+  const collapsed = !queueEnabled && sessionId && expandedSession !== sessionId
+  if (collapsed && (paused || !pendingMessages.length)) {
+    let label = `${waiting.length} queued · Show`
+    if (paused) label = `${movable.length} unsent ${movable.length === 1 ? "message" : "messages"} · Show`
+    else if (allDelivered) label = "Sent"
+    else if (waiting.every(command => command.intent === "steer")) label = "Sending…"
     return (
-      <button type="button" className="mx-4 py-1 text-xs text-muted-foreground hover:text-foreground" aria-expanded={false}
-        onClick={() => setExpandedSession(sessionId)}>
-        {allDelivered ? "Sent" : waiting.every(command => command.intent === "steer") ? "Sending…" : `${waiting.length} queued · Show`}
-      </button>
+      <>
+        <button type="button" className="mx-4 py-1 text-xs text-muted-foreground hover:text-foreground" aria-expanded={false}
+          onClick={() => setExpandedSession(sessionId)}>{label}</button>
+        {pendingMessages.map((message, i) => <QueuedMessage key={keys[waiting.length + i]} message={message} />)}
+      </>
     )
   }
   return (
     <section aria-label="Queued messages" className={cn("flex flex-col gap-2 py-5", !isMobile && "px-4")}>
       <div className="flex min-h-6 items-center gap-2 text-xs text-muted-foreground">
         <span className="shrink-0">{paused ? "Queue paused" : allDelivered ? "Sent" : !queueEnabled && waiting.every(command => command.intent === "steer") ? "Sending…" : "Queued"}</span>
-        {!queueEnabled && sessionId && expandedSession === sessionId && !paused && <Button size="xs" variant="ghost" aria-expanded onClick={() => setExpandedSession(null)}>Hide</Button>}
-        {paused?.error && <span className="min-w-0 truncate" title={paused.error}>{paused.error}</span>}
+        {!queueEnabled && sessionId && expandedSession === sessionId && <Button size="xs" variant="ghost" aria-expanded onClick={() => setExpandedSession(null)}>Hide</Button>}
+        {pauseReason && <span className="min-w-0" title={pauseReason}>{pauseReason}</span>}
         {paused && canManage && <Button size="xs" variant="outline" className="ml-auto" disabled={busy} onClick={() => void act(null, { action: "resume" })}>Resume</Button>}
       </div>
       {failure?.id === null && <p className="text-xs text-destructive">{failure.message}</p>}

@@ -493,11 +493,12 @@ export function registerFileWatchRoutes(use: UseFn) {
         lineStart = newlineOwed ? offset + 1 : offset
         initialized = true
         const recentlyActive = Date.now() - s.mtimeMs < 30_000
+        const runtimeRunning = runtimeTurnActive()
         const init = v2
-          ? { type: "init", offset: lineStart, size: s.size, recentlyActive } satisfies WatchInitEvent
+          ? { type: "init", offset: lineStart, size: s.size, recentlyActive, runtimeRunning } satisfies WatchInitEvent
           : { type: "init", offset, recentlyActive }
         res.write(`data: ${JSON.stringify(init)}\n\n`)
-        if (runtimeTurnActive()) sendHeartbeat()
+        if (runtimeRunning) sendHeartbeat()
         void announceRunningAgents()
         void flushNewLines()
       })

@@ -79,6 +79,17 @@ describe("waitingCommands", () => {
 })
 
 describe("QueuedTurns", () => {
+  it("collapses restart recovery when queueing is off and keeps new sends visible", async () => {
+    localStorage.removeItem("cogpit.queue-composer-messages")
+    withCommands([command({ state: "held", message: "Earlier draft", error: "Host restarted; resume this queue after reviewing it." })])
+    render(<QueuedTurns sessionId="s1" pendingMessages={["New message"]} canManage isMobile={false} />)
+    expect(screen.queryByText("Earlier draft")).not.toBeInTheDocument()
+    expect(screen.getByText("New message")).toBeInTheDocument()
+    await userEvent.click(screen.getByRole("button", { name: "1 unsent message · Show" }))
+    expect(screen.getByText("Earlier draft")).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "Resume" })).toBeInTheDocument()
+  })
+
   it("keeps an externally queued message compact when immediate sends are enabled", async () => {
     localStorage.removeItem("cogpit.queue-composer-messages")
     withCommands([command({ message: "Later message" })])

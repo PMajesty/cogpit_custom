@@ -200,6 +200,17 @@ describe("TurnSection work disclosure", () => {
     expect(screen.getByText("Final response")).toBeInTheDocument()
   })
 
+  it("keeps a quiet unfinished turn neutral while its live connection opens", () => {
+    mocks.isLive = false
+    mocks.status = "thinking"
+    const { rerender } = render(<TurnSection turn={turn} index={0} turnKey="turn" isLast />, { wrapper })
+    expect(screen.getByRole("button", { name: "Turn activity" })).toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: /worked for/i })).toBeNull()
+    mocks.isLive = true
+    rerender(<TurnSection turn={turn} index={0} turnKey="turn" isLast />)
+    expect(screen.getByRole("button", { name: /working for/i })).toBeInTheDocument()
+  })
+
   it("still folds completed work by default", () => {
     mocks.status = "completed"
 

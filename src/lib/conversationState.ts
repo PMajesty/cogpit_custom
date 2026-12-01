@@ -65,6 +65,7 @@ class ConversationStateOwner {
     const controller = new AbortController(); this.pending = controller
     let denied = false
     try {
+      const commandsAtStart = this.state.commands
       const etag = this.etag
       const url = [this.url, ...[...this.watchedIds].map((id) => `commandId=${encodeURIComponent(id)}`)].join("&")
       const response = await authFetch(url, { signal: controller.signal, headers: etag ? { "If-None-Match": etag } : undefined })
@@ -77,8 +78,11 @@ class ConversationStateOwner {
       const data = await response.json() as { conversation: Conversation; commands: CommandReceipt[]; currentAddress?: ConversationState["currentAddress"]; pendingTransition?: ConversationState["pendingTransition"] }
       if (controller.signal.aborted) return
       if (!data.conversation || !Array.isArray(data.commands)) throw new Error("Invalid queue snapshot")
-      this.apply({ conversation: data.conversation, commands: data.commands, freshness: "current", currentAddress: data.currentAddress, pendingTransition: data.pendingTransition })
-      this.etag = response.headers.get("ETag") ?? undefined
+      // A receipt admitted during this read can be newer than the server snapshot.
+      const added = commandsAtStart === this.state.commands ? [] : this.state.commands.filter(command =>
+        !commandsAtStart.some(old => old.id === command.id) && !data.commands.some(row => row.id === command.id))
+      this.apply({ conversation: data.conversation, commands: added.length ? [...data.commands, ...added] : data.commands, freshness: "current", currentAddress: data.currentAddress, pendingTransition: data.pendingTransition })
+      this.etag = added.length ? undefined : response.headers.get("ETag") ?? undefined
       this.attempts = 0
     } catch (error) {
       if (!controller.signal.aborted) {

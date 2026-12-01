@@ -76,7 +76,7 @@ export function TimelineRowsProvider({ sessionKey, children }: {
   const cwd = session?.cwd ?? ""
   const turnCount = session?.turns.length ?? 0
   const live = isLive && session !== null
-  const working = live && WORKING_STATUSES.has(session.digest.status.status)
+  const working = WORKING_STATUSES.has(session?.digest?.status.status ?? "")
   const openQuestionId = pendingInteraction?.type === "question" ? pendingInteraction.toolUseId : undefined
   const undoEnabled = undoRedo.enabled && !isSubAgentView
 

@@ -1,5 +1,5 @@
 import type { ComposerCreated } from "@/lib/composerDraftIdentity"
-import { useState, useCallback, useRef, useEffect } from "react"
+import { useState, useCallback, useRef, useEffect, useMemo } from "react"
 import type { SessionSource } from "@/lib/sessionSource"
 import type { PermissionsConfig } from "@/lib/permissions"
 import { authFetch } from "@/lib/auth"
@@ -48,7 +48,8 @@ const NO_SETTINGS_CHANGE: readonly SessionSettingField[] = []
 export function usePtyChat({ sessionSource, parsedSessionId, cwd, permissions, onPermissionsApplied, model, effort, contextWindowTokens, fastMode, serviceTier, ultracode, settingsChange = NO_SETTINGS_CHANGE, onSettingsChangeSent, mcpConfig, onModelRejected, readOnly = false, onCreateSession }: UsePtyChatOpts) {
   const [status, setStatus] = useState<PtyChatStatus>("idle")
   const [error, setError] = useState<string | undefined>()
-  const [pendingMessages, setPendingMessages] = useState<string[]>([])
+  const [pendingSends, setPendingMessages] = useState<{ id: string; text: string }[]>([])
+  const pendingMessages = useMemo(() => pendingSends.map(send => send.text), [pendingSends])
   const [isStopping, setIsStopping] = useState(false)
   const stopRequestRef = useRef<Promise<void> | null>(null)
 
@@ -120,9 +121,11 @@ export function usePtyChat({ sessionSource, parsedSessionId, cwd, permissions, o
   const sendMessage = useCallback(
     async (text: string, images?: Array<{ data: string; mediaType: string }>, onCreated?: ComposerCreated): Promise<boolean> => {
       if (readOnly || stopRequestRef.current) return false
+      const send = { id: crypto.randomUUID(), text }
+      const removePending = () => setPendingMessages(prev => prev.filter(item => item.id !== send.id))
       // If there's no sessionId yet, this is a pending session — create it first
       if (!sessionId && onCreateSession) {
-        setPendingMessages(prev => [...prev, text])
+        setPendingMessages(prev => [...prev, send])
         setStatus("connected")
         setError(undefined)
         creatingRef.current = true
@@ -134,7 +137,7 @@ export function usePtyChat({ sessionSource, parsedSessionId, cwd, permissions, o
             // createAndSend handles its own error state; just reset ours
             creatingRef.current = false
             setStatus("idle")
-            setPendingMessages([])
+            removePending()
             return false
           }
           // Session was created and first message was sent.
@@ -145,7 +148,7 @@ export function usePtyChat({ sessionSource, parsedSessionId, cwd, permissions, o
           creatingRef.current = false
           setError(err instanceof Error ? err.message : "Failed to create session")
           setStatus("error")
-          setPendingMessages([])
+          removePending()
           return false
         }
         return true
@@ -153,7 +156,7 @@ export function usePtyChat({ sessionSource, parsedSessionId, cwd, permissions, o
 
       if (!sessionId) return false
 
-      setPendingMessages(prev => [...prev, text])
+      setPendingMessages(prev => [...prev, send])
       setStatus("connected")
       setError(undefined)
 
@@ -192,19 +195,14 @@ export function usePtyChat({ sessionSource, parsedSessionId, cwd, permissions, o
         )
         deliveryControllers.current.delete(abortController)
         // The timeline now shows the accepted command from the queue instead of the optimistic copy.
-        if (receipt && admitReceipt(receipt)) {
-          setPendingMessages(prev => {
-            const index = prev.lastIndexOf(text)
-            return index < 0 ? prev : prev.filter((_, i) => i !== index)
-          })
-        }
+        const admitted = receipt && admitReceipt(receipt)
+        if (admitted || !res.ok || isAccessRefusal(res)) removePending()
 
         // Only update state if this is still the active request for this session
         if (activeAbortRef.current === abortController) {
           if (!res.ok) {
             setError(errorMessage || `Request failed (${res.status})`)
             setStatus("error")
-            setPendingMessages(prev => prev.slice(0, -1))
           } else {
             setStatus("idle")
           }
@@ -213,6 +211,7 @@ export function usePtyChat({ sessionSource, parsedSessionId, cwd, permissions, o
         return res.ok && !isAccessRefusal(res)
       } catch (err: unknown) {
         deliveryControllers.current.delete(abortController)
+        removePending()
         if (err instanceof Error && err.name === "AbortError") {
           // Cancellation cannot confirm delivery; keep the composer journal recoverable.
           return false
@@ -220,7 +219,6 @@ export function usePtyChat({ sessionSource, parsedSessionId, cwd, permissions, o
         if (activeAbortRef.current === abortController) {
           setError(err instanceof Error ? err.message : "Unknown error")
           setStatus("error")
-          setPendingMessages(prev => prev.slice(0, -1))
         }
         return false
       }

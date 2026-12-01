@@ -73,7 +73,8 @@ export const TurnSection = memo(function TurnSection({ turn, index, turnKey, isL
 
   const isSessionLive = facts?.isLive ?? false
   const isAgentActive = isLast && status.live
-  const isTurnDone = !isAgentActive || !status.working
+  // A disconnected watcher says nothing about whether the last turn finished.
+  const isTurnDone = !isLast || !status.working
   const cwd = facts?.cwd ?? ""
   const skillMetadata = useSkillMetadata(cwd)
   const isActive = useIsActiveTurn(turnKey)
@@ -266,7 +267,7 @@ const TurnSectionInner = memo(function TurnSectionInner({
         render: () => (
           <div data-scroll-anchor="">
             <TurnWorkFold
-              label={
+              label={!isTurnDone && !isAgentActive ? "Turn activity" :
                 <TurnWorkLabel
                   turn={turn}
                   isTurnDone={isTurnDone}
@@ -321,7 +322,7 @@ const TurnSectionInner = memo(function TurnSectionInner({
 
         <WindowedItems id="blocks" items={items} pinned={pinned} className="flex flex-col gap-1.5" />
 
-        {isTurnDone && hasFileChanges && (
+        {hasFileChanges && (isTurnDone || (!isAgentActive && workVisible)) && (
           <div data-scroll-anchor="">
             <TurnChangedFiles turn={turn} turnIndex={index} cwd={cwd} />
           </div>

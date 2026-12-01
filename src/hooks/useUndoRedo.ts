@@ -61,7 +61,7 @@ export function useUndoRedo(
   onReloadSession: () => Promise<void>,
   enabled = true,
 ): UseUndoRedoResult {
-  const [undoState, setUndoState] = useState<UndoState | null>(null)
+  const [loadedUndoState, setUndoState] = useState<UndoState | null>(null)
   const [confirmState, setConfirmState] = useState<UndoConfirmState | null>(null)
   const [isApplying, setIsApplying] = useState(false)
   const [applyError, setApplyError] = useState<string | null>(null)
@@ -71,6 +71,7 @@ export function useUndoRedo(
   // they run, so a streamed batch neither re-renders the caller nor replaces
   // the callbacks every row holds.
   const sessionId = useSessionSelector(store, (open) => open?.sessionId ?? null)
+  const undoState = enabled && loadedUndoState?.sessionId === sessionId ? loadedUndoState : null
   const turnCount = useSessionSelector(store, (open) => open?.turns.length ?? 0)
 
   // Load undo state when session changes

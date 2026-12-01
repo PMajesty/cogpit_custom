@@ -543,7 +543,7 @@ describe("/api/watch stream v2", () => {
   it("states each event's native byte range, blank lines included", async () => {
     const file = liveFile(`${a}\n`)
     const { frames, closeConnection } = await connect(`/proj-a/${SESSION}.jsonl?offset=${file.size}&stream=2`)
-    expect(parseFrames(frames)).toContainEqual({ type: "init", offset: file.size, size: file.size, recentlyActive: true })
+    expect(parseFrames(frames)).toContainEqual({ type: "init", offset: file.size, size: file.size, recentlyActive: true, runtimeRunning: false })
     const start = file.size
     file.write(`\n${b}\n\n${c}\n`)
     await file.poke()

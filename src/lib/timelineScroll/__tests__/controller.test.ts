@@ -45,6 +45,17 @@ describe("TimelineScrollController and a hidden pane", () => {
     return { controller, scroller, list }
   }
 
+  it("never gives the next session the previous viewport, even if its row keys repeat", () => {
+    const { controller, scroller } = mounted()
+    expect(controller.planFor(1).segments.length).toBeGreaterThan(0)
+    expect(controller.planFor(2).segments).toEqual([])
+    controller.commit({ ...input(vi.fn()), keys: ["a", "b"], sessionKey: "other", sessionChangeKey: 2, hasMore: false })
+    expect(controller.planFor(2).segments.length).toBeGreaterThan(0)
+    expect(controller.planFor(1).segments).toEqual([])
+    controller.setScroller(null)
+    scroller.remove()
+  })
+
   it("keeps its rows when its list is hidden, not removed (a machine's pane in the background)", async () => {
     const { controller, scroller } = mounted()
     const plan = controller.getPlan()

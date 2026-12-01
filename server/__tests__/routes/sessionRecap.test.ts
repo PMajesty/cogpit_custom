@@ -45,6 +45,18 @@ it("runs a one-shot CLI away from the chat and removes the private answer after 
   await expect(access(scratch)).rejects.toMatchObject({ code: "ENOENT" })
 })
 
+it("keeps the time window exact at its start and end", async () => {
+  const now = Date.now()
+  const file = join(dir, "calendar.jsonl")
+  await writeFile(file, [15, 16, 200, 300].map(minutes => JSON.stringify({
+    timestamp: new Date(now - minutes * 60_000).toISOString(), type: "event_msg",
+    payload: { type: "agent_message", message: `Update ${minutes}` },
+  })).join("\n"))
+  const updates = async (period: 15 | 240) => (await recapEvidence(file, now, period)).activity.flatMap(bucket => bucket.updates)
+  expect(await updates(15)).toEqual(["Update 15"])
+  expect(await updates(240)).toEqual(["Update 200", "Update 15", "Update 16"])
+})
+
 it("charges no usage on an empty hour", async () => {
   const file = join(dir, "empty.jsonl")
   await writeFile(file, "")

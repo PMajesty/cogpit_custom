@@ -1,4 +1,4 @@
-import { EMPTY_DRAFT, isDraftEmpty, type ComposerDraft } from "../../../shared/session/composerContext"
+import { EMPTY_DRAFT, isDraftEmpty, sameComposerDraft, type ComposerDraft } from "../../../shared/session/composerContext"
 
 export interface UnsentMessage { id: string; draft: ComposerDraft; pending: boolean }
 interface RecoverySnapshot { draft: ComposerDraft; revision: number; messages: UnsentMessage[] }
@@ -11,7 +11,7 @@ class UnsentRecovery {
   subscribe = (listener: () => void) => { this.listeners.add(listener); return () => { this.listeners.delete(listener) } }
   private publish(snapshot: RecoverySnapshot) { this.snapshot = snapshot; this.listeners.forEach((listener) => listener()) }
   edit(draft: ComposerDraft) {
-    if (JSON.stringify(draft) === JSON.stringify(this.snapshot.draft)) return
+    if (sameComposerDraft(draft, this.snapshot.draft)) return
     this.publish({ ...this.snapshot, draft: structuredClone(draft), revision: this.snapshot.revision + 1 })
   }
   capture(draft: ComposerDraft): string {

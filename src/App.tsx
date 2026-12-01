@@ -90,6 +90,7 @@ import { useEditionUi } from "@/edition/hooks"
 import { useEditionUiReadiness } from "@/edition/load"
 import { AppProvider } from "@/contexts/AppContext"
 import { OpenSessionProvider, type ChatState, type ScrollState, type SessionControls } from "@/contexts/SessionContext"
+import { isSessionLive as listedSessionIsLive } from "@/components/LiveSessions/sessionListView"
 import { useSessionInventory } from "@/contexts/SessionInventoryContext"
 import { StreamingOverlayProvider } from "@/contexts/StreamingOverlayContext"
 import { PtyProvider } from "@/contexts/PtyContext"
@@ -139,7 +140,7 @@ export default function App() {
   const sessionCwd = useSessionSelector(sessionStore, selectCwd)
   const sessionModel = useSessionSelector(sessionStore, selectModel)
   const hasSession = useSessionSelector(sessionStore, selectHasSession)
-  const { procBySession } = useSessionInventory()
+  const { procBySession, sessions: listedSessions } = useSessionInventory()
   const { parse: workerParse, parsePage, append: workerAppend } = useParserWorker()
   const { sessions, dispatch } = useSessionController(dispatchState, workerParse)
 
@@ -360,6 +361,7 @@ export default function App() {
   const handleLiveUpdate = useCallback((session: SessionView, loadId: number) => {
     dispatch({ type: "UPDATE_SESSION", session, loadId })
   }, [dispatch])
+  const listedSession = useMemo(() => listedSessions.find(row => row.dirName === state.sessionSource?.dirName && row.fileName === state.sessionSource?.fileName), [listedSessions, state.sessionSource])
   const {
     isLive, runtimeRunning, sseState, isCompacting, streamingOverlayStore, sessionShown, turnError, agentProgress, promptSuggestion, rateLimit, signInEndsAt,
   } = useLiveSession(
@@ -369,6 +371,7 @@ export default function App() {
     workerAppend,
     sessions.reloadCurrent,
     () => liveWindowOf(sessionStore.getState()),
+    listedSession ? listedSessionIsLive(listedSession, procBySession.get(listedSession.sessionId)) && listedSession.agentStatus !== "deferred" : false,
   )
 
   // Background agents (shared between notifications + StatsPanel)

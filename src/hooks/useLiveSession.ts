@@ -1,5 +1,5 @@
 import { scopeParsedSession, splitInstanceDirName } from "../../shared/session/instances"
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { openSessionStream } from "@/lib/sessionStream"
 import type { SessionDigest, SessionView } from "../../shared/session/sessionDigest"
 import type { RateLimitBlock } from "../../shared/session/rateLimit"
@@ -39,8 +39,11 @@ export function useLiveSession(
   onResync: ((options: { keepBackoff: boolean }) => void) | undefined,
   /** The session `source` loaded, read when the stream starts. */
   loadedSession: () => SessionView | null,
+  listedAsLive = false,
 ) {
-  const [isLive, setIsLive] = useState(false)
+  const [isLive, setLive] = useState(false)
+  const listedLiveRef = useRef(listedAsLive)
+  listedLiveRef.current = listedAsLive
   const [runtimeRunning, setRuntimeRunning] = useState(false)
   const [sseState, setSseState] = useState<SseConnectionState>("disconnected")
   const [isCompacting, setIsCompacting] = useState(false)
@@ -61,7 +64,11 @@ export function useLiveSession(
   const [rateLimit, setRateLimit] = useState<RateLimitBlock | null>(null)
   // Ephemeral token-streaming overlay (SDK-driven sessions only). Never
   // touches the worker/SessionView pipeline — see src/lib/streamingOverlay.
-  const [streamingOverlayStore] = useState(createStreamingOverlayStore)
+  const dirName = source?.dirName ?? null
+  const fileName = source?.fileName ?? null
+  const loadId = source?.loadId ?? 0
+  const [statusLoad, setStatusLoad] = useState<number | null>(null)
+  const streamingOverlayStore = useMemo(createStreamingOverlayStore, [dirName, fileName])
   const sessionRef = useRef<SessionView | null>(null)
   const overlayRef = useRef<StreamingOverlay>(EMPTY_OVERLAY)
   const sseStateRef = useRef<SseConnectionState>("disconnected")
@@ -95,10 +102,7 @@ export function useLiveSession(
     streamingOverlayStore.publish(next)
   }, [streamingOverlayStore])
 
-  const dirName = source?.dirName ?? null
-  const fileName = source?.fileName ?? null
   const watchOffset = source?.watchOffset ?? 0
-  const loadId = source?.loadId ?? 0
 
   // The load the stream last served and the end of the lines in its newest
   // view. A machine's pane shown again reconnects from there: replaying from
@@ -123,6 +127,7 @@ export function useLiveSession(
   // The stream restarts on every load from disk (a switch, a reload after undo),
   // never while it streams.
   useEffect(() => {
+    const setIsLive = (live: boolean) => { setStatusLoad(loadId); setLive(live) }
     const run = ++runsRef.current
     const load = JSON.stringify([dirName, fileName, loadId, watchOffset])
     const previous = streamedRef.current
@@ -138,7 +143,7 @@ export function useLiveSession(
       setRateLimit(null)
       setTurnError(null)
       setSignInEndsAt(null)
-      setIsLive(false)
+      setStatusLoad(null)
       setRuntimeRunning(false)
     }
     if (!dirName || !fileName) {
@@ -353,12 +358,14 @@ export function useLiveSession(
         }
         const data = JSON.parse(event.data)
         if (data.type === "init") {
-          if (data.recentlyActive) {
+          if (typeof data.runtimeRunning === "boolean") setRuntimeRunning(data.runtimeRunning)
+          if (data.recentlyActive || data.runtimeRunning === true || (data.runtimeRunning === undefined && listedLiveRef.current)) {
             setIsLive(true)
             // Short confirmation timer: if no lines arrive within 5s,
             // the session is likely dead despite the recent file mtime.
-            resetStaleTimer(5_000)
+            resetStaleTimer(data.runtimeRunning === true ? 30_000 : 5_000)
           } else {
+            setIsLive(false)
             resetStaleTimer()
           }
         } else if (data.type === "compacting") {
@@ -502,5 +509,7 @@ export function useLiveSession(
     }
   }, [dirName, fileName, loadId, watchOffset, streamingOverlayStore])
 
-  return { isLive, runtimeRunning, sseState, isCompacting, streamingOverlayStore, sessionShown, turnError, agentProgress, promptSuggestion, rateLimit, signInEndsAt }
+  // The sidebar already knows which chat is running while its own stream reconnects.
+  const awaitingStatus = statusLoad !== loadId
+  return { isLive: source != null && (awaitingStatus ? listedAsLive : isLive), runtimeRunning: !awaitingStatus && runtimeRunning, sseState, isCompacting, streamingOverlayStore, sessionShown, turnError, agentProgress, promptSuggestion, rateLimit, signInEndsAt }
 }

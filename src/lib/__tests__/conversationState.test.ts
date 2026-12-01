@@ -85,6 +85,19 @@ describe("admitReceipt", () => {
     } finally { stop() }
   })
 
+  it("keeps a local receipt that arrived during an older poll", async () => {
+    let finish!: (result: Response) => void
+    vi.mocked(authFetch).mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+    const owner = conversationStateFor("s1")
+    const stop = owner.subscribe(() => {})
+    try {
+      admitReceipt({ ...receipt, id: "just-sent" })
+      finish(response())
+      await vi.advanceTimersByTimeAsync(0)
+      expect(owner.snapshot().commands.map(command => command.id)).toEqual(["command", "just-sent"])
+    } finally { stop() }
+  })
+
   it("drops the ETag when a receipt is admitted locally, so the next poll reads the server's list", async () => {
     vi.mocked(authFetch).mockImplementation(async () => response("queued", { etag: 'W/"one"' }))
     const owner = conversationStateFor("s1")

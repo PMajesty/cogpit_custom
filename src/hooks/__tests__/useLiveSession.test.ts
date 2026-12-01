@@ -147,6 +147,19 @@ describe("useLiveSession", () => {
     expect(result.current.sseState).toBe("disconnected")
   })
 
+  it("uses the destination's known activity until its watcher answers", () => {
+    const source = { dirName: "project", fileName: "active.jsonl", watchOffset: 0, loadId: 1 }
+    const { result, rerender } = renderHook(({ source, active }) => useLiveSession(source, onUpdate, workerParse, workerAppend, undefined, () => mockParsedSession, active),
+      { initialProps: { source, active: true } })
+    expect(result.current.isLive).toBe(true)
+    act(() => getLastEventSource().simulateMessage({ type: "init", recentlyActive: false }))
+    expect(result.current.isLive).toBe(true)
+    act(() => getLastEventSource().simulateMessage({ type: "init", recentlyActive: false, runtimeRunning: false }))
+    expect(result.current.isLive).toBe(false)
+    rerender({ source: { ...source, fileName: "idle.jsonl", loadId: 2 }, active: false })
+    expect(result.current.isLive).toBe(false)
+  })
+
   it("does not create EventSource with null source", () => {
     renderHook(() => useLiveSession(null, onUpdate, workerParse, workerAppend, undefined, () => mockParsedSession))
     expect(MockEventSource.instances).toHaveLength(0)

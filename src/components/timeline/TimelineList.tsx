@@ -1,4 +1,4 @@
-import { memo, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type ReactNode } from "react"
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type ReactNode } from "react"
 import { Loader2, Redo2 } from "lucide-react"
 import { UndoRedoBar } from "@/components/UndoRedoBar"
 import { TurnSection } from "./TurnSection"
@@ -145,7 +145,8 @@ export function TimelineList({
   const { state: { expandAll } } = useAppContext()
   const store = useTimelineStore()
   const { undoRedo, activeTurnIndex, activeToolCallId } = useSessionContext()
-  const plan = useSyncExternalStore(controller.subscribePlan, controller.getPlan)
+  const getPlan = useCallback(() => controller.planFor(sessionChangeKey), [controller, sessionChangeKey])
+  const plan = useSyncExternalStore(controller.subscribePlan, getPlan)
   const [, forceRender] = useReducer((count: number) => count + 1, 0)
 
   const keys = useMemo(() => rows.map((row) => row.key), [rows])
