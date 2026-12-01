@@ -31,6 +31,8 @@ export interface SessionListSharedProps {
   onDeleteSession?: (session: ActiveSessionInfo) => void
   onArchiveSession?: (session: ActiveSessionInfo) => void
   onUnarchiveSession?: (session: ActiveSessionInfo) => void
+  isPinned?: (session: ActiveSessionInfo) => boolean
+  onTogglePin?: (session: ActiveSessionInfo) => void
   onRenameSession?: (sessionId: string, name: string) => void
   onPrefetchSession?: (dirName: string, fileName: string) => void
   onResumeSession?: (sessionId: string, cwd: string | undefined, dirName: string) => void
@@ -83,6 +85,8 @@ export function SessionCardList({
   onArchiveSession,
   onUnarchiveSession,
   onRenameSession,
+  isPinned,
+  onTogglePin,
   onPrefetchSession,
   onResumeSession,
 }: SessionCardListProps) {
@@ -181,6 +185,8 @@ export function SessionCardList({
         const card = (
           <SessionCard
             compact={compact}
+            pinned={isPinned?.(session)}
+            onTogglePin={onTogglePin}
             {...rowProps(session)}
             worktreeName={worktree?.worktreeName}
             projectLabel={projectLabel}

@@ -12,6 +12,7 @@ vi.mock("../../edition", async (importOriginal) => ({
   reportAuthEvent,
 }))
 
+import { getDataRoot, setDataRoot } from "../../config"
 import { registerFolderRoutes } from "../../routes/folders"
 
 let server: Server
@@ -44,6 +45,23 @@ afterEach(async () => {
   server.closeAllConnections()
   await new Promise<void>((resolve) => server.close(() => resolve()))
   await rm(root, { recursive: true, force: true })
+})
+
+it("opens a neutral folder only for the host and reuses it on a second click", async () => {
+  const previous = getDataRoot()
+  setDataRoot(root)
+  try {
+    mayActHostWide.mockReturnValue(false)
+    expect((await fetch(base + "/general-chat", { method: "POST" })).status).toBe(403)
+    expect(await readdir(root)).toEqual([])
+    mayActHostWide.mockReturnValue(true)
+    for (let i = 0; i < 2; i++) {
+      const response = await fetch(base + "/general-chat", { method: "POST" })
+      expect(response.status).toBe(200)
+      expect(await response.json()).toEqual({ path: join(root, "general-chats") })
+    }
+    expect(await readdir(root)).toEqual(["general-chats"])
+  } finally { setDataRoot(previous) }
 })
 
 async function list(path?: string) {

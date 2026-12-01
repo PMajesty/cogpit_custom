@@ -1,5 +1,5 @@
 import { useState, useRef } from "react"
-import { Archive, ArchiveRestore, Copy, Trash2, Pencil } from "lucide-react"
+import { Archive, ArchiveRestore, Copy, Trash2, Pencil, Pin, PinOff } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Field, FieldLabel } from "@/components/ui/field"
@@ -34,6 +34,8 @@ interface SessionContextMenuProps {
   children: React.ReactNode
   sessionLabel: string
   customName?: string
+  pinned?: boolean
+  onTogglePin?: () => void
   onDuplicate?: () => void
   onDelete?: () => void
   onRename?: (name: string) => void
@@ -53,6 +55,8 @@ export function SessionContextMenu({
   onArchive,
   onUnarchive,
   archiveDisabled = false,
+  pinned,
+  onTogglePin,
 }: SessionContextMenuProps) {
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false)
   const [showRename, setShowRename] = useState(false)
@@ -70,8 +74,11 @@ export function SessionContextMenu({
       <ContextMenu>
         <ContextMenuTrigger render={<div className="w-full" />}>{children}</ContextMenuTrigger>
         <ContextMenuContent className="min-w-44">
-          {(onRename || onDuplicate || onArchive || onUnarchive) && (
+          {(onTogglePin || onRename || onDuplicate || onArchive || onUnarchive) && (
             <ContextMenuGroup>
+              {onTogglePin && <ContextMenuItem onClick={onTogglePin}>
+                {pinned ? <PinOff /> : <Pin />}{pinned ? "Unpin chat" : "Pin chat"}
+              </ContextMenuItem>}
               {onRename && (
                 <ContextMenuItem onClick={openRename}>
                   <Pencil data-icon="inline-start" />
@@ -99,7 +106,7 @@ export function SessionContextMenu({
           )}
           {onDelete && (
             <>
-              {(onDuplicate || onRename || onArchive || onUnarchive) && <ContextMenuSeparator />}
+              {(onTogglePin || onDuplicate || onRename || onArchive || onUnarchive) && <ContextMenuSeparator />}
               <ContextMenuGroup>
                 <ContextMenuItem
                   variant="destructive"

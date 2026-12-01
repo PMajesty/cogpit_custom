@@ -86,6 +86,15 @@ describe("NewSessionButton across every project", () => {
     expect(props.onNewSession).toHaveBeenCalledWith("-work-app", "/work/app")
   })
 
+  it("starts a general chat without selecting or opening a project", () => {
+    const onGeneralChat = vi.fn()
+    const props = renderButton({ pickerOpen: true, onGeneralChat })
+    fireEvent.click(screen.getByRole("button", { name: "New chat outside a project" }))
+    expect(onGeneralChat).toHaveBeenCalledOnce()
+    expect(props.onPickerOpenChange).toHaveBeenCalledWith(false)
+    expect(props.onNewSession).not.toHaveBeenCalled()
+  })
+
   it("closes the picker and starts in a chosen folder", () => {
     const props = renderButton({ pickerOpen: true })
 

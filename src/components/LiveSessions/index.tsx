@@ -37,7 +37,7 @@ import { foldCrewRows, memberStatus, type CrewPendingInput } from "./crew"
 import { AttentionStrip } from "./AttentionStrip"
 import { LiveSessionsFeedback, SessionListOptions, SessionSearchField } from "./LiveSessionsChrome"
 import { SessionCardList, type SessionListSharedProps } from "./SessionCardList"
-import { NativeProjectList, nativeSidebarSessions, useNativeSidebar } from "@/lib/agents/nativeNavigation"
+import { NativeProjectList, nativeSidebarSessions, useNativeSidebar, useChatPins } from "@/lib/agents/nativeNavigation"
 import { ProjectScopePicker } from "./ProjectScopePicker"
 import { NewSessionButton } from "./NewSessionButton"
 import { mergeSessions, projectScopeOptions, scopeSessions } from "./projectScope"
@@ -76,6 +76,7 @@ export const LiveSessions = memo(function LiveSessions({ activeSessionKey, onSel
   const { names: projectNames, rename: renameProject } = useProjectNames()
   const pty = usePty()
   const canUseTerminal = useCapability("terminal")
+  const canStartGeneralChat = useCapability("hostFiles")
   const canKillAny = useCapability("killAny")
   const permissionsOf = useListedPermissions()
   const listFilter = useSessionListFilter()
@@ -373,6 +374,8 @@ export const LiveSessions = memo(function LiveSessions({ activeSessionKey, onSel
     ? { onNewSession, onNewFolder, defaultAgentKind }
     : null
 
+  const nativeSidebar = useNativeSidebar()
+  const pins = useChatPins(nativeSidebar)
   const sessionListProps: SessionListSharedProps = {
     activeSessionKey,
     procBySession,
@@ -381,6 +384,7 @@ export const LiveSessions = memo(function LiveSessions({ activeSessionKey, onSel
     sessionNames,
     projectNames,
     onSelectSession,
+    ...(nativeSidebar && pins),
     onKill: canKillAny ? handleKill : undefined,
     onDuplicateSession,
     onDeleteSession: onDeleteSession ? handleDeleteSession : undefined,
@@ -391,7 +395,15 @@ export const LiveSessions = memo(function LiveSessions({ activeSessionKey, onSel
     onResumeSession: canUseTerminal ? handleResumeSession : undefined,
   }
 
-  const nativeSidebar = useNativeSidebar()
+  async function startGeneralChat() {
+    try {
+      const response = await authFetch("/api/folders/general-chat", { method: "POST" })
+      if (!response.ok) throw new Error()
+      const { path } = await response.json()
+      setProjectScope(null)
+      onNewFolder?.(path)
+    } catch { toast.error("Could not start a chat outside a project.") }
+  }
   const nativeSessions = nativeSidebar ? nativeSidebarSessions(filteredSessions, nativeSidebar, showArchived || searching, projectScope === null && !searching) : filteredSessions
 
   return (
@@ -437,6 +449,7 @@ export const LiveSessions = memo(function LiveSessions({ activeSessionKey, onSel
         {sessionStarts && (
           <NewSessionButton
             {...sessionStarts}
+            onGeneralChat={canStartGeneralChat ? startGeneralChat : undefined}
             project={focusedProject && {
               dirName: focusedProject.dirName,
               cwd: focusedProject.cwd,
@@ -498,7 +511,7 @@ export const LiveSessions = memo(function LiveSessions({ activeSessionKey, onSel
             />
           )}
 
-          {nativeSidebar && projectScope === null && !searching ? <NativeProjectList {...sessionListProps} data={nativeSidebar} sessions={nativeSessions} onNewFolder={onNewFolder} /> : <SessionCardList
+          {nativeSidebar && projectScope === null && !searching ? <NativeProjectList {...sessionListProps} data={nativeSidebar} sessions={nativeSessions} onNewFolder={onNewFolder} onGeneralChat={sessionStarts && canStartGeneralChat ? startGeneralChat : undefined} /> : <SessionCardList
             {...sessionListProps}
             sessions={nativeSessions}
             pendingSession={showPendingSession ? pendingSession : null}

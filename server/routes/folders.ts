@@ -1,7 +1,9 @@
+import { mkdir } from "node:fs/promises"
+import { join } from "node:path"
 import type { IncomingMessage, ServerResponse } from "node:http"
 import type { CreatedFolder } from "../../shared/contracts/folders"
 import { isRecord } from "../../shared/objects"
-import { getProjectsRoot } from "../config"
+import { getDataRoot, getProjectsRoot } from "../config"
 import { mayActHostWide, reportAuthEvent } from "../edition"
 import { sendJson, withJsonBody, type UseFn } from "../http"
 import { absoluteFolderPath, createFolder, listFolder } from "../lib/folders"
@@ -53,6 +55,11 @@ export function registerFolderRoutes(use: UseFn) {
   use("/api/folders", (req, res, next) => {
     // Mounted as a prefix; only the path itself is served here.
     const rest = (req.url || "/").split("?")[0]
+    if (rest === "/general-chat" && req.method === "POST") {
+      if (!mayActHostWide(req)) return sendJson(res, 403, { error: "Host access required" })
+      const path = join(getDataRoot(), "general-chats")
+      return mkdir(path, { recursive: true }).then(() => sendJson(res, 200, { path }), () => sendJson(res, 500, { error: "Could not open the general chat folder" }))
+    }
     if (rest !== "/" && rest !== "") return next()
     if (req.method === "GET") return listRequested(req, res)
     if (req.method === "POST") return createRequested(req, res)

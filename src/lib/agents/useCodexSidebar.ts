@@ -1,6 +1,28 @@
-import { useEffect, useSyncExternalStore } from "react"
+import { useEffect, useMemo, useSyncExternalStore } from "react"
+import { useLocalStorage } from "@/hooks/useLocalStorage"
+import { useDeviceScopedKey } from "@/contexts/DevicePaneContext"
+import type { ActiveSessionInfo } from "@/components/LiveSessions/types"
+import { canonicalThreadId } from "./codexSidebarGroups"
 import { authFetch } from "@/lib/auth"
 import type { CodexSidebarData } from "../../../shared/session/codex-sidebar"
+
+export function useChatPins(data: CodexSidebarData | null) {
+  const [choices, setChoices] = useLocalStorage<Record<string, boolean>>(useDeviceScopedKey("chat-pin-choices"), {})
+  return useMemo(() => {
+    const idOf = (s: ActiveSessionInfo) => (data && canonicalThreadId(s.fileName, data)) ?? s.sessionId
+    const imported = (id: string) => data?.pinned.includes(id) ?? false
+    return {
+      isPinned(s: ActiveSessionInfo) {
+        const id = idOf(s)
+        return choices[id] ?? imported(id)
+      },
+      onTogglePin(s: ActiveSessionInfo) {
+        const id = idOf(s)
+        setChoices(current => ({ ...current, [id]: !(current[id] ?? imported(id)) }))
+      },
+    }
+  }, [choices, data, setChoices])
+}
 
 let current: CodexSidebarData | null = null
 let users = 0

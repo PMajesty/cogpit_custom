@@ -15,6 +15,7 @@ export interface NewSessionProject {
 
 interface NewSessionButtonProps {
   /** Null when the sidebar lists every project: the button then asks which one. */
+  onGeneralChat?: () => void
   project: NewSessionProject | null
   onNewSession: (dirName: string, cwd?: string) => void
   onNewFolder: (cwd: string) => void
@@ -39,6 +40,7 @@ function NewIcon({ creatingSession }: { creatingSession?: boolean }) {
  */
 export function NewSessionButton({
   project,
+  onGeneralChat,
   onNewSession,
   onNewFolder,
   defaultAgentKind,
@@ -81,6 +83,9 @@ export function NewSessionButton({
         <NewIcon creatingSession={creatingSession} />
       </PopoverTrigger>
       <PopoverContent align="start" className="w-96 max-w-[calc(100vw-2rem)] p-0">
+        {onGeneralChat && <Button variant="ghost" className="w-full justify-start" onClick={() => choose(onGeneralChat)}>
+          <Plus />New chat outside a project
+        </Button>}
         <ProjectSwitcherList
           projects={projects}
           defaultAgentKind={defaultAgentKind}

@@ -31,7 +31,7 @@ export function registerCodexSidebarRoutes(use: UseFn): void {
         const cleanPath = rawPath.startsWith("\\\\?\\") ? rawPath.slice(4) : rawPath
         const rawCwd = String(row.cwd)
         const cwd = rawCwd.startsWith("\\\\?\\") ? rawCwd.slice(4) : rawCwd
-        const projectPath = roots.get(String(row.project_id)) ?? [...prefs.projects].sort((a, b) => b.path.length - a.path.length).find(project => cwd.toLowerCase() === project.path.toLowerCase() || cwd.toLowerCase().startsWith(project.path.toLowerCase() + "\\"))?.path ?? null
+        const projectPath = cwd === join(getDataRoot(), "general-chats") ? null : roots.get(String(row.project_id)) ?? [...prefs.projects].sort((a, b) => b.path.length - a.path.length).find(project => cwd.toLowerCase() === project.path.toLowerCase() || cwd.toLowerCase().startsWith(project.path.toLowerCase() + "\\"))?.path ?? null
         const relativeFileName = relative(join(agentHomeDir("codex"), "sessions"), cleanPath).replaceAll("\\", "/")
         const fileName = basename(String(row.rollout_path).replaceAll("\\", "/")).replace(/\.zst$/, "")
         result.threads[id] = {

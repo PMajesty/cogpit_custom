@@ -2,6 +2,8 @@ import { memo, useState } from "react"
 import {
   Archive,
   ArchiveRestore,
+  Pin,
+  PinOff,
   ArrowUp,
   Bot,
   ChevronRight,
@@ -37,6 +39,8 @@ import { isRecentlyActive } from "@/lib/sessionActivity"
 const EMPTY_NAMES: Record<string, string> = {}
 
 type SessionCardProps = SessionRowProps & {
+  pinned?: boolean
+  onTogglePin?: (session: ActiveSessionInfo) => void
   compact?: boolean
   projectLabel?: string
   /** Where the project's icon comes from; the card falls back to a folder. */
@@ -106,6 +110,8 @@ export const SessionCard = memo(function SessionCard({
   sessionNames = EMPTY_NAMES,
   activeSessionKey = null,
   compact = false,
+  pinned,
+  onTogglePin,
 }: SessionCardProps) {
   const {
     isLive,
@@ -129,6 +135,9 @@ export const SessionCard = memo(function SessionCard({
   const archiveAction = isArchived
     ? onUnarchiveSession && { label: "Restore from archive", icon: ArchiveRestore, run: () => onUnarchiveSession(s) }
     : onArchiveSession && !isRunning && { label: "Archive session", icon: Archive, run: () => onArchiveSession(s) }
+  const PinIcon = pinned ? PinOff : Pin
+  const pinLabel = pinned ? "Unpin chat" : "Pin chat"
+  const canPin = onTogglePin && !isArchived
   const canResume = isDeferred && Boolean(onResumeSession) && !isReadOnly
   const hasTeamToggle = Boolean(teammateCount) && Boolean(onToggleTeammates)
   const hasPullRequests = Boolean(s.matchedPullRequestNumber) || Boolean(s.pullRequests?.length)
@@ -352,6 +361,9 @@ export const SessionCard = memo(function SessionCard({
         />
       )}
 
+      {canPin && <Button type="button" variant="ghost" size="icon-xs" aria-label={pinLabel} title={pinLabel}
+        className={cn("absolute bg-popover text-muted-foreground opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 hover:text-foreground", archiveAction || (proc && onKill && isRunning) ? "right-8" : "right-1.5", corner)}
+        onClick={() => onTogglePin(s)}><PinIcon /></Button>}
       {archiveAction && (
         <Button
           type="button"
@@ -389,9 +401,11 @@ export const SessionCard = memo(function SessionCard({
     </div>
   )
 
-  if (onDuplicateSession || onDeleteSession || onRenameSession || onArchiveSession || onUnarchiveSession) {
+  if (canPin || onDuplicateSession || onDeleteSession || onRenameSession || onArchiveSession || onUnarchiveSession) {
     return (
       <SessionContextMenu
+        onTogglePin={canPin ? () => onTogglePin(s) : undefined}
+        pinned={pinned}
         sessionLabel={s.slug || s.firstUserMessage?.slice(0, 30) || s.sessionId.slice(0, 12)}
         customName={customName}
         onDuplicate={onDuplicateSession ? () => onDuplicateSession(s.dirName, s.fileName) : undefined}

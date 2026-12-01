@@ -5,15 +5,16 @@ import { useDeviceScopedKey } from "@/contexts/DevicePaneContext"
 import type { CodexSidebarData } from "../../../shared/session/codex-sidebar"
 import { SessionCardList, type SessionListSharedProps } from "../../components/LiveSessions/SessionCardList"
 import type { ActiveSessionInfo } from "../../components/LiveSessions/types"
-import { canonicalThreadId, codexProjectFor } from "./codexSidebarGroups"
+import { codexProjectFor } from "./codexSidebarGroups"
 
-export function CodexProjectList({ data, sessions, onNewFolder, ...props }: SessionListSharedProps & {
+export function CodexProjectList({ data, sessions, onNewFolder, onGeneralChat, ...props }: SessionListSharedProps & {
   data: CodexSidebarData
   sessions: ActiveSessionInfo[]
+  onGeneralChat?: () => void
   onNewFolder?: (cwd: string) => void
 }) {
   const [closed, setClosed] = useLocalStorage<string[]>(useDeviceScopedKey("codex-collapsed-projects"), [])
-  const pinned = data.pinned.flatMap((id) => sessions.filter((s) => !s.archived && canonicalThreadId(s.fileName, data) === id))
+  const pinned = sessions.filter((s) => !s.archived && props.isPinned?.(s))
   const pinnedIds = new Set(pinned.map((s) => s.sessionId))
   const unpinned = sessions.filter((s) => !pinnedIds.has(s.sessionId))
   const list = (items: ActiveSessionInfo[]) => <SessionCardList {...props} sessions={items} showProject={false} hideRecency compact groupCrews older={{ canLoad: false, loading: false, load: () => {} }} />
@@ -39,7 +40,9 @@ export function CodexProjectList({ data, sessions, onNewFolder, ...props }: Sess
       })}
     </section>
     <section aria-label="Other chats">
-      <div className="mb-1 px-2 text-xs text-muted-foreground">Chats</div>
+      <div className="mb-1 flex items-center justify-between pl-2 text-xs text-muted-foreground">Chats
+        {onGeneralChat && <Button size="xs" variant="ghost" aria-label="New chat outside a project" title="Start a chat outside a project" onClick={onGeneralChat}><Plus />New chat</Button>}
+      </div>
       {list(unpinned.filter((s) => codexProjectFor(s, data) === null))}
     </section>
   </div>
