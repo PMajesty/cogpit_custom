@@ -1,3 +1,4 @@
+import { sessionMessagePreview } from "@/lib/agents/messagePresentation"
 import { truncate } from "@/lib/format"
 import { matchesSessionSearch } from "../../../shared/session/sessionSearch"
 import type { SessionInfo } from "./types"
@@ -35,7 +36,7 @@ function previewKey(value: string): string {
  * session got to rather than where it started.
  */
 export function sessionPreviewText(s: SessionInfo, title: string): string | null {
-  const preview = (s.lastUserMessage || s.firstUserMessage || "").trim()
+  const preview = sessionMessagePreview(s.lastUserMessage || s.firstUserMessage).trim()
   if (!preview) return null
   if (previewKey(preview) === previewKey(title)) return null
   return truncate(preview, 220)

@@ -34,6 +34,18 @@ afterEach(() => {
 })
 
 describe("ActionButtons", () => {
+  it("uses the same sized controls and only shows available actions", () => {
+    const { rerender } = render(<ActionButtons canInterrupt={false} hasContent={false} onSubmit={vi.fn()} />)
+    expect(screen.getAllByRole("button")).toHaveLength(1)
+    expect(screen.getByRole("button", { name: "Send message" })).toBeDisabled()
+    rerender(<ActionButtons canInterrupt hasContent onSubmit={vi.fn()} />)
+    const stop = screen.getByRole("button", { name: "Interrupt agent" })
+    expect(stop.className).toBe(screen.getByRole("button", { name: "Send message" }).className)
+    rerender(<ActionButtons canInterrupt hasContent={false} onSubmit={vi.fn()} />)
+    expect(screen.getAllByRole("button")).toHaveLength(1)
+    expect(stop).toBeVisible()
+  })
+
   it.each([
     ["claude", "Interrupt agent"],
     ["codex", "Stop active turn"],
@@ -41,7 +53,7 @@ describe("ActionButtons", () => {
   ] as const)("uses the %s interrupt label", (agentKind, label) => {
     mocks.agentKind = agentKind
 
-    render(<ActionButtons hasContent={false} onSubmit={vi.fn()} />)
+    render(<ActionButtons canInterrupt hasContent={false} onSubmit={vi.fn()} />)
 
     expect(screen.getByRole("button", { name: label })).toBeInTheDocument()
     expect(screen.queryByRole("button", { name: "Stop session" })).not.toBeInTheDocument()

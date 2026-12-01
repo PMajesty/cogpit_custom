@@ -24,7 +24,7 @@ import { Button } from "@/components/ui/button"
 import { LiveElapsed } from "./AgentStatusIndicator"
 import { collectActivity, segmentActivity, type ActivityItem } from "@/lib/timelineHelpers"
 import { isReaderPrompt, promptSource, type PromptSource } from "@/lib/userMessageContent"
-import { useSessionNames } from "@/hooks/useSessionNames"
+import { ThreadMessage } from "./ThreadMessage"
 import { getUserMessageImages, getUserMessageText } from "../../../shared/session/parser"
 import { useAppContext } from "@/contexts/AppContext"
 import { DisclosureScope, revealedBlock, useDisclosureKey, useIsActiveTurn, useRevealTarget, useTimelineState } from "./disclosure"
@@ -405,7 +405,6 @@ function ReaderBubble({ messageKey, children }: { messageKey: string; children: 
 
 /** A prompt nobody typed: a session reporting back, a background task or a teammate. */
 function GeneratedPrompt({ source, content, timestamp }: { source: PromptSource; content: UserContent; timestamp: string }) {
-  const { names } = useSessionNames()
   if (source.kind === "system") return <div data-session-event className="my-2 rounded-lg border border-border/70 bg-card px-3 py-2">
     <div className="mb-1 flex items-center justify-between gap-3 text-[10px] uppercase tracking-wide text-muted-foreground">
       <span>Session event</span>
@@ -413,10 +412,7 @@ function GeneratedPrompt({ source, content, timestamp }: { source: PromptSource;
     </div>
     <NoticeLine content={`${source.title}\n${source.body}`} level="notice" />
   </div>
-  if (source.kind === "agent") return <div data-cross-chat-message className="my-2 rounded-lg border border-sky-500/30 bg-sky-500/5 p-3">
-    <div className="mb-2 text-xs font-semibold text-sky-400">Agent message · From {names[source.sender] ?? source.sender}</div>
-    <UserMessage content={source.body} timestamp={timestamp} compact />
-  </div>
+  if (source.kind === "agent") return <ThreadMessage sender={source.sender} body={source.body} timestamp={timestamp} />
   if (source.kind === "wakeup") {
     return (
       <div className="-mx-2">

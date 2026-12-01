@@ -1,4 +1,5 @@
 import { Archive, Cpu, Folder, GitBranch, MessageSquare, Users } from "lucide-react"
+import { sessionMessagePreview } from "@/lib/agents/messagePresentation"
 import { PullRequestChips } from "@/components/PullRequestChips"
 import { cn } from "@/lib/utils"
 import { formatFileSize, formatRelativeTime } from "@/lib/format"
@@ -33,8 +34,9 @@ export function SessionPreview({
   projectLabel,
 }: SessionPreviewProps) {
   const fullTitle = customName || s.aiTitle
-  const firstPrompt = s.firstUserMessage
-  const lastPrompt = s.lastUserMessage && s.lastUserMessage !== firstPrompt ? s.lastUserMessage : undefined
+  const firstPrompt = sessionMessagePreview(s.firstUserMessage)
+  const latest = sessionMessagePreview(s.lastUserMessage)
+  const lastPrompt = latest !== firstPrompt ? latest : undefined
   // Resolved against the client cache so a live session's count stays accurate.
   const deviceId = useDeviceId()
   const turnCount = resolveTurnCount(s.sessionId, s.turnCount, deviceId)

@@ -80,7 +80,13 @@ describe("Codex session configuration", () => {
     installShim()
     setServerPort(19999)
     try {
-      expect((await codexSessionConfig(client, root))["shell_environment_policy.set.COGPIT_PORT"]).toBe("19999")
+      for (const id of [undefined, "resumed-thread"]) {
+        const config = await codexSessionConfig(client, root, id)
+        expect(config["shell_environment_policy.set.COGPIT_PORT"]).toBe("19999")
+        expect(config["mcp_servers.cogpit_threads"]).toMatchObject({ url: "http://127.0.0.1:19999/api/session-mcp", enabled_tools: ["send_message_to_thread"] })
+      }
+      client.call.mockResolvedValue({ config: { mcp_servers: { cogpit_threads: { enabled: false } } } })
+      expect((await codexSessionConfig(client, root))["mcp_servers.cogpit_threads"]).toBeUndefined()
     } finally {
       resetServerPortForTest()
     }

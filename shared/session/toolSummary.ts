@@ -329,7 +329,16 @@ function mcpParts(name: string): { server: string; action: string } | null {
   }
 }
 
+function isThreadMessage(name: string): boolean {
+  return ["send_message_to_thread", "codex_app.send_message_to_thread", "mcp__codex_app__send_message_to_thread", "mcp__cogpit_threads__send_message_to_thread"].includes(name)
+}
+
+function threadMessagePresentation(prompt: unknown): ToolPresentation {
+  return { label: "Message chat", summary: truncate(readableToolText(prompt)), styleName: "SendMessage" }
+}
+
 function presentMcpInvocation(name: string, args: string): ToolPresentation {
+  if (isThreadMessage(name)) return threadMessagePresentation(argumentString(args, "prompt"))
   const parts = mcpParts(name)
   if (!parts) {
     return { label: humanizeIdentifier(name), summary: invocationDetail(args), styleName: "Mcp" }
@@ -669,6 +678,7 @@ function defaultToolSummary(tc: SummarizableToolCall): string {
 
 export function getToolPresentation(tc: SummarizableToolCall): ToolPresentation {
   if (isCodexExecCall(tc)) return presentExecScript(tc.input.raw)
+  if (isThreadMessage(tc.name)) return threadMessagePresentation(tc.input.prompt)
   const name = normalizeFunctionName(tc.name)
   if (name === "WebSearch" || name === "web_search") return nativeWebPresentation(tc.input)
   if (name === "web__run" || name === "web.run") return presentWebInvocation(JSON.stringify(tc.input))

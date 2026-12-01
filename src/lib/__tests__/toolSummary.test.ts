@@ -44,6 +44,14 @@ describe("consistent tool presentation", () => {
     )
   })
 
+  it("describes a thread message the same way inside and outside a tool batch", () => {
+    const input = { threadId: "target", prompt: "Checks passed" }
+    const name = "mcp__cogpit_threads__send_message_to_thread"
+    const direct = getToolPresentation({ name, input })
+    expect(direct).toMatchObject({ label: "Message chat", summary: "Checks passed" })
+    expect(getToolPresentation({ name: "exec", input: { raw: `text(await tools.${name}(${JSON.stringify(input)}))` } })).toEqual(direct)
+  })
+
   it("does not display encrypted agent message content in summaries", () => {
     const message = "gAAAAABencrypted_payload_123=="
     expect(summarize("send_message", { target: "reviewer", message })).toBe("reviewer · Encrypted message")

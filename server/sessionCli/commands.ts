@@ -10,6 +10,7 @@ import type { CommandReceipt } from "../../shared/contracts/orchestration"
 import { isAbsolute, resolve } from "node:path"
 import { AGENT_KINDS, agentKindForDirName, descriptorFor, type AgentKind } from "../../shared/session/agent-descriptors"
 import { resolveSessionAgent } from "../agents/runtimes"
+import { formatThreadMessage } from "../../shared/session/threadMessage"
 import { sessionEffort } from "../lib/sessionSettings"
 import type { PendingInput, PendingInputResponse } from "../agents/pendingInput"
 import { deviceJson } from "../hub/deviceRequest"
@@ -84,9 +85,9 @@ Start and drive other agent sessions through Cogpit. Output is JSON unless noted
         --questions says who answers what it asks: you (agent, the default) or
         the user in Cogpit (user, the default with --device); wait keeps
         waiting while the user has it.
-  send ID MESSAGE [--command-id ID] [--steer|--interrupt] [--wait] [--timeout SECS]
-        Queue a follow-up and return a durable receipt; ahead counts the
-        messages it waits behind. Reuse --command-id on retries. --steer joins
+  send ID MESSAGE [--command-id ID] [--steer|--queue|--interrupt] [--wait] [--timeout SECS]
+        Agent messages to a local Codex chat join the active turn by default.
+        --queue waits for the next turn. Reuse --command-id on retries. --steer joins
         a supported running turn; --interrupt restarts it. Sent to your own
         child, its result notifies you like the first turn's does.
   receipt COMMAND_ID --session ID [--wait] [--timeout SECS]
@@ -432,7 +433,7 @@ async function newCommand(inv: CliInvocation, rest: string[]): Promise<CliOutput
 }
 
 async function sendCommand(inv: CliInvocation, rest: string[]): Promise<CliOutput> {
-  const args = parseArgs(rest, ["timeout", "command-id"], ["interrupt", "wait", "steer"])
+  const args = parseArgs(rest, ["timeout", "command-id"], ["interrupt", "wait", "steer", "queue"])
   const sessionId = sessionIdArg(args, "send")
   await requireSessionAccess(inv, sessionId, true)
   const message = messageArg(args, "send")
@@ -440,7 +441,16 @@ async function sendCommand(inv: CliInvocation, rest: string[]): Promise<CliOutpu
 
   const host = await hostForSession(sessionId)
   const commandId = args.values.get("command-id") ?? inv.invocationId
-  const { delivery, receipt } = await host.send(sessionId, message, { interrupt: args.switches.has("interrupt"), intent: args.switches.has("steer") ? "steer" : args.switches.has("interrupt") ? "restart" : "queue", commandId, req: inv.req })
+  if (["steer", "interrupt", "queue"].filter(flag => args.switches.has(flag)).length > 1) throw new UsageError("Choose one delivery mode")
+  const sender = inv.callerSessionId
+  const fromThread = sender && sender !== sessionId && !host.remote && (await resolveSessionAgent(sessionId)).kind === "codex"
+  if (fromThread) await requireSessionAccess(inv, sender, true)
+  const interrupt = args.switches.has("interrupt")
+  const steer = args.switches.has("steer") || (fromThread && !args.switches.has("queue"))
+  const { delivery, receipt } = await host.send(sessionId, fromThread ? formatThreadMessage(sender, message) : message, {
+    interrupt, intent: interrupt ? "restart" : steer ? "steer" : "queue", commandId, req: inv.req,
+    ...(fromThread ? { leadSessionId: sender } : {}),
+  })
   watchDelegatedRequestsOf(sessionId)
   if (receipt && host.receipt && inv.callerSessionId && (await sessionOrigin(sessionId))?.parentSessionId === inv.callerSessionId) {
     const store = orchestrationStore()

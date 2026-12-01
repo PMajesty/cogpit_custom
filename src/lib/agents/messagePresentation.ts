@@ -1,3 +1,5 @@
+import { parseThreadMessage } from "../../../shared/session/threadMessage"
+
 export function nativePromptFraming(text: string) {
   if (/^\s*<codex_internal_context\b[^>]*source=["']goal["']/.test(text)) return { kind: "silent" as const }
   const context = /^\s*<codex_internal_context\b[^>]*source=["']([^"']+)["'][^>]*>([\s\S]*?)<\/codex_internal_context>\s*$/.exec(text)
@@ -11,8 +13,22 @@ export function nativePromptFraming(text: string) {
         : { kind: "system" as const, title: "Goal completed", body: "The goal was marked complete." }
     return { kind: "system" as const, title: context[1] === "user_goal" ? "Goal updated" : "Session updated", body }
   }
-  const relay = /^\s*<codex_delegation>/.test(text) && text.match(/<source_thread_id>([^<]+)<\/source_thread_id>[\s\S]*?<input>([\s\S]*)<\/input>/)
-  return relay ? { kind: "agent" as const, sender: relay[1].trim(), body: relay[2].trim() } : null
+  return parseThreadMessage(text)
+}
+
+/** Compact session lists can receive a truncated copy of the native prompt. */
+export function sessionMessagePreview(text: string | null | undefined, nameOf?: (id: string) => string | undefined) {
+  if (!text) return ""
+  const source = nativePromptFraming(text)
+  if (source?.kind === "agent") {
+    const name = nameOf?.(source.sender)
+    return `${name ? "From " + name : "Agent message"} · ${source.body}`
+  }
+  if (source?.kind === "system") return source.title
+  if (source?.kind === "silent") return ""
+  if (text.trimStart().startsWith("<codex_delegation>")) return "Agent message"
+  if (text.trimStart().startsWith("<codex_internal_context ")) return "Session updated"
+  return text
 }
 
 /** Native Codex attachment framing is presentation metadata, not the message body. */

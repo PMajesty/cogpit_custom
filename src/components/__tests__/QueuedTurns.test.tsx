@@ -3,6 +3,7 @@ import { render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import type { CommandReceipt } from "../../../shared/contracts/orchestration"
 import type { ConversationState } from "@/lib/conversationState"
+import { formatThreadMessage } from "../../../shared/session/threadMessage"
 import { makeTurn } from "@/__tests__/fixtures"
 
 const owner = vi.hoisted(() => ({ state: {} as ConversationState, action: vi.fn(async () => {}), subscribed: 0 }))
@@ -79,6 +80,22 @@ describe("waitingCommands", () => {
 })
 
 describe("QueuedTurns", () => {
+  it("shows a sending worker message outside the editable queue and removes the receipt at the transcript echo", () => {
+    const message = formatThreadMessage("reviewer", "Checks passed for <&>.")
+    withCommands([command({ intent: "steer", message, createdAt: turnStartedAt })])
+    const props = { sessionId: "s1", pendingMessages: [], canManage: true, isMobile: false }
+    const { rerender } = render(<QueuedTurns {...props} />)
+    expect(screen.getByText("Sending…")).toBeVisible()
+    expect(screen.getByText("Agent message · From reviewer")).toBeVisible()
+    expect(screen.getByText("Checks passed for <&>.")).toBeVisible()
+    expect(screen.queryByRole("button", { name: "Edit" })).toBeNull()
+    expect(screen.queryByText("Queued")).toBeNull()
+    withCommands([command({ intent: "steer", state: "delivered", delivery: "steered", message, createdAt: turnStartedAt })])
+    rerender(<QueuedTurns {...props} />)
+    expect(screen.getByText("Sent")).toBeVisible()
+    rerender(<QueuedTurns {...props} turns={[makeTurn({ userMessage: message })]} />)
+    expect(screen.queryByText("Sent")).toBeNull()
+  })
   it("collapses restart recovery when queueing is off and keeps new sends visible", async () => {
     localStorage.removeItem("cogpit.queue-composer-messages")
     withCommands([command({ state: "held", message: "Earlier draft", error: "Host restarted; resume this queue after reviewing it." })])

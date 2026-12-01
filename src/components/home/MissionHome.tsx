@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from "react"
+import { sessionMessagePreview } from "@/lib/agents/messagePresentation"
 import { openAgentCheck } from "@/components/AgentCheck/AgentCheckHost"
 import { ChevronDown, ChevronLeft, ChevronRight, FolderOpen, Pencil, Search, X } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
@@ -467,7 +468,7 @@ function SessionRow({
           <Badge variant="outline" className="shrink-0">#{entry.landed.number}</Badge>
         )}
         <span className="truncate">
-          {entry.landed ? `${entry.landed.title ?? "Pull request"} · ${nameOf(entry.landed.by.sessionId) ?? ""}` : session.lastUserMessage ?? ""}
+          {entry.landed ? `${entry.landed.title ?? "Pull request"} · ${nameOf(entry.landed.by.sessionId) ?? ""}` : sessionMessagePreview(session.lastUserMessage, nameOf)}
         </span>
       </span>
       <span className="text-[11px] tabular-nums text-muted-foreground/80">

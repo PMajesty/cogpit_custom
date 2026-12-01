@@ -482,6 +482,16 @@ describe("questions for the user", () => {
 })
 
 describe("send", () => {
+  it("steers messages from another chat to local Codex with sender attribution, preserving explicit queueing", async () => {
+    const previous = mocks.callerKind
+    mocks.callerKind = "codex"
+    try {
+      for (const [flags, intent] of [[[], "steer"], [["--queue"], "queue"]] as const) {
+        await run(["send", "child-1", "review <&>", ...flags])
+        expect(mocks.local.send).toHaveBeenLastCalledWith("child-1", expect.stringContaining("<input>review &lt;&amp;&gt;</input>"), expect.objectContaining({ intent, leadSessionId: "parent-1" }))
+      }
+    } finally { mocks.callerKind = previous }
+  })
   it("delivers through the session's host, interrupting first when asked", async () => {
     const output = await run(["send", "r1", "and", "now", "docs", "--interrupt"])
     expect(mocks.remote.send).toHaveBeenCalledWith("r1", "and now docs", { interrupt: true, intent: "restart", commandId: "invocation-1", req: undefined })

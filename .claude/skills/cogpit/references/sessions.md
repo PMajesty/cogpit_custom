@@ -92,9 +92,13 @@ cogpit-session result "$ID" --text
 `send --wait` waits for its delivery receipt; `wait` returns the session's final
 reply and changed files. Reuse the same command ID and message after a lost
 response. `queued` means accepted, not finished, and `ahead` counts the messages
-it waits behind. A plain `send` runs after the current turn ends. Use `--steer`
-for anything time-critical; its receipt reads `delivery: steered` once it joined
-the running turn. `--interrupt` restarts the turn instead.
+it waits behind. To message another local Codex chat, use the
+`send_message_to_thread` tool with its thread ID and your message. The receiver
+sees your chat as the sender. A working chat receives the message during its
+current turn and an idle chat begins a turn. The receipt confirms delivery.
+`cogpit-session send` from a worker uses the same behavior for local Codex
+destinations. Use `--queue` to wait for the next turn, or `--interrupt` to
+stop the active turn and start another.
 
 `held` messages block everything queued after them; a Cogpit restart holds
 every queued message. `status` lists the queue, and `cogpit-session queue ID`

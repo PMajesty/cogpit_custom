@@ -1,60 +1,64 @@
-import { Loader2, Send, Square } from "lucide-react"
+import { ArrowUp, Loader2, Square } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip"
-import { cn } from "@/lib/utils"
 import { useSessionChatContext, useSessionControls } from "@/contexts/SessionContext"
 import { agentKindForDirName } from "@/lib/agents"
 import { agentInterruptLabel } from "@/lib/agents/presentation"
 
 interface ActionButtonsProps {
+  canInterrupt: boolean
   hasContent: boolean
   onSubmit: () => void
   submitLabel?: string
 }
 
 export function ActionButtons({
+  canInterrupt,
   hasContent,
   onSubmit,
   submitLabel = "Send message",
 }: ActionButtonsProps) {
-  const { isLive, sessionSource } = useSessionControls()
-  const { chat: { isConnected, isStopping, interrupt: onInterrupt } } = useSessionChatContext()
-  const showAgentControls = isConnected || isLive || isStopping
+  const { sessionSource } = useSessionControls()
+  const { chat: { isStopping, interrupt: onInterrupt } } = useSessionChatContext()
+  const showAgentControls = canInterrupt || isStopping
   const agentKind = sessionSource?.agentKind ?? agentKindForDirName(sessionSource?.dirName ?? null)
   const interruptLabel = agentInterruptLabel(agentKind)
 
+  const buttonClass = "size-8 shrink-0 rounded-full border border-border bg-muted text-foreground hover:bg-accent disabled:opacity-45 [&_svg]:size-4"
   return (
-    <div className="flex items-center gap-1">
+    <div className="flex items-center gap-1.5">
       {/* Interrupt button -- sends a stop request to the active agent */}
       {showAgentControls && (
         <Tooltip>
           <TooltipTrigger render={<Button
               variant="outline"
               size="icon-sm"
-              className="motion-enter shrink-0 rounded-full text-warning"
+              type="button"
+              className={buttonClass}
               onClick={onInterrupt}
               disabled={isStopping}
               aria-busy={isStopping || undefined}
               aria-label={interruptLabel}
               title={interruptLabel}
             />}>
-              {isStopping ? <Loader2 className="animate-spin" /> : <Square data-icon="inline-start" className="fill-current" />}
+              {isStopping ? <Loader2 className="animate-spin" /> : <Square aria-hidden className="scale-75 fill-current" />}
           </TooltipTrigger>
           <TooltipContent>{interruptLabel} (Esc)</TooltipContent>
         </Tooltip>
       )}
 
-      <Button
-        variant={hasContent ? "default" : "secondary"}
+      {(!showAgentControls || hasContent) && <Button
+        type="button"
+        variant="outline"
         size="icon-sm"
-        className={cn("shrink-0 rounded-full", !hasContent && "text-muted-foreground")}
+        className={buttonClass}
         disabled={!hasContent}
         onClick={onSubmit}
         aria-label={submitLabel}
         title={submitLabel}
       >
-        <Send data-icon="inline-start" />
-      </Button>
+        <ArrowUp aria-hidden strokeWidth={2.25} />
+      </Button>}
     </div>
   )
 }

@@ -5,6 +5,7 @@ import type { Turn } from "../../shared/session/types"
 import { getUserMessageText } from "../../shared/session/parser"
 import { descriptorFor } from "../../shared/session/agent-descriptors"
 import { conversationStateFor, EMPTY_CONVERSATION } from "@/lib/conversationState"
+import { ThreadMessage } from "@/components/timeline/ThreadMessage"
 import { UserMessage } from "@/components/timeline/UserMessage"
 import { nativePromptFraming } from "@/lib/agents/messagePresentation"
 import { useComposerQueue } from "@/lib/composerQueue"
@@ -29,7 +30,10 @@ export function waitingCommands(commands: CommandReceipt[], turns: Turn[]): Comm
   const shown = new Set<string>()
   const windowStart = Date.parse(turns[0]?.timestamp ?? "")
   return commands
-    .filter((command) => NOT_STARTED.has(command.state) && command.delivery !== "steered" && (command.intent !== "steer" || command.state === "queued" || command.state === "held"))
+    .filter((command) => NOT_STARTED.has(command.state) && (
+      command.message?.trimStart().startsWith("<codex_delegation>") ||
+      command.delivery !== "steered" && (command.intent !== "steer" || command.state === "queued" || command.state === "held")
+    ))
     .sort((a, b) => a.position - b.position)
     .filter((command) => {
       if (command.state === "held") return true
@@ -69,6 +73,7 @@ function occurrenceKeys(messages: string[]): string[] {
 function QueuedMessage({ message, actions, editor, error, label }: { message: string; actions?: ReactNode; editor?: ReactNode; error?: string; label?: string }) {
   const source = nativePromptFraming(message)
   if (!editor && source?.kind === "silent") return null
+  if (!editor && source?.kind === "agent" && !actions) return <ThreadMessage {...source} status={label} />
   return (
     <div className="group/queued rounded-lg border border-dashed border-border bg-prompt-surface p-3 transition-colors focus-within:border-ring">
       {label && <div className="mb-1 text-xs text-muted-foreground">{label}</div>}
@@ -107,15 +112,30 @@ export function QueuedTurns({ sessionId, turns = NO_TURNS, pendingMessages, canM
   const [expandedSession, setExpandedSession] = useState<string | null>(null)
   const owner = useMemo(() => sessionId && canManage ? conversationStateFor(sessionId) : null, [sessionId, canManage])
   const state = useSyncExternalStore(owner?.subscribe ?? noopSubscribe, owner?.snapshot ?? emptySnapshot)
-  const waiting = useMemo(() => waitingCommands(state.commands, turns), [state.commands, turns])
+  const outstanding = useMemo(() => waitingCommands(state.commands, turns), [state.commands, turns])
+  const { relays, waiting } = useMemo(() => {
+    const relays: ReactNode[] = []
+    const waiting: CommandReceipt[] = []
+    for (const command of outstanding) {
+      const source = nativePromptFraming(command.message ?? "")
+      if (source?.kind === "agent" && command.state !== "held") {
+        const status = command.state === "delivered" ? "Sent"
+          : command.state === "queued" && command.intent === "queue" ? "Waiting for next turn" : "Sending…"
+        relays.push(<ThreadMessage key={command.id} {...source} status={status} />)
+      } else {
+        waiting.push(command)
+      }
+    }
+    return { relays, waiting }
+  }, [outstanding])
   const [editing, setEditing] = useState<{ id: string; message: string } | null>(null)
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<{ id: string | null; message: string } | null>(null)
 
-  if (!waiting.length && !pendingMessages.length) return null
+  if (!waiting.length && !pendingMessages.length) return relays.length ? <div className="px-4">{relays}</div> : null
 
   const canSteer = state.conversation ? descriptorFor(state.conversation.binding.agent).capabilities.midTurnSteering : false
-  const movable = waiting.filter((command) => command.state === "queued" || command.state === "held").map((command) => command.id)
+  const movable = outstanding.filter((command) => command.state === "queued" || command.state === "held").map((command) => command.id)
   const paused = waiting.find((command) => command.state === "held")
   const pauseReason = paused?.error === "Host restarted; resume this queue after reviewing it."
     ? "Cogpit restarted before delivery. Send or remove the saved messages."
@@ -146,17 +166,21 @@ export function QueuedTurns({ sessionId, turns = NO_TURNS, pendingMessages, canM
 
   if (!queueEnabled && !waiting.length) {
     return <div className={cn("space-y-2 py-2", !isMobile && "px-4")}>
+      {relays}
       {pendingMessages.map((message, i) => <QueuedMessage key={keys[i]} message={message} />)}
     </div>
   }
   const collapsed = !queueEnabled && sessionId && expandedSession !== sessionId
   if (collapsed && (paused || !pendingMessages.length)) {
     let label = `${waiting.length} queued · Show`
-    if (paused) label = `${movable.length} unsent ${movable.length === 1 ? "message" : "messages"} · Show`
-    else if (allDelivered) label = "Sent"
+    if (paused) {
+      const unsent = waiting.filter(command => command.state === "queued" || command.state === "held").length
+      label = `${unsent} unsent ${unsent === 1 ? "message" : "messages"} · Show`
+    } else if (allDelivered) label = "Sent"
     else if (waiting.every(command => command.intent === "steer")) label = "Sending…"
     return (
       <>
+        {relays.length > 0 && <div className="px-4">{relays}</div>}
         <button type="button" className="mx-4 py-1 text-xs text-muted-foreground hover:text-foreground" aria-expanded={false}
           onClick={() => setExpandedSession(sessionId)}>{label}</button>
         {pendingMessages.map((message, i) => <QueuedMessage key={keys[waiting.length + i]} message={message} />)}
@@ -164,63 +188,72 @@ export function QueuedTurns({ sessionId, turns = NO_TURNS, pendingMessages, canM
     )
   }
   return (
-    <section aria-label="Queued messages" className={cn("flex flex-col gap-2 py-5", !isMobile && "px-4")}>
-      <div className="flex min-h-6 items-center gap-2 text-xs text-muted-foreground">
-        <span className="shrink-0">{paused ? "Queue paused" : allDelivered ? "Sent" : !queueEnabled && waiting.every(command => command.intent === "steer") ? "Sending…" : "Queued"}</span>
-        {!queueEnabled && sessionId && expandedSession === sessionId && <Button size="xs" variant="ghost" aria-expanded onClick={() => setExpandedSession(null)}>Hide</Button>}
-        {pauseReason && <span className="min-w-0" title={pauseReason}>{pauseReason}</span>}
-        {paused && canManage && <Button size="xs" variant="outline" className="ml-auto" disabled={busy} onClick={() => void act(null, { action: "resume" })}>Resume</Button>}
-      </div>
-      {failure?.id === null && <p className="text-xs text-destructive">{failure.message}</p>}
-      {waiting.map((command, i) => {
-        const message = command.message ?? ""
-        const draft = editing?.id === command.id ? editing.message : null
-        const manageable = canManage && (command.state === "queued" || command.state === "held")
-        return (
-          <QueuedMessage
-            key={keys[i]}
-            message={message}
-            {...(command.state === "delivered" && !allDelivered ? { label: "Sent" } : {})}
-            error={failure?.id === command.id ? failure.message : undefined}
-            actions={manageable && draft === null && <>
-              {movable.indexOf(command.id) > 0 && (
-                <Button size="icon-xs" variant="ghost" aria-label="Move up" title="Move up" disabled={busy} onClick={() => moveUp(command.id)}><ArrowUp /></Button>
-              )}
-              <Button size="icon-xs" variant="ghost" aria-label="Edit" title="Edit" disabled={busy} onClick={() => setEditing({ id: command.id, message })}><Pencil /></Button>
-              <Button size="icon-xs" variant="ghost" aria-label="Remove from queue" title="Remove from queue" disabled={busy} onClick={() => void act(command.id, { action: "cancel", commandId: command.id })}><X /></Button>
-              <Button
-                size="xs"
-                variant="ghost"
-                title={canSteer ? "Add this to the current turn" : "Stop the current turn and send this now"}
-                disabled={busy}
-                onClick={() => void act(command.id, { action: canSteer ? "steer" : "restart", commandId: command.id, newCommandId: crypto.randomUUID() })}
-              >
-                Send now
-              </Button>
-            </>}
-            editor={draft !== null ? (
-              <form onSubmit={(event) => { event.preventDefault(); saveEdit(command.id, draft) }}>
-                <Textarea
-                  aria-label="Edit queued message"
-                  autoFocus
-                  value={draft}
-                  className="min-h-0 resize-none rounded-none border-0 bg-transparent p-0 shadow-none focus-visible:ring-0 md:text-sm"
-                  onChange={(event) => setEditing({ id: command.id, message: event.target.value })}
-                  onKeyDown={(event) => {
-                    if (event.key === "Escape") setEditing(null)
-                    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); saveEdit(command.id, draft) }
-                  }}
-                />
-                <div className="mt-2 flex justify-end gap-1">
-                  <Button type="button" size="xs" variant="ghost" onClick={() => setEditing(null)}>Cancel</Button>
-                  <Button type="submit" size="xs" disabled={busy || !draft.trim()}>Save</Button>
-                </div>
-              </form>
-            ) : undefined}
-          />
-        )
-      })}
-      {pendingMessages.map((message, i) => <QueuedMessage key={keys[waiting.length + i]} message={message} />)}
-    </section>
+    <>
+      {relays.length > 0 && <div className="px-4">{relays}</div>}
+      <section aria-label="Queued messages" className={cn("flex flex-col gap-2 py-5", !isMobile && "px-4")}>
+        <div className="flex min-h-6 items-center gap-2 text-xs text-muted-foreground">
+          <span className="shrink-0">{paused ? "Queue paused" : allDelivered ? "Sent" : !queueEnabled && waiting.every(command => command.intent === "steer") ? "Sending…" : "Queued"}</span>
+          {!queueEnabled && sessionId && expandedSession === sessionId && <Button size="xs" variant="ghost" aria-expanded onClick={() => setExpandedSession(null)}>Hide</Button>}
+          {pauseReason && <span className="min-w-0" title={pauseReason}>{pauseReason}</span>}
+          {paused && canManage && <Button size="xs" variant="outline" className="ml-auto" disabled={busy} onClick={() => void act(null, { action: "resume" })}>Resume</Button>}
+        </div>
+        {failure?.id === null && <p className="text-xs text-destructive">{failure.message}</p>}
+        {waiting.map((command, i) => {
+          const message = command.message ?? ""
+          const source = nativePromptFraming(message)
+          if (source?.kind === "agent") return <div key={command.id}>
+            <ThreadMessage {...source} status="Delivery paused" />
+            {canManage && <Button size="xs" variant="ghost" disabled={busy} onClick={() => void act(command.id, { action: "cancel", commandId: command.id })}>Discard unsent message</Button>}
+            {failure?.id === command.id && <p className="text-xs text-destructive">{failure.message}</p>}
+          </div>
+          const draft = editing?.id === command.id ? editing.message : null
+          const manageable = canManage && (queueEnabled || command.state === "held") && (command.state === "queued" || command.state === "held")
+          return (
+            <QueuedMessage
+              key={keys[i]}
+              message={message}
+              {...(command.state === "delivered" && !allDelivered ? { label: "Sent" } : {})}
+              error={failure?.id === command.id ? failure.message : undefined}
+              actions={manageable && draft === null && <>
+                {movable.indexOf(command.id) > 0 && (
+                  <Button size="icon-xs" variant="ghost" aria-label="Move up" title="Move up" disabled={busy} onClick={() => moveUp(command.id)}><ArrowUp /></Button>
+                )}
+                <Button size="icon-xs" variant="ghost" aria-label="Edit" title="Edit" disabled={busy} onClick={() => setEditing({ id: command.id, message })}><Pencil /></Button>
+                <Button size="icon-xs" variant="ghost" aria-label="Remove from queue" title="Remove from queue" disabled={busy} onClick={() => void act(command.id, { action: "cancel", commandId: command.id })}><X /></Button>
+                <Button
+                  size="xs"
+                  variant="ghost"
+                  title={canSteer ? "Add this to the current turn" : "Stop the current turn and send this now"}
+                  disabled={busy}
+                  onClick={() => void act(command.id, { action: canSteer ? "steer" : "restart", commandId: command.id, newCommandId: crypto.randomUUID() })}
+                >
+                  Send now
+                </Button>
+              </>}
+              editor={draft !== null ? (
+                <form onSubmit={(event) => { event.preventDefault(); saveEdit(command.id, draft) }}>
+                  <Textarea
+                    aria-label="Edit queued message"
+                    autoFocus
+                    value={draft}
+                    className="min-h-0 resize-none rounded-none border-0 bg-transparent p-0 shadow-none focus-visible:ring-0 md:text-sm"
+                    onChange={(event) => setEditing({ id: command.id, message: event.target.value })}
+                    onKeyDown={(event) => {
+                      if (event.key === "Escape") setEditing(null)
+                      if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); saveEdit(command.id, draft) }
+                    }}
+                  />
+                  <div className="mt-2 flex justify-end gap-1">
+                    <Button type="button" size="xs" variant="ghost" onClick={() => setEditing(null)}>Cancel</Button>
+                    <Button type="submit" size="xs" disabled={busy || !draft.trim()}>Save</Button>
+                  </div>
+                </form>
+              ) : undefined}
+            />
+          )
+        })}
+        {pendingMessages.map((message, i) => <QueuedMessage key={keys[waiting.length + i]} message={message} />)}
+      </section>
+    </>
   )
 }
