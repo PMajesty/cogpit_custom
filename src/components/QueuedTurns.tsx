@@ -27,11 +27,15 @@ const CLOCK_SKEW_MS = 2000
  */
 export function waitingCommands(commands: CommandReceipt[], turns: Turn[]): CommandReceipt[] {
   const shown = new Set<string>()
+  const windowStart = Date.parse(turns[0]?.timestamp ?? "")
   return commands
     .filter((command) => NOT_STARTED.has(command.state) && command.delivery !== "steered" && (command.intent !== "steer" || command.state === "queued" || command.state === "held"))
     .sort((a, b) => a.position - b.position)
     .filter((command) => {
       if (command.state === "held") return true
+      // An acknowledged message can belong to a page above the loaded window.
+      // Its absent echo is history, not a pending card at the live end.
+      if (command.state === "delivered" && Math.max(command.updatedAt, command.createdAt) < windowStart - CLOCK_SKEW_MS) return false
       const matches = (key: string, text: string, timestamp: string | undefined) => {
         if (shown.has(key) || text.trim() !== (command.message ?? "").trim()) return false
         const time = Date.parse(timestamp ?? "")
@@ -137,11 +141,11 @@ export function QueuedTurns({ sessionId, turns = NO_TURNS, pendingMessages, canM
     void act(commandId, { action: "edit", commandId, newCommandId: crypto.randomUUID(), message })
   }
 
-  if (!queueEnabled && sessionId && !paused && !pendingMessages.length && !allDelivered && expandedSession !== sessionId) {
+  if (!queueEnabled && sessionId && !paused && !pendingMessages.length && expandedSession !== sessionId) {
     return (
       <button type="button" className="mx-4 py-1 text-xs text-muted-foreground hover:text-foreground" aria-expanded={false}
         onClick={() => setExpandedSession(sessionId)}>
-        {waiting.every(command => command.intent === "steer") ? "Sending…" : `${waiting.length} queued · Show`}
+        {allDelivered ? "Sent" : waiting.every(command => command.intent === "steer") ? "Sending…" : `${waiting.length} queued · Show`}
       </button>
     )
   }

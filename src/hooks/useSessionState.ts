@@ -350,8 +350,8 @@ function selectShell({
   return shell
 }
 
-function selectShown({ session, sessionChangeKey, sessionSource, activeTurnIndex, activeToolCallId }: SessionState): ShownSession {
-  return { session, sessionChangeKey, sessionSource, activeTurnIndex, activeToolCallId }
+function selectShown({ session, sessionChangeKey, sessionSource, activeTurnIndex, activeToolCallId, olderTurns }: SessionState) {
+  return { session, sessionChangeKey, sessionSource, activeTurnIndex, activeToolCallId, olderTurns }
 }
 
 /** A store holding `session`, open with nothing paged in; empty by default. */
@@ -380,8 +380,11 @@ export function useSessionState(): readonly [SessionShellState, SessionStore["di
 export function useShownSession(store: SessionStore): ShownSession {
   const open = useStoreSelector(store, selectShown, shallowEqual)
   const shown = useDeferredValue(open)
-  // Keep the new chat's header, controls and transcript on the same identity.
-  return shown.session?.sessionId !== open.session?.sessionId ? open : shown
+  // A load or prepend changes the scroll geometry in the current layout pass.
+  // Streaming the same window can still yield to input.
+  return shown.sessionChangeKey !== open.sessionChangeKey || shown.olderTurns !== open.olderTurns
+    ? open
+    : shown
 }
 
 /**

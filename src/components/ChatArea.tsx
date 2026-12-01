@@ -171,7 +171,9 @@ export const ChatArea = memo(function ChatArea({
               <div
                 ref={controller.observeFooter}
                 className={isMobile ? "pb-5" : undefined}
-                style={isMobile ? undefined : { paddingBottom: `max(var(--session-footer-height, 0px), ${hasTodos ? 12 : 8}rem)` }}
+                // Reserve the ordinary goal/composer footprint across desktop chat switches.
+                // A short window keeps more reading room and a growing composer still clears its full height.
+                style={isMobile ? undefined : { paddingBottom: `max(var(--session-footer-height, 0px), ${hasTodos ? "12rem" : "clamp(8rem, 27vh, 12rem)"})` }}
               >
                 <StreamingTurnOverlay />
                 <div className="min-h-11"><AgentStatusIndicator /></div>

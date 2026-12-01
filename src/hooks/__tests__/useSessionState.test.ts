@@ -81,6 +81,16 @@ describe("useSessionState", () => {
     expect(seen.length).toBeGreaterThan(0)
     expect(seen.every(id => id === "next")).toBe(true)
   })
+  it("renders a prepended page in the same commit as the paging geometry", () => {
+    const store = createSessionStore(makeSession({ turns: [makeTurn({ id: "tail" })] }))
+    const lengths: number[] = []
+    renderHook(() => lengths.push(useShownSession(store).session!.turns.length))
+    lengths.length = 0
+    act(() => store.dispatch({ type: "SET_OLDER_TURNS", turns: [makeTurn({ id: "older" })] }))
+    expect(lengths.length).toBeGreaterThan(0)
+    expect(lengths.every(length => length === 2)).toBe(true)
+  })
+
   describe("the shell state and the store", () => {
     it("does not re-render its caller for a streamed batch, only for what the shell shows", () => {
       let renders = 0

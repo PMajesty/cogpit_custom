@@ -37,6 +37,14 @@ describe("waitingCommands", () => {
     expect(waitingCommands(commands, [running])).toEqual([])
   })
 
+  it("leaves an older confirmed delivery in history when its echo is outside the loaded page", () => {
+    const timestamp = new Date(turnStartedAt + 120_000).toISOString()
+    const old = command({ state: "delivered" })
+    const recent = command({ id: "just-delivered", state: "delivered", updatedAt: turnStartedAt + 125_000 })
+    const held = command({ id: "held", state: "held" })
+    expect(waitingCommands([old, recent, held], [makeTurn({ timestamp })])).toEqual([recent, held])
+  })
+
   it("keeps commands that have not started a turn, in queue order", () => {
     const commands = [command({ id: "b", position: 2, message: "second" }), command({ id: "a", position: 1, state: "held" }), command({ id: "done", state: "completed" }), command({ id: "gone", state: "cancelled" })]
     expect(waitingCommands(commands, []).map((c) => c.id)).toEqual(["a", "b"])

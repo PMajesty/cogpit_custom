@@ -227,7 +227,8 @@ export class TimelineScrollController implements TimelineHandle, BlockWindowHost
   observeFooter = (el: HTMLElement | null): (() => void) | void => {
     if (!el) return
     this.footers.add(el)
-    this.ensureObserver()?.observe(el)
+    // The floating composer's clearance is padding. Its content can stay the same size.
+    this.ensureObserver()?.observe(el, { box: "border-box" })
     return () => {
       this.footers.delete(el)
       this.observer?.unobserve(el)
