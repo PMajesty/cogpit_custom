@@ -1,11 +1,10 @@
+import { useRef, useState, type CSSProperties, type ReactNode } from "react"
 import { useTokenUsage, type UsageData } from "@/hooks/useTokenUsage"
 import { agentShortName } from "@/lib/agents/presentation"
 import { cn } from "@/lib/utils"
-import {
-  Tooltip,
-  TooltipTrigger,
-  TooltipContent,
-} from "@/components/ui/tooltip"
+import { authFetch } from "@/lib/auth"
+import { quotaSourceFor } from "@/lib/agents/quota"
+import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/popover"
 import { DEFAULT_AGENT_KIND, type AgentKind } from "@/lib/agents"
 import { formatTokenCount } from "@/lib/format"
 import { formatMinorUnits } from "@/lib/localCommandReports"
@@ -44,16 +43,32 @@ function isSpendingCredits(extra: UsageData["extraUsage"]): extra is Credits {
 /** Share of the monthly credit limit spent; undefined when there is no limit. */
 function creditsPct({ usedCredits, monthlyLimit, utilization }: Credits): number | undefined {
   if (monthlyLimit == null) return undefined
-  return utilization ?? (monthlyLimit > 0 ? usedCredits / monthlyLimit * 100 : 0)
+  return monthlyLimit > 0 ? utilization ?? usedCredits / monthlyLimit * 100 : 100
 }
 
-/** Plan utilization, or credits spent for an account without plan windows. */
 function headline(usage: UsageData): { text: string; pct?: number } | null {
   const planPct = usage.fiveHour?.utilization ?? usage.sevenDay?.utilization
-  if (planPct != null) return { text: `${planPct.toFixed(0)}%`, pct: planPct }
+  if (planPct != null) return { text: `${remaining(planPct).toFixed(0)}%`, pct: planPct }
   const credits = usage.extraUsage
-  if (!isSpendingCredits(credits)) return null
-  return { text: formatMinorUnits(credits.usedCredits, credits.currency), pct: creditsPct(credits) }
+  if (!isSpendingCredits(credits)) return usage.bankedResets ? { text: "Usage" } : null
+  const pct = creditsPct(credits)
+  return pct == null
+    ? { text: formatMinorUnits(credits.usedCredits, credits.currency) }
+    : { text: remaining(pct).toFixed(0) + "%", pct }
+}
+
+function remaining(used: number): number {
+  return Math.max(0, Math.min(100, 100 - used))
+}
+
+function UsageRing({ text, used }: { text: string; used: number }) {
+  return (
+    <span className={cn("relative grid size-8 place-items-center tabular-nums", levelColor(used))}>
+      <span aria-hidden className="usage-ring absolute inset-0 rounded-full"
+        style={{ "--usage-remaining": remaining(used) + "%" } as CSSProperties} />
+      <span>{text}</span>
+    </span>
+  )
 }
 
 function CreditsSection({ credits }: { credits: Credits }) {
@@ -62,16 +77,18 @@ function CreditsSection({ credits }: { credits: Credits }) {
     <div className="flex flex-col gap-1">
       <div className="flex items-center justify-between text-xs">
         <span className="text-muted-foreground">Usage credits</span>
-        <span className="font-semibold">{formatMinorUnits(credits.usedCredits, credits.currency)} spent</span>
+        <span className="font-semibold">{credits.monthlyLimit == null
+          ? formatMinorUnits(credits.usedCredits, credits.currency) + " spent"
+          : formatMinorUnits(Math.max(0, credits.monthlyLimit - credits.usedCredits), credits.currency) + " left"}</span>
       </div>
       {credits.monthlyLimit == null || pct == null ? (
         <div className="text-xs text-muted-foreground">No monthly limit</div>
       ) : (
         <>
-          <Progress value={Math.min(pct, 100)} />
+          <Progress value={remaining(pct)} aria-label="Usage credits remaining" />
           <div className="flex items-center justify-between text-xs text-muted-foreground">
             <span>{formatMinorUnits(credits.monthlyLimit, credits.currency)} monthly limit</span>
-            <span className={cn("font-semibold", levelColor(pct))}>{pct.toFixed(1)}% used</span>
+            <span className={cn("font-semibold", levelColor(pct))}>{remaining(pct).toFixed(1)}% left</span>
           </div>
         </>
       )}
@@ -79,7 +96,7 @@ function CreditsSection({ credits }: { credits: Credits }) {
   )
 }
 
-function TooltipBody({ usage }: { usage: UsageData }) {
+function UsagePanel({ usage, resets }: { usage: UsageData; resets: ReactNode }) {
   const rows: { label: string; pct: number; resetsAt?: string }[] = []
 
   if (usage.fiveHour) rows.push({ label: usage.fiveHour.label ?? "5-hour", pct: usage.fiveHour.utilization, resetsAt: usage.fiveHour.resetsAt })
@@ -115,16 +132,17 @@ function TooltipBody({ usage }: { usage: UsageData }) {
             <div className="flex items-center justify-between text-xs">
               <span className="text-muted-foreground">{r.label}</span>
               <span className={cn("font-semibold", USAGE_TEXT_COLOR[level])}>
-                {r.pct.toFixed(1)}%
+                {remaining(r.pct).toFixed(1)}% left
               </span>
             </div>
-            <Progress value={Math.min(r.pct, 100)} />
+            <Progress value={remaining(r.pct)} aria-label={r.label + " usage remaining"} />
             {resetH != null && (
               <div className="text-xs text-muted-foreground">Resets in {resetH}h</div>
             )}
           </div>
         )
       })}
+      {resets}
       {isSpendingCredits(usage.extraUsage) && (
         <>
           {rows.length > 0 && <Separator />}
@@ -144,33 +162,95 @@ function TooltipBody({ usage }: { usage: UsageData }) {
   )
 }
 
-/**
- * Quota readout for the rail: a single quiet number, because its slope is
- * what gets sampled. It only takes on colour under real quota pressure.
- * Renders nothing if usage is unavailable.
- */
 export function TokenUsageIndicator({ agentKind = DEFAULT_AGENT_KIND }: { agentKind?: AgentKind }) {
   const { usage, loading, available, refresh } = useTokenUsage(agentKind)
+  const [confirming, setConfirming] = useState<string | null>(null)
+  const [resetting, setResetting] = useState(false)
+  const [notice, setNotice] = useState<{ scope: string; text: string } | null>(null)
+  const [lastResetAt, setLastResetAt] = useState<number | null>(null)
+  const pendingReset = useRef<{ scope: string; id: string } | null>(null)
+  const inFlight = useRef(false)
 
   if (!available || !usage) return null
-
   const primary = headline(usage)
   if (!primary) return null
 
+  const endpoint = quotaSourceFor(agentKind).resetEndpoint
+  const balance = usage.agentKind === agentKind ? usage.bankedResets : undefined
+  const scope = JSON.stringify([agentKind, balance?.accountId, balance?.creditId])
+  const awaitingBalance = lastResetAt !== null && (usage.fetchedAt ?? 0) <= lastResetAt
+  const canUseReset = !loading && !resetting && !awaitingBalance && (balance?.available ?? 0) > 0
+
+  async function redeemReset() {
+    if (!endpoint || !balance || !canUseReset || confirming !== scope || inFlight.current) return
+    const id = pendingReset.current?.scope === scope ? pendingReset.current.id : crypto.randomUUID()
+    pendingReset.current = { scope, id }
+    inFlight.current = true
+    setResetting(true)
+    setNotice(null)
+    try {
+      const response = await authFetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ idempotencyKey: id, accountId: balance.accountId, creditId: balance.creditId }),
+      })
+      const { outcome } = await response.json() as { outcome?: string }
+      const accountChanged = response.status === 409
+      if (!accountChanged && (!response.ok || !["reset", "alreadyRedeemed", "nothingToReset", "noCredit"].includes(outcome ?? ""))) {
+        throw new Error("Reset confirmation unavailable")
+      }
+
+      pendingReset.current = null
+      setLastResetAt(Date.now())
+      setConfirming(null)
+      const message = accountChanged ? "Account changed."
+        : outcome === "nothingToReset" ? "Nothing to reset."
+          : outcome === "noCredit" ? "No banked resets left." : null
+      if (message) setNotice({ scope, text: message })
+      void refresh()
+    } catch {
+      setNotice({ scope, text: "Couldn’t confirm the reset. Try again." })
+    } finally {
+      inFlight.current = false
+      setResetting(false)
+    }
+  }
+
+  const resetControls = endpoint && balance && (
+    <>
+      <Separator />
+      <div className="flex items-center justify-between gap-3 text-xs">
+        <span className="text-muted-foreground">Banked resets</span>
+        <span className="font-semibold tabular-nums">{balance.available}</span>
+      </div>
+      {balance.available > 0 && (
+        confirming === scope ? (
+          <div className="flex justify-end gap-1">
+            <Button type="button" size="xs" variant="ghost" autoFocus disabled={resetting} onClick={() => setConfirming(null)}>Cancel</Button>
+            <Button type="button" size="xs" disabled={!canUseReset} onClick={() => void redeemReset()}>
+              {resetting ? "Resetting…" : "Use one reset"}
+            </Button>
+          </div>
+        ) : <Button type="button" size="xs" variant="outline" className="self-end" disabled={!canUseReset}
+            onClick={() => { setNotice(null); setConfirming(scope) }}>Use reset</Button>
+      )}
+      {notice?.scope === scope && <div role="alert" className="text-xs text-muted-foreground">{notice.text}</div>}
+    </>
+  )
+
   return (
-    <Tooltip>
-      <TooltipTrigger render={<Button type="button" variant="ghost" size="xs" aria-label={`Refresh ${usage.agentKind ? agentShortName(usage.agentKind) : "agent"} usage`} onClick={refresh} disabled={loading} className="h-6 w-9 rounded-md px-0 font-mono text-[10px]" />}>
-          <span className={cn(
-            "tabular-nums",
-            levelColor(primary.pct),
-            loading && "opacity-50",
-          )}>
-            {primary.text}
-          </span>
-      </TooltipTrigger>
-      <TooltipContent side="left" className="p-3">
-        <TooltipBody usage={usage} />
-      </TooltipContent>
-    </Tooltip>
+    <Popover modal={false} onOpenChange={open => {
+      if (open) void refresh()
+      else setConfirming(null)
+    }}>
+      <PopoverTrigger render={<Button type="button" variant="ghost" size="xs"
+        aria-label={primary.pct == null ? "Usage" : "Usage, " + primary.text + " remaining"}
+        className="h-9 w-9 rounded-md px-0 font-mono text-[10px]" />}>
+        {primary.pct == null ? primary.text : <UsageRing text={primary.text} used={primary.pct} />}
+      </PopoverTrigger>
+      <PopoverContent side="left" align="end" className="p-3">
+        <UsagePanel usage={usage} resets={resetControls} />
+      </PopoverContent>
+    </Popover>
   )
 }

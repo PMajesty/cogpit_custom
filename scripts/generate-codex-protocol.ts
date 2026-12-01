@@ -8,7 +8,7 @@ const version = "0.172.0"
 const output = new URL("../server/agents/generated/", import.meta.url)
 type Schema = { [key: string]: unknown; $ref?: string; type?: string | string[]; properties?: Record<string, Schema>; required?: string[]; enum?: unknown[]; const?: unknown; anyOf?: Schema[]; oneOf?: Schema[]; allOf?: Schema[]; items?: Schema; additionalProperties?: boolean | Schema; definitions?: Record<string, Schema> }
 interface Bundle { version: string; requests: Record<string, string>; definitions: Record<string, Schema> }
-const methods = ["initialize", "thread/start", "thread/resume", "turn/start", "turn/steer", "turn/interrupt", "thread/goal/set", "thread/goal/get", "thread/goal/clear", "turn/settings/update", "thread/settings/update", "thread/increment_elicitation", "thread/decrement_elicitation"]
+const methods = ["initialize", "thread/start", "thread/resume", "turn/start", "turn/steer", "turn/interrupt", "thread/goal/set", "thread/goal/get", "thread/goal/clear", "turn/settings/update", "thread/settings/update", "thread/increment_elicitation", "thread/decrement_elicitation", "account/rateLimitResetCredit/consume"]
 function type(schema: Schema): string {
   if (schema.$ref) return schema.$ref.split("/").at(-1)!
   if (schema.const !== undefined) return JSON.stringify(schema.const)
@@ -60,7 +60,7 @@ async function refresh(directory?: string): Promise<Bundle> {
       if (typeof method === "string" && methods.includes(method)) requests[method] = envelope.properties!.params!.$ref!.split("/").at(-1)!
     }
     if (Object.keys(requests).length !== methods.length) throw new Error("Pinned protocol is missing a supported request")
-    const roots = [...Object.values(requests), "UserInput", "ThreadStartResponse", "ThreadResumeResponse", "TurnStartResponse", "TurnSteerResponse", "ThreadGoal", "TurnCompletedNotification", "InitializeResponse"]
+    const roots = [...Object.values(requests), "UserInput", "ThreadStartResponse", "ThreadResumeResponse", "TurnStartResponse", "TurnSteerResponse", "ThreadGoal", "TurnCompletedNotification", "InitializeResponse", "ConsumeAccountRateLimitResetCreditResponse"]
     const definitions: Record<string, Schema> = {}
     function visit(name: string): void {
       if (definitions[name]) return

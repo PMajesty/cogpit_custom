@@ -23,11 +23,11 @@ function claudeRuntime(rateLimits: Record<string, unknown>, subscriptionType: st
   } as Response)
 }
 
-async function openTooltip(button: HTMLElement): Promise<HTMLElement> {
-  await userEvent.setup().hover(button)
+async function openUsage(button: HTMLElement): Promise<HTMLElement> {
+  await userEvent.setup().click(button)
   return waitFor(() => {
-    const popup = document.querySelector<HTMLElement>('[data-slot="tooltip-content"]')
-    if (!popup) throw new Error("tooltip did not open")
+    const popup = document.querySelector<HTMLElement>('[data-slot="popover-content"]')
+    if (!popup) throw new Error("usage panel did not open")
     return popup
   })
 }
@@ -43,7 +43,7 @@ describe("TokenUsageIndicator", () => {
     vi.restoreAllMocks()
   })
 
-  it("shows credits spent for an account without plan windows, with the limit on hover", async () => {
+  it("shows remaining credits for an account without plan windows", async () => {
     claudeRuntime({
       five_hour: null,
       seven_day: null,
@@ -52,13 +52,12 @@ describe("TokenUsageIndicator", () => {
 
     render(<TokenUsageIndicator agentKind="claude" />)
     const button = await screen.findByRole("button", { name: /usage/i })
-    expect(button).toHaveTextContent(usd(1240))
-    expect(button).not.toHaveTextContent("%")
+    expect(button).toHaveTextContent("75%")
 
-    const tooltip = await openTooltip(button)
-    expect(tooltip).toHaveTextContent(`${usd(1240)} spent`)
-    expect(tooltip).toHaveTextContent(`${usd(5000)} monthly limit`)
-    expect(tooltip).toHaveTextContent("24.8% used")
+    const panel = await openUsage(button)
+    expect(panel).toHaveTextContent(`${usd(3760)} left`)
+    expect(panel).toHaveTextContent(`${usd(5000)} monthly limit`)
+    expect(panel).toHaveTextContent("75.2% left")
   })
 
   it("says when the credits have no monthly limit", async () => {
@@ -70,9 +69,9 @@ describe("TokenUsageIndicator", () => {
     const button = await screen.findByRole("button", { name: /usage/i })
     expect(button).toHaveTextContent(usd(300))
 
-    const tooltip = await openTooltip(button)
-    expect(tooltip).toHaveTextContent("No monthly limit")
-    expect(tooltip).not.toHaveTextContent("% used")
+    const panel = await openUsage(button)
+    expect(panel).toHaveTextContent("No monthly limit")
+    expect(panel).not.toHaveTextContent("% left")
   })
 
   it("keeps the plan percentage for subscribers and lists their credits in minor units", async () => {
@@ -83,11 +82,11 @@ describe("TokenUsageIndicator", () => {
 
     render(<TokenUsageIndicator agentKind="claude" />)
     const button = await screen.findByRole("button", { name: /usage/i })
-    expect(button).toHaveTextContent("74%")
+    expect(button).toHaveTextContent("26%")
 
-    const tooltip = await openTooltip(button)
-    expect(tooltip).toHaveTextContent(`${usd(850)} spent`)
-    expect(tooltip).toHaveTextContent(`${usd(2000)} monthly limit`)
+    const panel = await openUsage(button)
+    expect(panel).toHaveTextContent(`${usd(1150)} left`)
+    expect(panel).toHaveTextContent(`${usd(2000)} monthly limit`)
   })
 
   it("shows the Codex plan with the ChatGPT workspace it belongs to", async () => {
@@ -102,9 +101,79 @@ describe("TokenUsageIndicator", () => {
     } as Response)
 
     render(<TokenUsageIndicator agentKind="codex" />)
-    const tooltip = await openTooltip(await screen.findByRole("button", { name: /usage/i }))
-    expect(tooltip).toHaveTextContent("Acme Research")
-    expect(tooltip).toHaveTextContent("Academic Researchers Plus")
+    const panel = await openUsage(await screen.findByRole("button", { name: /usage/i }))
+    expect(panel).toHaveTextContent("Acme Research")
+    expect(panel).toHaveTextContent("Academic Researchers Plus")
+  })
+
+  it("uses a banked reset only after confirmation and refreshes the balance and ring", async () => {
+    let count = 1
+    const requests: string[] = []
+    vi.mocked(authFetch).mockImplementation(async (url, init) => {
+      if (url === "/api/codex/usage/reset") {
+        requests.push(String(init?.body))
+        count = 0
+        return Response.json({ outcome: "reset" })
+      }
+      return Response.json({
+        available: true,
+        rateLimits: {
+          accountId: "test-account",
+          rateLimits: { primary: { usedPercent: count ? 82 : 0, windowDurationMins: 300 } },
+          rateLimitResetCredits: {
+            availableCount: count,
+            credits: count ? [{ id: "test-credit", status: "available", resetType: "codexRateLimits" }] : [],
+          },
+        },
+      })
+    })
+    render(<TokenUsageIndicator agentKind="codex" />)
+    const panel = await openUsage(await screen.findByRole("button", { name: "Usage, 18% remaining" }))
+    expect(panel).toHaveTextContent("Banked resets1")
+    const user = userEvent.setup()
+    const useReset = screen.getByRole("button", { name: "Use reset" })
+    await waitFor(() => expect(useReset).toBeEnabled())
+    await user.click(useReset)
+    expect(requests).toEqual([])
+    await user.click(screen.getByRole("button", { name: "Use one reset" }))
+    expect(await screen.findByRole("button", { name: "Usage, 100% remaining" })).toBeVisible()
+    expect(panel).toHaveTextContent("Banked resets0")
+    expect(requests.map(request => JSON.parse(request))).toEqual([
+      { accountId: "test-account", creditId: "test-credit", idempotencyKey: expect.any(String) },
+    ])
+    expect(screen.queryByRole("button", { name: "Use reset" })).not.toBeInTheDocument()
+  })
+
+  it("reuses the same redemption key when a confirmed request loses its response", async () => {
+    const attempts: string[] = []
+    let availableCount = 1
+    vi.mocked(authFetch).mockImplementation(async (url, init) => {
+      if (url === "/api/codex/usage/reset") {
+        attempts.push(String(init?.body))
+        if (attempts.length === 1) throw new Error("Connection lost")
+        availableCount = 0
+        return Response.json({ outcome: "alreadyRedeemed" })
+      }
+      return Response.json({
+        available: true,
+        rateLimits: {
+          accountId: "test-account",
+          rateLimits: { primary: { usedPercent: 60 } },
+          rateLimitResetCredits: { availableCount, credits: null },
+        },
+      })
+    })
+    render(<TokenUsageIndicator agentKind="codex" />)
+    await openUsage(await screen.findByRole("button", { name: "Usage, 40% remaining" }))
+    const user = userEvent.setup()
+    const useReset = screen.getByRole("button", { name: "Use reset" })
+    await waitFor(() => expect(useReset).toBeEnabled())
+    await user.click(useReset)
+    await user.click(screen.getByRole("button", { name: "Use one reset" }))
+    expect(await screen.findByRole("alert")).toHaveTextContent("Try again")
+    await user.click(screen.getByRole("button", { name: "Use one reset" }))
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Use reset" })).not.toBeInTheDocument())
+    expect(attempts).toEqual([attempts[0], attempts[0]])
   })
 
   it("renders nothing for an account with neither plan windows nor credits", async () => {

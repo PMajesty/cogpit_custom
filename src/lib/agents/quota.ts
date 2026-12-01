@@ -36,6 +36,7 @@ export interface UsageData {
   lifetimeTokens?: number
   creditBalance?: string
   creditsUnlimited?: boolean
+  bankedResets?: { available: number; accountId: string | null; creditId?: string }
 }
 
 // ── Shared normalisation ──────────────────────────────────────────────────
@@ -172,7 +173,16 @@ const CODEX_PLAN_NAMES: Record<string, string> = {
 /** Map the app-server runtime response into the shared header UI. */
 export function mapCodexRuntimeResponse(data: Record<string, unknown>): UsageData | null {
   if (data.available !== true) return null
-  const snapshot = asObject(asObject(data.rateLimits)?.rateLimits)
+  const rateLimits = asObject(data.rateLimits)
+  const snapshot = asObject(rateLimits?.rateLimits)
+  const resetSummary = asObject(rateLimits?.rateLimitResetCredits)
+  const resetCount = num(resetSummary?.availableCount)
+  const credit = Array.isArray(resetSummary?.credits) ? resetSummary.credits.map(asObject).find(item =>
+    item?.status === "available" && item.resetType === "codexRateLimits" && str(item.id)
+  ) : undefined
+  const bankedResets = resetCount !== undefined && Number.isSafeInteger(resetCount) && resetCount >= 0
+    ? { available: resetCount, accountId: str(rateLimits?.accountId) ?? null, creditId: str(credit?.id) }
+    : undefined
   const account = asObject(asObject(data.account)?.account)
   const summary = asObject(asObject(data.usage)?.summary)
   const credits = asObject(snapshot?.credits)
@@ -186,7 +196,7 @@ export function mapCodexRuntimeResponse(data: Record<string, unknown>): UsageDat
 
   const planType = str(snapshot?.planType) ?? str(account?.planType)
 
-  if (!primary && !secondary && lifetimeTokens === undefined) return null
+  if (!primary && !secondary && lifetimeTokens === undefined && !bankedResets) return null
   return {
     fiveHour: primary,
     sevenDay: secondary,
@@ -195,6 +205,7 @@ export function mapCodexRuntimeResponse(data: Record<string, unknown>): UsageDat
     lifetimeTokens,
     creditBalance: str(credits?.balance),
     creditsUnlimited: credits?.unlimited === true,
+    ...(bankedResets && { bankedResets }),
   }
 }
 
@@ -230,6 +241,7 @@ export function mapCopilotRuntimeResponse(data: Record<string, unknown>): UsageD
 export interface QuotaSource {
   /** Endpoint carrying this agent's live quota. */
   endpoint: string
+  resetEndpoint?: string
   /** Reads that endpoint's own response shape into the shared meter. */
   read(data: Record<string, unknown>): UsageData | null
   /** Older runtime shape, tried only when the primary endpoint fails. */
@@ -244,7 +256,7 @@ const QUOTA_SOURCES: Record<AgentKind, QuotaSource> = {
     read: mapClaudeRuntimeResponse,
     legacy: { endpoint: "/api/usage", read: mapLegacyClaudeUsage },
   },
-  codex: { endpoint: "/api/codex/runtime", read: mapCodexRuntimeResponse },
+  codex: { endpoint: "/api/codex/runtime", resetEndpoint: "/api/codex/usage/reset", read: mapCodexRuntimeResponse },
   copilot: { endpoint: "/api/copilot/runtime", read: mapCopilotRuntimeResponse },
 }
 

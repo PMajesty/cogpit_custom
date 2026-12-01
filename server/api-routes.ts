@@ -9,6 +9,7 @@ import { registerPluginRoutes } from "./routes/plugins"
 import { registerViewRoutes } from "./routes/views"
 import { registerLibraryRoutes } from "./routes/library"
 import { registerAgentRuntimeRoutes } from "./routes/agent-runtime"
+import { registerCodexUsageResetRoutes } from "./routes/codex-usage-reset"
 import { registerModelHandoffRoutes } from "./routes/model-handoff"
 import { registerCopilotHistoryRoutes } from "./routes/copilot-history"
 import { registerSessionManageRoutes } from "./routes/session-manage"
@@ -184,6 +185,7 @@ export const API_ROUTE_REGISTRY = [
   apiRoute("models", registerModelRoutes),
   apiRoute("codex-threads", registerCodexThreadRoutes),
   apiRoute("agent-runtime", registerAgentRuntimeRoutes),
+  apiRoute("codex-usage-reset", registerCodexUsageResetRoutes),
   apiRoute("model-handoff", registerModelHandoffRoutes),
   apiRoute("provider-updates", registerProviderUpdateRoutes),
   apiRoute("agent-executable", registerAgentExecutableRoutes),

@@ -1,5 +1,5 @@
 // Generated from OpenAI Codex 0.172.0; run bun scripts/generate-codex-protocol.ts --refresh.
-// Apache-2.0; see codex-LICENSE. Schema SHA-256: aa2f911c5937eb3412f3d35ea268c2bc2e24ad879cef9ad78a86125a696c3e62
+// Apache-2.0; see codex-LICENSE. Schema SHA-256: 59b528d3e380e8b4dc2c97c7dd72ebceeb2dabd1fa46c9f317717488f8ee3d6b
 
 export type AbsolutePathBuf = string
 export type ActivePermissionProfile = { "extends"?: string | null; "id": string }
@@ -29,6 +29,9 @@ export type CommandAction = ({ "command": string; "name": string; "path": Legacy
 export type CommandExecutionSource = "agent" | "userShell" | "unifiedExecStartup" | "unifiedExecInteraction"
 export type CommandExecutionStatus = "inProgress" | "completed" | "failed" | "declined"
 export type ConfigurationReasoning = { "effort": ReasoningEffort }
+export type ConsumeAccountRateLimitResetCreditOutcome = ("reset") | ("nothingToReset") | ("noCredit") | ("alreadyRedeemed")
+export type ConsumeAccountRateLimitResetCreditParams = { "creditId"?: string | null; "idempotencyKey": string }
+export type ConsumeAccountRateLimitResetCreditResponse = { "outcome": ConsumeAccountRateLimitResetCreditOutcome }
 export type ContentItem = ({ "text": string; "type": "input_text" }) | ({ "detail"?: (ImageDetail) | (null); "type": "input_image" } & (({ "image_url": string }) | ({ "file_id": string }))) | ({ "type": "input_audio" } & (({ "audio_url": string }) | ({ "file_id": string }))) | ({ "annotations"?: Array<unknown> | null; "logprobs"?: Array<unknown> | null; "text": string; "type": "output_text" })
 export type CyberAccessProgram = "standard" | "daybreakBlue" | "daybreakRed"
 export type DynamicToolCallOutputContentItem = ({ "text": string; "type": "inputText" }) | ({ "imageUrl": string; "type": "inputImage" }) | ({ "audioUrl": string; "type": "inputAudio" })
@@ -129,6 +132,7 @@ export type UserInput = ({ "text": string; "text_elements"?: Array<TextElement>;
 export type WebSearchAction = ({ "queries"?: Array<string> | null; "query"?: string | null; "type": "search" }) | ({ "type": "openPage"; "url"?: string | null }) | ({ "pattern"?: string | null; "type": "findInPage"; "url"?: string | null }) | ({ "type": "other" })
 
 export interface CodexRequestParams {
+  "account/rateLimitResetCredit/consume": ConsumeAccountRateLimitResetCreditParams
   "initialize": InitializeParams
   "thread/decrement_elicitation": ThreadDecrementElicitationParams
   "thread/goal/clear": ThreadGoalClearParams
