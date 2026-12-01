@@ -1,4 +1,4 @@
-import { mkdtemp, rm, writeFile } from "node:fs/promises"
+import { access, mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
@@ -26,6 +26,23 @@ it("samples the past hour, drops raw commands, tool output, prompts and large im
   const result = await recapEvidence(file, now)
   expect(result).toEqual({ partial: false, activity: [{ minutesAgo: 5, errors: 1, tools: { "Ran automated tests": 1 }, updates: ["The export check needs a rerun."] }] })
   expect(runManagedCommand).not.toHaveBeenCalled()
+})
+
+it("runs a one-shot CLI away from the chat and removes the private answer after reading it", async () => {
+  const file = join(dir, "current.jsonl")
+  await writeFile(file, JSON.stringify({ timestamp: new Date().toISOString(), type: "event_msg", payload: { type: "agent_message", message: "Calendar checks passed." } }))
+  let scratch = ""
+  vi.mocked(runManagedCommand).mockImplementationOnce(async options => {
+    scratch = options.cwd
+    expect(scratch).not.toBe(dir)
+    expect(options.input).toContain("Calendar checks passed.")
+    expect(options.env).toEqual({ OPENAI_API_KEY: undefined, CODEX_API_KEY: undefined })
+    expect(options.args.join(" ")).toContain("--ephemeral")
+    await writeFile(join(scratch, "answer.txt"), "The calendar checks passed.")
+    return 0
+  })
+  expect(await generateRecap(file)).toEqual({ text: "The calendar checks passed.", partial: false })
+  await expect(access(scratch)).rejects.toMatchObject({ code: "ENOENT" })
 })
 
 it("charges no usage on an empty hour", async () => {
