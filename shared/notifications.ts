@@ -36,6 +36,8 @@ export interface NotificationContent {
   title: string
   body: string
   nav: NotificationNav
+  /** Show a quiet in-app toast when this session is already in focus. */
+  foregroundToast?: boolean
 }
 
 export interface NotifyMessage extends NotificationContent {

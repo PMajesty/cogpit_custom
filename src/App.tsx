@@ -1144,6 +1144,8 @@ export default function App() {
   )
 
   const goalSessionId = agentCapabilities.goals ? sessionId : null
+  const handoffControl = agentCapabilities.modelHandoff && sessionId
+    ? <ModelHandoffControl key={sessionId} sessionId={sessionId} canInteract={!isReadOnlySession && sessionPermissions.canInteract} /> : null
 
   const buildChatInputSettings = (includeGoal: boolean) => (
     <ChatInputSettings
@@ -1174,8 +1176,8 @@ export default function App() {
       onMcpAuth={mcpEnabled ? handleMcpAuth : undefined}
       permissionMode={perms.config.mode}
       onPermissionModeChange={perms.setMode}
-      mobileExtra={includeGoal && goalSessionId ? <GoalTrigger /> : undefined}
-      trailingExtra={includeGoal && goalSessionId ? <GoalTrigger /> : undefined}
+      mobileExtra={includeGoal ? <>{goalSessionId && <GoalTrigger />}{handoffControl}</> : undefined}
+      trailingExtra={includeGoal ? <>{goalSessionId && <GoalTrigger />}{handoffControl}</> : undefined}
     />
   )
   const chatInputSettingsNode = buildChatInputSettings(true)
@@ -1185,7 +1187,6 @@ export default function App() {
     <div className={cn("shrink-0", isMobile && "bg-background")}>
       <DelegatedRequests sessionId={isReadOnlySession ? null : sessionId} />
       <GoalSection />
-      {agentCapabilities.modelHandoff && sessionId && <ModelHandoffControl key={sessionId} sessionId={sessionId} canInteract={!isReadOnlySession && sessionPermissions.canInteract} />}
       <ChatInput
         ref={chatInputRef}
         allowImages={imageInputAvailable}

@@ -7,6 +7,7 @@ function fixture() {
   let pending = false
   const calls: Array<{ method: string; params: Record<string, unknown> }> = []
   const persist = vi.fn(async (_id: string, _receipt: HandoffReceipt) => {})
+  const notify = vi.fn()
   const call = vi.fn(async (method: string, params: Record<string, unknown>): Promise<unknown> => {
     calls.push({ method, params })
     if (method === "turn/settings/update") return { status: "applied" }
@@ -15,7 +16,7 @@ function fixture() {
   })
   const controller = new CodexHandoff({
     call: async <T>(method: string, params: Record<string, unknown>) => await call(method, params) as T,
-    active: () => active, pending: () => pending, persist,
+    active: () => active, pending: () => pending, persist, notify,
     fallbackSettings: async () => ({ model: HANDOFF_MODEL, effort: "high", serviceTier: null }),
   })
   controller.attach("thread", { model: "primary", effort: "xhigh", serviceTier: "priority" })
@@ -25,7 +26,7 @@ function fixture() {
     active = undefined
     controller.observe({ method: "turn/completed", params: { threadId: "thread", turn: { id, status: "completed" } } })
   }
-  return { controller, calls, call, persist, delta, complete, setActive: (id?: string) => { active = id }, setPending: (value: boolean) => { pending = value } }
+  return { controller, calls, call, persist, notify, delta, complete, setActive: (id?: string) => { active = id }, setPending: (value: boolean) => { pending = value } }
 }
 
 describe("refusal marker contract", () => {
@@ -45,6 +46,38 @@ describe("refusal marker contract", () => {
 })
 
 describe("temporary model handoff", () => {
+  it("announces confirmed transitions once and keeps question continuations in one segment", async () => {
+    const f = fixture()
+    f.delta("TASK_REFUSED.")
+    await f.controller.settled("thread")
+    expect(f.notify.mock.calls.map((call) => call[1])).toEqual(["fallback"])
+    f.setPending(true)
+    f.complete()
+    expect(f.notify).toHaveBeenCalledTimes(1)
+    f.setPending(false)
+    await f.controller.answer("thread", "first", "yes", "answer")
+    expect(f.notify).toHaveBeenCalledTimes(1)
+    f.complete("second")
+    expect(f.notify.mock.calls.map((call) => call[1])).toEqual(["fallback", "returned"])
+    f.complete("second")
+    expect(f.notify).toHaveBeenCalledTimes(2)
+  })
+
+  it("does not announce a rejected or stopped switch", async () => {
+    const f = fixture()
+    f.call.mockRejectedValueOnce(new Error("unavailable"))
+    f.delta("TASK_REFUSED.")
+    await f.controller.settled("thread")
+    expect(f.notify).not.toHaveBeenCalled()
+  })
+
+  it("does not let notification delivery interrupt a successful handoff", async () => {
+    const f = fixture()
+    f.notify.mockImplementation(() => { throw new Error("desktop offline") })
+    f.delta("TASK_REFUSED.")
+    await f.controller.settled("thread")
+    expect(f.controller.status("thread").phase).toBe("temporary")
+  })
   it("keeps a picker change as the future model without interrupting the temporary segment", async () => {
     const f = fixture()
     f.delta("TASK_REFUSED.")

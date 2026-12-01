@@ -27,10 +27,11 @@ export function showNotification(
   body: string,
   nav: NotificationNav,
   historyId?: string,
+  foregroundToast?: boolean,
 ): void {
   const port = parentMessagePort()
   if (port) {
-    const message: NotifyMessage = { type: "notify", title, body, nav, historyId }
+    const message: NotifyMessage = { type: "notify", title, body, nav, historyId, ...(foregroundToast ? { foregroundToast: true } : {}) }
     port.postMessage(message)
     return
   }

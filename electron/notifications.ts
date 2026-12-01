@@ -86,10 +86,12 @@ export function handleWorkerNotification(
   // Runs at the top of a main-process event handler, where a throw would be an
   // uncaught exception that takes the app down.
   try {
-    if (!Notification.isSupported()) return
-
     const live = win && !win.isDestroyed() ? win : null
-    if (live && isWindowActive(live) && isViewingSession(live.webContents.getURL(), message.nav)) return
+    if (live && isWindowActive(live) && isViewingSession(live.webContents.getURL(), message.nav)) {
+      if (message.foregroundToast) void callRendererHook(live, "__cogpitStatusToast", JSON.stringify({ title: message.title, body: message.body, id: message.historyId }))
+      return
+    }
+    if (!Notification.isSupported()) return
 
     const notification = new Notification({ title: message.title, body: message.body })
     notification.on("click", () => {

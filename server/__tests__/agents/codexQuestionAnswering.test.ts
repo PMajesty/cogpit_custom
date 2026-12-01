@@ -14,6 +14,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import type { ModelOption } from "../../agents/modelCatalog"
 vi.mock("../../lib/sessionOrigins", () => ({ sessionOrigin: vi.fn(async () => null) }))
+vi.mock("../../agents/codexHandoffNotifications", () => ({ notifyModelHandoff: vi.fn(async () => {}) }))
 
 const { codex, execution, stored, fetchModels } = vi.hoisted(() => ({
   fetchModels: vi.fn<() => Promise<ModelOption[] | null>>(),

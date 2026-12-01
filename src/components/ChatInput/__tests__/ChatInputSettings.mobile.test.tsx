@@ -43,7 +43,7 @@ describe("ChatInputSettings mobile", () => {
 
     const sheet = await screen.findByRole("dialog", { name: "Session controls" })
     expect(within(sheet).getByRole("heading", { name: "Model and behavior" })).toBeInTheDocument()
-    expect(within(sheet).getByRole("heading", { name: "Long-running goal" })).toBeInTheDocument()
+    expect(within(sheet).getByRole("heading", { name: "Automation" })).toBeInTheDocument()
     expect(within(sheet).getByRole("button", { name: "Set goal" })).toBeInTheDocument()
 
     const agentSelect = within(sheet).getByRole("combobox", { name: "Agent" })

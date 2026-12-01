@@ -25,7 +25,7 @@ export function deliverNotification(
   if (process.env[NATIVE_NAVIGATION_ENV] === "1" && kind === "turnComplete") return
 
   try {
-    showNotification(notification.title, notification.body, notification.nav, entry.id)
+    showNotification(notification.title, notification.body, notification.nav, entry.id, notification.foregroundToast)
   } catch (err) {
     console.error("[notify] Desktop notification failed:", err)
   }

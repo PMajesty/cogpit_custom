@@ -1,5 +1,9 @@
 import { useEffect, useState } from "react"
+import { ArrowRightLeft } from "lucide-react"
 import { authFetch, jsonFetch } from "@/lib/auth"
+import { cn } from "@/lib/utils"
+import { Button } from "@/components/ui/button"
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import type { ModelHandoffStatus } from "../../shared/contracts/modelHandoff"
 
 export function ModelHandoffControl({ sessionId, canInteract }: { sessionId: string; canInteract: boolean }) {
@@ -9,13 +13,19 @@ export function ModelHandoffControl({ sessionId, canInteract }: { sessionId: str
   const endpoint = `/api/model-handoff/${encodeURIComponent(sessionId)}`
   useEffect(() => {
     let active = true
+    let refreshing = false
     const controller = new AbortController()
     const refresh = async () => {
-      if (document.hidden) return
+      if (document.hidden || refreshing) return
+      refreshing = true
       try {
         const response = await authFetch(endpoint, { signal: controller.signal, background: true })
-        if (response.ok && active) setStatus(await response.json() as ModelHandoffStatus)
+        if (response.ok) {
+          const next = await response.json() as ModelHandoffStatus
+          if (active) setStatus(next)
+        }
       } catch { /* The next visible poll retries; no transcript reload. */ }
+      finally { refreshing = false }
     }
     void refresh()
     const timer = setInterval(() => { void refresh() }, 3000)
@@ -32,20 +42,29 @@ export function ModelHandoffControl({ sessionId, canInteract }: { sessionId: str
     } catch (failure) { setError(failure instanceof Error ? failure.message : String(failure)) }
     finally { setBusy(false) }
   }
-  if (!status) return null
-  const temporary = ["switching", "temporary", "waiting"].includes(status.phase)
+  if (status?.supported === false) return null
+  const temporary = !!status && ["switching", "temporary", "waiting"].includes(status.phase)
+  const ready = status?.enabled && status.phase === "ready"
+  const label = !status ? "Loading" : !status.enabled ? "Off" : temporary ? "Temporary model active" : ready ? "Ready" : status.phase === "error" ? "Needs attention" : "Pending activation"
   return (
-    <div className="mx-auto flex max-w-4xl flex-wrap items-center gap-x-3 gap-y-1 px-4 py-1 text-xs text-muted-foreground" aria-live="polite">
-      <label className="flex items-center gap-1.5">
-        <input type="checkbox" checked={status.enabled} disabled={!canInteract || busy || status.supported === false} onChange={(event) => { void change({ enabled: event.target.checked }) }} />
-        Automatic model handoff
-      </label>
-      <span title={status.message}>{temporary ? `Temporary: ${status.temporaryModel} · returns to ${status.preferredModel}` : status.phase === "ready" ? "Ready" : status.message ?? status.phase}</span>
-      {canInteract && status.preferredModel && !temporary && (
-        <button className="underline underline-offset-2" disabled={busy} onClick={() => { void change({ action: "continue" }) }}>Continue with {status.temporaryModel}</button>
-      )}
-      {(error || status.phase === "error") && <span role="alert" className="text-destructive">{error || status.message}</span>}
-      {canInteract && status.recoveryRequired && <button className="underline underline-offset-2" disabled={busy} onClick={() => { void change({ action: "restore" }) }}>Restore preferred model</button>}
-    </div>
+    <Popover modal={false}>
+      <PopoverTrigger render={<Button type="button" variant="ghost" size="icon-xs" aria-label={`Automatic handoff: ${label}`} title={`Automatic handoff: ${label}`} className={cn("text-muted-foreground", ready && "text-success", temporary && "text-warning", (error || status?.phase === "error") && "text-destructive")} />}>
+        <ArrowRightLeft className="size-3.5" />
+      </PopoverTrigger>
+      <PopoverContent side="top" className="w-72 space-y-3 p-3 text-sm">
+        <div>
+          <div className="font-medium">Automatic handoff · {label}</div>
+          <p className="mt-1 text-xs text-muted-foreground">
+            {temporary ? `Using ${status?.temporaryModel}. Returns to ${status?.preferredModel} after this segment.` : ready ? `Armed for this chat. Returns to ${status.preferredModel} after temporary work.` : status?.enabled ? "Arms when you next send a message from Cogpit." : "Automatic switching is disabled for this chat."}
+          </p>
+        </div>
+        {(error || status?.phase === "error") && <p role="alert" className="text-xs text-destructive">{error || status?.message}</p>}
+        {canInteract && status && <div className="flex flex-col gap-1">
+          {status.preferredModel && !temporary && <Button variant="ghost" size="sm" disabled={busy} onClick={() => { void change({ action: "continue" }) }}>Continue with {status.temporaryModel}</Button>}
+          {status.recoveryRequired && <Button variant="ghost" size="sm" disabled={busy} onClick={() => { void change({ action: "restore" }) }}>Restore preferred model</Button>}
+          <Button variant="ghost" size="sm" disabled={busy} onClick={() => { void change({ enabled: !status.enabled }) }}>{status.enabled ? "Disable automatic handoff" : "Enable automatic handoff"}</Button>
+        </div>}
+      </PopoverContent>
+    </Popover>
   )
 }

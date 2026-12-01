@@ -1,5 +1,6 @@
 import { isSessionStarting } from "./runtimeTypes"
 import { CodexHandoff, HANDOFF_MODEL, HANDOFF_PROMPT } from "./codexHandoff"
+import { notifyModelHandoff } from "./codexHandoffNotifications"
 import { readSessionConfig, sessionConfigKey, updateSessionConfig, setAutomaticHandoff } from "../lib/sessionConfigStore"
 import { sessionOrigin } from "../lib/sessionOrigins"
 import { beforeFirstTurn, isStartupFailure } from "./startup"
@@ -150,6 +151,9 @@ const handoff = new CodexHandoff({
     return { model: HANDOFF_MODEL, ...(effort ? { effort } : {}), serviceTier: model.serviceTiers?.some((tier) => tier.value === preferred.serviceTier) ? preferred.serviceTier : null }
   },
   persist: async (id, receipt) => { await updateSessionConfig(sessionConfigKey(id), () => ({ modelHandoffReceipt: receipt })) },
+  notify: (id, transition, preferred) => {
+    void notifyModelHandoff(id, transition, preferred.model, rememberedSettings.get(id)?.cwd).catch((error: unknown) => console.error("[handoff] Notification failed:", error))
+  },
 })
 let handoffUnsubscribe: (() => void) | undefined
 const handoffAvailable = !process.env.COGPIT_AGENT_INSTANCE_ID || process.env.COGPIT_AGENT_INSTANCE_ID === "default"

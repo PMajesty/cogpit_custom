@@ -84,6 +84,16 @@ afterEach(() => {
 })
 
 describe("handleWorkerNotification", () => {
+  it("uses an in-app toast for a requested status update in the focused chat", () => {
+    notificationSupported = false
+    const viewing = fakeWindow({
+      isFocused: () => true,
+      webContents: { getURL: () => "http://127.0.0.1:19384/-Users-me-proj/abc-123", executeJavaScript: vi.fn().mockResolvedValue(true) },
+    })
+    handleWorkerNotification({ ...MESSAGE, foregroundToast: true }, viewing as never)
+    expect(viewing.webContents.executeJavaScript).toHaveBeenCalledWith(expect.stringContaining("__cogpitStatusToast"))
+    expect(created).toHaveLength(0)
+  })
   it("shows a notification and bounces the dock", () => {
     handleWorkerNotification(MESSAGE, fakeWindow() as never)
     expect(created).toHaveLength(1)

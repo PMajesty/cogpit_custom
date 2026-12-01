@@ -6,6 +6,10 @@ import { themeMode, type ThemeId } from "@/lib/themes"
 import { descriptorFor } from "@/lib/agents"
 import { agentNotInstalledIn } from "../../shared/session/agentFailures"
 
+declare global {
+  interface Window { __cogpitStatusToast?: (message: string) => void }
+}
+
 interface AppStatusToastsProps {
   activeError: string | null
   clearActiveError?: () => void
@@ -23,6 +27,16 @@ export function AppStatusToasts({
   connectionLost,
   theme,
 }: AppStatusToastsProps) {
+  useEffect(() => {
+    window.__cogpitStatusToast = (message) => {
+      try {
+        const content = JSON.parse(message) as { title?: unknown; body?: unknown; id?: unknown }
+        if (typeof content.title !== "string" || typeof content.body !== "string") return
+        toast.info(content.title, { description: content.body, id: typeof content.id === "string" ? content.id : undefined, duration: 6000 })
+      } catch { /* Ignore malformed messages from a mismatched app version. */ }
+    }
+    return () => { delete window.__cogpitStatusToast }
+  }, [])
   useEffect(() => {
     if (!activeError) {
       toast.dismiss("app-error")

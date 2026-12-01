@@ -474,7 +474,7 @@ export function MobileChatInputSettings({
               <section aria-labelledby="mobile-goal-controls" className="flex flex-col gap-2 pt-1">
                 <Separator className="mb-3" />
                 <h3 id="mobile-goal-controls" className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                  Long-running goal
+                  Automation
                 </h3>
                 <div className="[&>*]:mx-0 [&>*]:mb-0 [&_button]:min-h-10">{mobileExtra}</div>
               </section>

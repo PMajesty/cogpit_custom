@@ -56,8 +56,10 @@ This is a source snapshot, not an installer release. The upstream release/update
 ## Validation and known limits
 
 Native Codex chats now support temporary model handoffs from a live assistant
-`TASK_REFUSED` prefix to GPT-6.1 Sol. The composer exposes the per-chat switch,
-status and a manual continuation action. The preferred model is restored for
+`TASK_REFUSED` prefix to GPT-6.1 Sol. A compact two-arrow indicator beside the
+composer controls exposes status and the per-chat actions on demand. Confirmed
+switches and returns raise one notification each, using a short in-app toast
+for the focused chat and desktop notifications elsewhere. The preferred model is restored for
 the next turn; active-turn overrides and native future defaults are separate.
 The implementation needs Codex 0.172.0's experimental turn-settings API and
 enables its `step_model_switching` feature for the controlled thread. Unsupported

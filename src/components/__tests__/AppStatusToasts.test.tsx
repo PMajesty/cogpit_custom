@@ -16,6 +16,13 @@ vi.mock("sonner", () => ({
 }))
 
 describe("AppStatusToasts", () => {
+  it("shows short status notifications and releases the desktop hook on unmount", () => {
+    const view = render(<AppStatusToasts activeError={null} modelFallbackNotice={null} dismissModelFallbackNotice={vi.fn()} connectionLost={false} theme="dark" />)
+    act(() => window.__cogpitStatusToast?.(JSON.stringify({ title: "Automatic handoff", body: "Switched to Sol", id: "notice" })))
+    expect(mocks.info).toHaveBeenCalledWith("Automatic handoff", { description: "Switched to Sol", id: "notice", duration: 6000 })
+    view.unmount()
+    expect(window.__cogpitStatusToast).toBeUndefined()
+  })
   beforeEach(() => {
     vi.clearAllMocks()
   })

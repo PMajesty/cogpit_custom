@@ -32,6 +32,8 @@ export interface HandoffReceipt {
   answerCommandId?: string
   answerTurnId?: string
   cancelled?: boolean
+  notified?: boolean
+  returnNotified?: boolean
 }
 interface HandoffPorts {
   call<T>(method: string, params: Record<string, unknown>): Promise<T>
@@ -39,6 +41,7 @@ interface HandoffPorts {
   pending(threadId: string, turnId: string): boolean
   fallbackSettings(preferred: HandoffSettings): Promise<HandoffSettings>
   persist(threadId: string, receipt: HandoffReceipt): Promise<void>
+  notify?(threadId: string, transition: "fallback" | "returned", preferred: HandoffSettings): void
 }
 interface State {
   status: ModelHandoffStatus
@@ -244,6 +247,20 @@ export class CodexHandoff {
     return (state.receipt?.fallbackTurnIds ?? []).some((id) => this.ports.pending(threadId, id))
   }
 
+  private notifyTransition(threadId: string, state: State, transition: "fallback" | "returned"): void {
+    const receipt = state.receipt
+    if (!receipt || receipt.cancelled) return
+    if (transition === "fallback") {
+      if (receipt.notified) return
+      receipt.notified = true
+    } else {
+      if (!receipt.notified || receipt.returnNotified || state.status.phase !== "ready") return
+      receipt.returnNotified = true
+    }
+    try { this.ports.notify?.(threadId, transition, { ...state.preferred }) }
+    catch { /* Notification delivery must never change the agent's execution. */ }
+  }
+
   private finishOperation(threadId: string, state: State): void {
     if (state.receipt?.cancelled) {
       if (!state.status.recoveryRequired) state.status.phase = "stopped"
@@ -254,6 +271,7 @@ export class CodexHandoff {
       state.status.phase = this.hasPending(threadId, state) ? "waiting" : "ready"
       if (state.receipt) state.receipt.phase = state.status.phase
     }
+    this.notifyTransition(threadId, state, "returned")
   }
 
   continuation(threadId: string, turnId: string): string | undefined {
@@ -323,6 +341,7 @@ export class CodexHandoff {
       if (state.receipt?.fallbackTurnId === turn.id && !state.operation && !state.receipt.cancelled) {
         state.status.phase = this.hasPending(id, state) ? "waiting" : turn.status === "completed" ? "ready" : "stopped"
         state.receipt.phase = state.status.phase
+        this.notifyTransition(id, state, "returned")
         void this.ports.persist(id, state.receipt).catch(() => {})
       } else if (!state.operation && state.receipt?.sourceTurnId !== turn.id && !state.stopped) {
         state.attempts = 0
@@ -399,6 +418,7 @@ export class CodexHandoff {
     }
     state.status.phase = "temporary"
     receipt.phase = "temporary"
+    this.notifyTransition(threadId, state, "fallback")
     return true
   }
 
@@ -453,6 +473,7 @@ export class CodexHandoff {
           receipt.fallbackTurnIds = [...new Set([...(receipt.fallbackTurnIds ?? []), result.turn.id])]
           state.status.phase = "temporary"
           receipt.phase = "temporary"
+          this.notifyTransition(threadId, state, "fallback")
         }
       }
     } catch (error) { failed = true; failure = error }

@@ -2,8 +2,9 @@
 
 ## Temporary model handoff
 
-For native Codex root chats controlled by Cogpit, the composer has an Automatic
-model handoff switch and a Continue with fallback action. A deliberate
+For native Codex root chats controlled by Cogpit, the composer has a compact
+two-arrow handoff indicator beside the session controls. Open it for status,
+the on/off action and Continue with fallback. A deliberate
 `TASK_REFUSED` assistant-message prefix can temporarily select GPT-6.1 Sol.
 The original model remains the preferred model for the next turn, including
 native goal continuations. The generated continuation is labelled as a Cogpit
@@ -17,6 +18,9 @@ do not reset a goal or mark it complete just to return to the preferred model.
 Questions keep the temporary segment open. User input and Stop take precedence.
 The marker is best-effort model output, not a guarantee of refusal detection.
 Activation can remain pending until an existing chat is safely resumed.
+The icon stays neutral until then, turns green when ready and amber during a
+temporary segment. Confirmed switches and returns raise one notification each:
+an in-app toast for the focused chat, or a clickable desktop notification.
 
 Use `cogpit-session`; it is on PATH inside Cogpit. Outside Cogpit, use
 `~/.cogpit/bin/cogpit-session`. The server must be running. Run
