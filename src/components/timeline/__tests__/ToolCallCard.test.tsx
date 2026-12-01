@@ -1054,7 +1054,7 @@ describe("ToolCallCard AskUserQuestion inline form", () => {
     expect(screen.getByText("Waiting for answer")).toBeTruthy()
     expect(screen.getByText("What is your name?")).toBeTruthy()
     expect(screen.queryByText("Send answer")).toBeNull()
-    expect(screen.queryByPlaceholderText("Type your answer...")).toBeNull()
+    expect(screen.queryByRole("textbox", { name: "Answer" })).toBeNull()
   })
 
   it("renders the answer form while live traffic is stale", () => {
@@ -1068,7 +1068,7 @@ describe("ToolCallCard AskUserQuestion inline form", () => {
     render(<ToolCallCard toolCall={toolCall} isAgentActive={false} />)
 
     expect(screen.getByText("Send answer")).toBeTruthy()
-    expect(screen.getByPlaceholderText("Type your answer...")).toBeTruthy()
+    expect(screen.getByRole("textbox", { name: "Answer" })).toBeTruthy()
   })
 
   it("renders one input per open question when pending and agent active", () => {
@@ -1076,7 +1076,7 @@ describe("ToolCallCard AskUserQuestion inline form", () => {
     render(<ToolCallCard toolCall={toolCall} isAgentActive={true} />)
 
     // Open-ended question gets a textarea
-    expect(screen.getByPlaceholderText("Type your answer...")).toBeTruthy()
+    expect(screen.getByRole("textbox", { name: "Answer" })).toBeTruthy()
   })
 
   it("renders option buttons for multiple-choice questions when pending and agent active", () => {
@@ -1109,7 +1109,7 @@ describe("ToolCallCard AskUserQuestion inline form", () => {
     render(<ToolCallCard toolCall={toolCall} isAgentActive={true} />)
 
     expect(screen.queryByText("Send answer")).toBeNull()
-    expect(screen.queryByPlaceholderText("Type your answer...")).toBeNull()
+    expect(screen.queryByRole("textbox", { name: "Answer" })).toBeNull()
   })
 
   it("does NOT render form when a different question is pending", () => {
@@ -1138,7 +1138,11 @@ describe("ToolCallCard AskUserQuestion inline form", () => {
     const toolCall = makeAskUserQuestionCall(null)
     render(<ToolCallCard toolCall={toolCall} isAgentActive={true} />)
 
-    const submitBtn = screen.getByText("Send answer")
+    const submitBtn = screen.getByRole("button", { name: "Send answer" })
+    expect(submitBtn).toBeDisabled()
+    fireEvent.change(screen.getByRole("textbox", { name: "Answer" }), { target: { value: "Ada" } })
+    expect(submitBtn).toBeDisabled()
+    fireEvent.click(screen.getByRole("button", { name: "Option A" }))
     fireEvent.click(submitBtn)
 
     await waitFor(() => {
@@ -1148,8 +1152,8 @@ describe("ToolCallCard AskUserQuestion inline form", () => {
       )
       const payload = mockJsonFetchFn.mock.calls[0][1] as { answers: Record<string, string> }
       expect(payload.answers).toEqual({
-        "What is your name?": "",
-        "What do you want to do?": "",
+        "What is your name?": "Ada",
+        "What do you want to do?": "Option A",
       })
     })
   })
@@ -1168,8 +1172,9 @@ describe("ToolCallCard AskUserQuestion inline form", () => {
     const toolCall = makeAskUserQuestionCall(null)
     render(<ToolCallCard toolCall={toolCall} isAgentActive={true} />)
 
+    fireEvent.change(screen.getByRole("textbox", { name: "Answer" }), { target: { value: "Ada" } })
     fireEvent.click(screen.getByRole("button", { name: "Option A" }))
-    fireEvent.click(screen.getByText("Send answer"))
+    fireEvent.click(screen.getByRole("button", { name: "Send answer" }))
 
     await waitFor(() => {
       expect(mockSendMessage).toHaveBeenCalledTimes(1)
@@ -1184,11 +1189,12 @@ describe("ToolCallCard AskUserQuestion inline form", () => {
     const toolCall = makeAskUserQuestionCall(null)
     render(<ToolCallCard toolCall={toolCall} isAgentActive={true} />)
 
+    fireEvent.change(screen.getByRole("textbox", { name: "Answer" }), { target: { value: "Ada" } })
     fireEvent.click(screen.getByRole("button", { name: "Option A" }))
-    fireEvent.click(screen.getByText("Send answer"))
+    fireEvent.click(screen.getByRole("button", { name: "Send answer" }))
 
     await waitFor(() => {
-      expect(screen.getByRole("alert")).toHaveTextContent("could not be confirmed")
+      expect(screen.getByRole("alert")).toHaveTextContent(/couldn.t confirm the answer/i)
     })
     expect(mockSendMessage).not.toHaveBeenCalled()
   })
@@ -1811,8 +1817,7 @@ describe("ToolCallCard mobile AskUserQuestion rendering", () => {
     const toolCall = makeAskUserQuestionCall(null)
     render(<ToolCallCard toolCall={toolCall} isAgentActive={true} />)
 
-    expect(screen.getByText("Decision requested")).toBeTruthy()
-    expect(screen.getByText("Waiting for answer")).toBeTruthy()
+    expect(screen.getByRole("region", { name: "Answer question" })).toBeVisible()
     expect(screen.queryByRole("button", { name: "Expand Question tool call" })).toBeNull()
     expect(screen.getByText("Continue")).toBeTruthy()
     expect(screen.getByText("Pause")).toBeTruthy()

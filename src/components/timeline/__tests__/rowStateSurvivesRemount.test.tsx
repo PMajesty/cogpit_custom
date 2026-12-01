@@ -113,11 +113,11 @@ describe("row state survives a remount", () => {
       input: { questions: [{ question: "Which database?", header: "DB" }] },
     }
     const row = useRow(() => <ToolCallCard toolCall={call} isAgentActive />)
-    fireEvent.change(screen.getByPlaceholderText("Type your answer..."), { target: { value: "Postgres, because" } })
+    fireEvent.change(screen.getByRole("textbox", { name: "Answer" }), { target: { value: "Postgres, because" } })
 
     row.remount()
 
-    expect(screen.getByPlaceholderText("Type your answer...")).toHaveValue("Postgres, because")
+    expect(screen.getByRole("textbox", { name: "Answer" })).toHaveValue("Postgres, because")
   })
 
   it("shows fetched slash-command content again without fetching it again", async () => {
