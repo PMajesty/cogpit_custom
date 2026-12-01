@@ -25,7 +25,7 @@ export function registerModelHandoffRoutes(use: UseFn): void {
         const config = await readSessionConfig(sessionConfigKey(id))
         return sendJson(res, req.method === "GET" || typeof change?.enabled === "boolean" ? 200 : 409, {
           enabled: config.automaticHandoff !== false, phase: "pending", temporaryModel: "",
-          message: "Available after this chat's next message from Cogpit.",
+          message: "Cogpit has not confirmed readiness for this turn.",
         })
       }
       if (req.method === "POST") {

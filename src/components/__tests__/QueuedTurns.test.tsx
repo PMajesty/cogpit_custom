@@ -72,10 +72,11 @@ describe("waitingCommands", () => {
     expect(waitingCommands([held], [makeTurn({ userMessage: "test" })])).toEqual([held])
   })
 
-  it("drops a delivered steer, which joins the running turn", () => {
-    expect(waitingCommands([command({ intent: "steer", state: "delivered" })], [])).toEqual([])
-    expect(waitingCommands([command({ intent: "steer", state: "queued" })], [])).toHaveLength(1)
-    expect(waitingCommands([command({ intent: "queue", state: "delivered", delivery: "steered" })], [])).toEqual([])
+  it("keeps a steered delivery visible until its prompt is rendered", () => {
+    const steered = command({ intent: "steer", state: "delivered", delivery: "steered" })
+    expect(waitingCommands([steered], [])).toEqual([steered])
+    const running = makeTurn({ contentBlocks: [{ kind: "queued_prompt", content: "test", timestamp: new Date(turnStartedAt + 60_000).toISOString() }] })
+    expect(waitingCommands([steered], [running])).toEqual([])
   })
 })
 
@@ -105,6 +106,31 @@ describe("QueuedTurns", () => {
     await userEvent.click(screen.getByRole("button", { name: "1 unsent message · Show" }))
     expect(screen.getByText("Earlier draft")).toBeInTheDocument()
     expect(screen.getByRole("button", { name: "Resume" })).toBeInTheDocument()
+  })
+
+  it("keeps the same direct send visible through admission, dispatch and delivery", () => {
+    localStorage.removeItem("cogpit.queue-composer-messages")
+    const message = "A prompt in a running chat"
+    const props = { sessionId: "s1", canManage: true, isMobile: false }
+    const { rerender } = render(<QueuedTurns {...props} pendingMessages={[message]} pendingSendIds={["c1"]} />)
+    const bubble = screen.getByText(message)
+    expect(screen.getByText("Sending…")).toBeVisible()
+
+    // A snapshot can arrive before the send promise clears the optimistic state.
+    withCommands([command({ intent: "steer", state: "dispatching", message })])
+    rerender(<QueuedTurns {...props} pendingMessages={[message, message]} pendingSendIds={["c1", "c2"]} />)
+    expect(screen.getAllByText(message)).toHaveLength(2)
+    expect(screen.getAllByText(message)[0]).toBe(bubble)
+
+    withCommands([command({ intent: "steer", state: "delivered", delivery: "steered", message })])
+    rerender(<QueuedTurns {...props} pendingMessages={[]} />)
+    expect(screen.getByText(message)).toBe(bubble)
+    expect(screen.getByText("Sent")).toBeVisible()
+
+    const running = makeTurn({ contentBlocks: [{ kind: "queued_prompt", content: message, timestamp: new Date(turnStartedAt + 60_000).toISOString() }] })
+    rerender(<QueuedTurns {...props} pendingMessages={[]} turns={[running]} />)
+    expect(screen.queryByText(message)).not.toBeInTheDocument()
+    expect(screen.queryByRole("region", { name: "Queued messages" })).not.toBeInTheDocument()
   })
 
   it("keeps an externally queued message compact when immediate sends are enabled", async () => {

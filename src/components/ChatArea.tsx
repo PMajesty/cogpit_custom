@@ -53,7 +53,7 @@ export const ChatArea = memo(function ChatArea({
   const { chat, scroll } = useSessionChatContext()
 
   const { searchQuery } = state
-  const { pendingMessages } = chat
+  const { pendingMessages, pendingSendIds } = chat
   const { controller, chatScrollRef, canScrollDown, scrollToBottomInstant } = scroll
   const findRef = useRef<FindInSessionHandle>(null)
   const timelineRef = useMemo(() => ({ current: controller }), [controller])
@@ -181,6 +181,7 @@ export const ChatArea = memo(function ChatArea({
                   sessionId={currentSession.sessionId}
                   turns={currentSession.turns}
                   pendingMessages={pendingMessages}
+                  pendingSendIds={pendingSendIds}
                   canManage={permissions.send && !isSubAgentView}
                   isMobile={isMobile}
                 />

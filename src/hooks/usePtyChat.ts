@@ -50,6 +50,7 @@ export function usePtyChat({ sessionSource, parsedSessionId, cwd, permissions, o
   const [error, setError] = useState<string | undefined>()
   const [pendingSends, setPendingMessages] = useState<{ id: string; text: string }[]>([])
   const pendingMessages = useMemo(() => pendingSends.map(send => send.text), [pendingSends])
+  const pendingSendIds = useMemo(() => pendingSends.map(send => send.id), [pendingSends])
   const [isStopping, setIsStopping] = useState(false)
   const stopRequestRef = useRef<Promise<void> | null>(null)
 
@@ -169,6 +170,7 @@ export function usePtyChat({ sessionSource, parsedSessionId, cwd, permissions, o
       try {
         const requestBody = {
           sessionId,
+          commandId: send.id,
           message: text,
           intent: !queueComposerMessages() && agentKind && capabilitiesFor(agentKind).midTurnSteering ? "steer" : "queue",
           images: images || undefined,
@@ -282,6 +284,7 @@ export function usePtyChat({ sessionSource, parsedSessionId, cwd, permissions, o
     isStopping,
     error,
     pendingMessages,
+    pendingSendIds,
     sendMessage,
     disconnect,
     interrupt,

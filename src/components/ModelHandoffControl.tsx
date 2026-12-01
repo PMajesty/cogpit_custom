@@ -10,8 +10,10 @@ export function ModelHandoffControl({ sessionId, canInteract }: { sessionId: str
   const [status, setStatus] = useState<ModelHandoffStatus | null>(null)
   const [error, setError] = useState("")
   const [busy, setBusy] = useState(false)
+  const [statusCheck, setStatusCheck] = useState(0)
   const endpoint = `/api/model-handoff/${encodeURIComponent(sessionId)}`
   useEffect(() => {
+    if (busy) return
     let active = true
     let refreshing = false
     const controller = new AbortController()
@@ -22,15 +24,27 @@ export function ModelHandoffControl({ sessionId, canInteract }: { sessionId: str
         const response = await authFetch(endpoint, { signal: controller.signal, background: true })
         if (response.ok) {
           const next = await response.json() as ModelHandoffStatus
-          if (active) setStatus(next)
+          if (active) setStatus(previous => JSON.stringify(previous) === JSON.stringify(next) ? previous : next)
         }
       } catch { /* The next visible poll retries; no transcript reload. */ }
       finally { refreshing = false }
     }
     void refresh()
     const timer = setInterval(() => { void refresh() }, 3000)
-    return () => { active = false; controller.abort(); clearInterval(timer) }
-  }, [endpoint])
+    const accepted = (event: Event) => {
+      if ((event as CustomEvent<{ sessionId?: string }>).detail?.sessionId === sessionId) void refresh()
+    }
+    const resumeVisible = () => { void refresh() }
+    window.addEventListener("cogpit-command-accepted", accepted)
+    document.addEventListener("visibilitychange", resumeVisible)
+    return () => {
+      active = false
+      controller.abort()
+      clearInterval(timer)
+      window.removeEventListener("cogpit-command-accepted", accepted)
+      document.removeEventListener("visibilitychange", resumeVisible)
+    }
+  }, [endpoint, sessionId, busy, statusCheck])
   async function change(body: unknown) {
     setBusy(true)
     setError("")
@@ -45,9 +59,9 @@ export function ModelHandoffControl({ sessionId, canInteract }: { sessionId: str
   if (status?.supported === false) return null
   const temporary = !!status && ["switching", "temporary", "waiting"].includes(status.phase)
   const ready = status?.enabled && status.phase === "ready"
-  const label = !status ? "Loading" : !status.enabled ? "Off" : temporary ? "Temporary model active" : ready ? "Ready" : status.phase === "error" ? "Needs attention" : "Pending activation"
+  const label = !status ? "Loading" : !status.enabled ? "Off" : temporary ? "Temporary model active" : ready ? "Ready" : status.phase === "error" ? "Needs attention" : "Not ready"
   return (
-    <Popover modal={false}>
+    <Popover modal={false} onOpenChange={open => { if (open) setStatusCheck(check => check + 1) }}>
       <PopoverTrigger render={<Button type="button" variant="ghost" size="icon-xs" aria-label={`Automatic handoff: ${label}`} title={`Automatic handoff: ${label}`} className={cn("text-muted-foreground", ready && "text-success", temporary && "text-warning", (error || status?.phase === "error") && "text-destructive")} />}>
         <ArrowRightLeft className="size-3.5" />
       </PopoverTrigger>
@@ -55,7 +69,7 @@ export function ModelHandoffControl({ sessionId, canInteract }: { sessionId: str
         <div>
           <div className="font-medium">Automatic handoff · {label}</div>
           <p className="mt-1 text-xs text-muted-foreground">
-            {temporary ? `Using ${status?.temporaryModel}. Returns to ${status?.preferredModel} after this segment.` : ready ? `Armed for this chat. Returns to ${status.preferredModel} after temporary work.` : status?.enabled ? "Arms when you next send a message from Cogpit." : "Automatic switching is disabled for this chat."}
+            {temporary ? `Using ${status?.temporaryModel}. Returns to ${status?.preferredModel} after this segment.` : ready ? `Armed for this chat. Returns to ${status.preferredModel} after temporary work.` : !status ? "Checking this chat’s status…" : status.enabled ? "Cogpit hasn’t confirmed readiness for this turn." : "Automatic switching is disabled for this chat."}
           </p>
         </div>
         {(error || status?.phase === "error") && <p role="alert" className="text-xs text-destructive">{error || status?.message}</p>}

@@ -23,6 +23,7 @@ export interface ChatState {
   status: PtyChatStatus
   error: string | undefined
   pendingMessages: string[]
+  pendingSendIds?: string[]
   isConnected: boolean
   /** Resolves false when the message was not sent because the session may not be driven here. */
   sendMessage: (

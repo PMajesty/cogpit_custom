@@ -923,13 +923,14 @@ export default function App() {
     status: agentChat.status,
     error: agentChat.error,
     pendingMessages: agentChat.pendingMessages,
+    pendingSendIds: agentChat.pendingSendIds,
     isConnected: agentChat.isConnected,
     sendMessage: agentChat.sendMessage,
     interrupt: agentChat.interrupt,
     stopAgent: agentChat.stopAgent,
     consumePending: agentChat.consumePending,
   }), [
-    agentChat.status, agentChat.error, agentChat.pendingMessages, agentChat.isConnected,
+    agentChat.status, agentChat.error, agentChat.pendingMessages, agentChat.pendingSendIds, agentChat.isConnected,
     agentChat.sendMessage, agentChat.interrupt, agentChat.stopAgent, agentChat.consumePending,
   ])
 

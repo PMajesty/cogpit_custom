@@ -1,5 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef } from "react"
+import { useCallback, useEffect, useRef } from "react"
 import type { SessionView } from "../../shared/session/sessionDigest"
+
+function persistedPrompts(turn: SessionView["turns"][number]) {
+  return turn.contentBlocks.flatMap((block) => block.kind === "queued_prompt"
+    ? [{ key: JSON.stringify([block.timestamp ?? "", block.content]), content: block.content }]
+    : [])
+}
 
 interface UsePendingPromptsOpts {
   session: SessionView | null
@@ -20,38 +26,29 @@ export function usePendingPrompts({ session, pendingMessages, consumePending }: 
     prevTurnCountRef.current = count
   }, [])
 
-  const persistedQueuedPrompts = useMemo(() => session?.turns.flatMap((turn) => (
-    turn.contentBlocks.flatMap((block) => block.kind === "queued_prompt"
-      ? [{ id: JSON.stringify([block.timestamp ?? "", block.content]), content: block.content }]
-      : [])
-  )) ?? [], [session?.turns])
-  const queuedPromptStateRef = useRef<{ sessionId: string | null; ids: Set<string> } | null>(null)
+  const turns = session?.turns
+  const lastTranscript = useRef<{ sessionId: string | null; turns: SessionView["turns"] | undefined } | null>(null)
 
-  // Prompts queued mid-turn are first shown optimistically, then persisted as
-  // queue-operation entries. Once the parser exposes the persisted copy,
-  // consume the matching number of optimistic previews to avoid duplicates.
+  // Only compare transcript prompts while a send can have an optimistic echo.
   useEffect(() => {
     const sessionId = session?.sessionId ?? null
-    const previous = queuedPromptStateRef.current
-    const ids = new Set(persistedQueuedPrompts.map((prompt) => prompt.id))
-    if (!previous || previous.sessionId !== sessionId) {
-      queuedPromptStateRef.current = { sessionId, ids }
-      return
-    }
+    const previous = lastTranscript.current
+    lastTranscript.current = { sessionId, turns }
+    if (!pendingCount || !turns || !previous || previous.sessionId !== sessionId || previous.turns === turns) return
 
-    const added = persistedQueuedPrompts.filter((prompt) => !previous.ids.has(prompt.id))
-    queuedPromptStateRef.current = { sessionId, ids }
-    if (added.length === 0 || pendingCount === 0) return
-
+    const olderTurns = new Set(previous.turns)
+    const earlierPrompts = new Set((previous.turns ?? []).flatMap(persistedPrompts).map(prompt => prompt.key))
     let matched = 0
-    for (const prompt of added) {
-      const pending = pendingMessages[matched]
-      if (pending === prompt.content || (pending?.trim() === "" && prompt.content.length > 0)) {
-        matched++
+    for (const turn of turns) {
+      if (olderTurns.has(turn)) continue
+      for (const { key, content } of persistedPrompts(turn)) {
+        if (earlierPrompts.has(key)) continue
+        const pending = pendingMessages[matched]
+        if (pending === content || (pending?.trim() === "" && content.length > 0)) matched++
       }
     }
     if (matched > 0) consumePending(matched)
-  }, [session?.sessionId, persistedQueuedPrompts, pendingMessages, pendingCount, consumePending])
+  }, [session?.sessionId, turns, pendingMessages, pendingCount, consumePending])
 
   const turnCount = session?.turns.length ?? 0
   useEffect(() => {

@@ -30,18 +30,16 @@ export function waitingCommands(commands: CommandReceipt[], turns: Turn[]): Comm
   const shown = new Set<string>()
   const windowStart = Date.parse(turns[0]?.timestamp ?? "")
   return commands
-    .filter((command) => NOT_STARTED.has(command.state) && (
-      command.message?.trimStart().startsWith("<codex_delegation>") ||
-      command.delivery !== "steered" && (command.intent !== "steer" || command.state === "queued" || command.state === "held")
-    ))
+    .filter((command) => NOT_STARTED.has(command.state))
     .sort((a, b) => a.position - b.position)
     .filter((command) => {
       if (command.state === "held") return true
       // An acknowledged message can belong to a page above the loaded window.
       // Its absent echo is history, not a pending card at the live end.
       if (command.state === "delivered" && Math.max(command.updatedAt, command.createdAt) < windowStart - CLOCK_SKEW_MS) return false
+      const message = (command.message ?? "").trim()
       const matches = (key: string, text: string, timestamp: string | undefined) => {
-        if (shown.has(key) || text.trim() !== (command.message ?? "").trim()) return false
+        if (shown.has(key) || text.trim() !== message) return false
         const time = Date.parse(timestamp ?? "")
         if (!Number.isFinite(time) || time < command.createdAt - CLOCK_SKEW_MS) return false
         shown.add(key)
@@ -97,24 +95,39 @@ function QueuedMessage({ message, actions, editor, error, label }: { message: st
   )
 }
 
+function ImmediateMessage({ message, delivered = false }: { message: string; delivered?: boolean }) {
+  const source = nativePromptFraming(message)
+  if (source?.kind === "silent") return null
+  return (
+    <div>
+      <div className="mb-1 text-right text-xs text-muted-foreground">{delivered ? "Sent" : "Sending…"}</div>
+      {source?.kind === "system"
+        ? <NoticeLine content={source.title + "\n" + source.body} level="notice" />
+        : <UserMessage content={message || "Image attachment"} timestamp="" />}
+    </div>
+  )
+}
+
 interface QueuedTurnsProps {
   /** Null while a new session is still being created. */
   sessionId: string | null
   turns?: Turn[]
   /** Messages sent from here that the server has not accepted yet. */
   pendingMessages: string[]
+  pendingSendIds?: string[]
   canManage: boolean
   isMobile: boolean
 }
 
-export function QueuedTurns({ sessionId, turns = NO_TURNS, pendingMessages, canManage, isMobile }: QueuedTurnsProps) {
+export function QueuedTurns({ sessionId, turns = NO_TURNS, pendingMessages, pendingSendIds, canManage, isMobile }: QueuedTurnsProps) {
   const queueEnabled = useComposerQueue()
   const [expandedSession, setExpandedSession] = useState<string | null>(null)
   const owner = useMemo(() => sessionId && canManage ? conversationStateFor(sessionId) : null, [sessionId, canManage])
   const state = useSyncExternalStore(owner?.subscribe ?? noopSubscribe, owner?.snapshot ?? emptySnapshot)
   const outstanding = useMemo(() => waitingCommands(state.commands, turns), [state.commands, turns])
-  const { relays, waiting } = useMemo(() => {
+  const { relays, direct, waiting } = useMemo(() => {
     const relays: ReactNode[] = []
+    const direct: CommandReceipt[] = []
     const waiting: CommandReceipt[] = []
     for (const command of outstanding) {
       const source = nativePromptFraming(command.message ?? "")
@@ -122,17 +135,37 @@ export function QueuedTurns({ sessionId, turns = NO_TURNS, pendingMessages, canM
         const status = command.state === "delivered" ? "Sent"
           : command.state === "queued" && command.intent === "queue" ? "Waiting for next turn" : "Sending…"
         relays.push(<ThreadMessage key={command.id} {...source} status={status} />)
+      } else if (command.state !== "held" && (command.intent !== "queue" || command.delivery === "steered")) {
+        direct.push(command)
       } else {
         waiting.push(command)
       }
     }
-    return { relays, waiting }
+    return { relays, direct, waiting }
   }, [outstanding])
   const [editing, setEditing] = useState<{ id: string; message: string } | null>(null)
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<{ id: string | null; message: string } | null>(null)
 
-  if (!waiting.length && !pendingMessages.length) return relays.length ? <div className="px-4">{relays}</div> : null
+  const receiptIds = useMemo(() => new Set(state.commands.map(command => command.id)), [state.commands])
+  const previews = pendingMessages.flatMap((message, index) => {
+    const id = pendingSendIds?.[index]
+    return id && receiptIds.has(id) ? [] : [{ id, message }]
+  })
+  const pendingInQueue = queueEnabled ? previews : []
+  const immediateMessages: Array<{ id?: string; message: string; delivered?: boolean }> = direct.map(command => ({
+    id: command.id,
+    message: command.message ?? "",
+    delivered: command.state === "delivered",
+  }))
+  if (!queueEnabled) immediateMessages.push(...previews)
+  const immediate = relays.length > 0 || immediateMessages.length > 0
+    ? <div className={cn("space-y-2 py-2", !isMobile && "px-4")}>
+        {relays}
+        {immediateMessages.map(({ id, message, delivered }, index) => <ImmediateMessage key={id ?? index} message={message} delivered={delivered} />)}
+      </div>
+    : null
+  if (!waiting.length && !pendingInQueue.length) return immediate
 
   const canSteer = state.conversation ? descriptorFor(state.conversation.binding.agent).capabilities.midTurnSteering : false
   const movable = outstanding.filter((command) => command.state === "queued" || command.state === "held").map((command) => command.id)
@@ -140,8 +173,8 @@ export function QueuedTurns({ sessionId, turns = NO_TURNS, pendingMessages, canM
   const pauseReason = paused?.error === "Host restarted; resume this queue after reviewing it."
     ? "Cogpit restarted before delivery. Send or remove the saved messages."
     : paused?.error
-  const allDelivered = waiting.length > 0 && !pendingMessages.length && waiting.every(command => command.state === "delivered")
-  const keys = occurrenceKeys([...waiting.map((command) => command.message ?? ""), ...pendingMessages])
+  const allDelivered = waiting.length > 0 && !pendingInQueue.length && waiting.every(command => command.state === "delivered")
+  const keys = occurrenceKeys([...waiting.map((command) => command.message ?? ""), ...pendingInQueue.map(preview => preview.message)])
 
   async function act(commandId: string | null, body: Record<string, unknown>) {
     if (!owner || !sessionId) return
@@ -164,14 +197,8 @@ export function QueuedTurns({ sessionId, turns = NO_TURNS, pendingMessages, canM
     void act(commandId, { action: "edit", commandId, newCommandId: crypto.randomUUID(), message })
   }
 
-  if (!queueEnabled && !waiting.length) {
-    return <div className={cn("space-y-2 py-2", !isMobile && "px-4")}>
-      {relays}
-      {pendingMessages.map((message, i) => <QueuedMessage key={keys[i]} message={message} />)}
-    </div>
-  }
   const collapsed = !queueEnabled && sessionId && expandedSession !== sessionId
-  if (collapsed && (paused || !pendingMessages.length)) {
+  if (collapsed) {
     let label = `${waiting.length} queued · Show`
     if (paused) {
       const unsent = waiting.filter(command => command.state === "queued" || command.state === "held").length
@@ -180,16 +207,15 @@ export function QueuedTurns({ sessionId, turns = NO_TURNS, pendingMessages, canM
     else if (waiting.every(command => command.intent === "steer")) label = "Sending…"
     return (
       <>
-        {relays.length > 0 && <div className="px-4">{relays}</div>}
+        {immediate}
         <button type="button" className="mx-4 py-1 text-xs text-muted-foreground hover:text-foreground" aria-expanded={false}
           onClick={() => setExpandedSession(sessionId)}>{label}</button>
-        {pendingMessages.map((message, i) => <QueuedMessage key={keys[waiting.length + i]} message={message} />)}
       </>
     )
   }
   return (
     <>
-      {relays.length > 0 && <div className="px-4">{relays}</div>}
+      {immediate}
       <section aria-label="Queued messages" className={cn("flex flex-col gap-2 py-5", !isMobile && "px-4")}>
         <div className="flex min-h-6 items-center gap-2 text-xs text-muted-foreground">
           <span className="shrink-0">{paused ? "Queue paused" : allDelivered ? "Sent" : !queueEnabled && waiting.every(command => command.intent === "steer") ? "Sending…" : "Queued"}</span>
@@ -252,7 +278,7 @@ export function QueuedTurns({ sessionId, turns = NO_TURNS, pendingMessages, canM
             />
           )
         })}
-        {pendingMessages.map((message, i) => <QueuedMessage key={keys[waiting.length + i]} message={message} />)}
+        {pendingInQueue.map(({ message }, i) => <QueuedMessage key={keys[waiting.length + i]} message={message} />)}
       </section>
     </>
   )
