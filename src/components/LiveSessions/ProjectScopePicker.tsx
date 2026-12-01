@@ -106,7 +106,7 @@ export function ProjectScopePicker({
     setOpen(false)
   }
 
-  if (nativeNavigation) return <div className={cn("flex h-12 shrink-0 items-center gap-1 px-3", className)}>
+  if (nativeNavigation) return <div className={cn("flex h-10 shrink-0 items-center gap-1 px-2.5", className)}>
     <span className="min-w-0 flex-1 text-sm font-medium">Chats</span>
     <div className="electron-no-drag flex items-center gap-0.5">{children}</div>
   </div>

@@ -71,7 +71,7 @@ function titleBarOptions(): Electron.BrowserWindowConstructorOptions {
   if (process.platform === "win32") {
     return {
       titleBarStyle: "hidden",
-      titleBarOverlay: { color: "#1e1e1e", symbolColor: "#b3b3b3", height: 32 },
+      titleBarOverlay: { color: "#00000000", symbolColor: "#888888", height: 40 },
     }
   }
   return { titleBarStyle: "hiddenInset", trafficLightPosition: { x: 16, y: 14 } }

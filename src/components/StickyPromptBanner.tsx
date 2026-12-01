@@ -226,11 +226,11 @@ export const StickyPromptBanner = memo(function StickyPromptBanner({
         size="sm"
         aria-label={label}
         title={message.text}
-        className="motion-enter h-8 min-w-0 max-w-md shrink justify-start gap-2 rounded-lg px-2 text-left"
+        className="motion-enter h-7 min-w-0 max-w-sm shrink justify-start gap-1.5 rounded-md px-2 text-left"
         onClick={scrollToMessage}
       >
         {turnLabel}
-        <span className="min-w-0 flex-1 truncate text-sm font-normal text-muted-foreground">
+        <span className="min-w-0 flex-1 truncate text-[13px] font-normal text-muted-foreground">
           {message.text}
         </span>
         <ChevronUp data-icon="inline-end" className="text-muted-foreground" />

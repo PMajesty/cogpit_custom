@@ -109,12 +109,12 @@ export const SessionTitle = memo(function SessionTitle({
   }
 
   return (
-    <div className="flex h-8 min-w-0 items-center gap-1.5">
+    <div className="flex h-7 min-w-0 items-center">
       <DropdownMenu>
         <DropdownMenuTrigger
           render={<button
             type="button"
-            className="flex h-8 min-w-0 max-w-[32rem] items-center gap-1.5 rounded-lg px-2 text-sm text-foreground outline-none transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring data-popup-open:bg-accent"
+            className="flex h-7 min-w-0 max-w-full items-center gap-1.5 rounded-md px-2 text-sm text-foreground outline-none transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring data-popup-open:bg-accent"
             aria-label={`${projectLabel ? `${projectLabel} / ` : ""}${title}. Session menu`}
           />}
         >
@@ -125,9 +125,9 @@ export const SessionTitle = memo(function SessionTitle({
             </span>
           ) : (
             <>
-              {projectLabel && <span className="shrink-0 text-muted-foreground">{projectLabel}</span>}
-              {projectLabel && <span className="text-muted-foreground/50">/</span>}
-              <span className="truncate font-medium">{title}</span>
+              {projectLabel && <span className="min-w-0 max-w-36 truncate text-muted-foreground" title={session.cwd}>{projectLabel}</span>}
+              {projectLabel && <span className="shrink-0 text-muted-foreground/50" aria-hidden="true">/</span>}
+              <span className="min-w-0 truncate font-medium">{title}</span>
             </>
           )}
           <ChevronDown className="size-3 shrink-0 text-muted-foreground" aria-hidden="true" />

@@ -89,7 +89,7 @@ export function WorkspaceActivityBar({
   return (
     <aside
       aria-label="Workspace panels"
-      className="electron-no-drag flex w-11 shrink-0 flex-col items-center gap-1 border-l bg-sidebar py-2 text-sidebar-foreground"
+      className="window-caption-rail relative flex w-10 shrink-0 flex-col items-center gap-0.5 pt-[calc(var(--window-caption-height)+6px)] pb-2 text-sidebar-foreground"
     >
       {actions.map((action) => (
         <ActivityBarButton
@@ -102,7 +102,7 @@ export function WorkspaceActivityBar({
       ))}
 
       {actions.length > 0 && available.length > 0 && (
-        <div aria-hidden className="my-1 h-px w-6 bg-sidebar-border" />
+        <div aria-hidden className="my-1 h-px w-5 bg-sidebar-border" />
       )}
 
       {available.map((panel) => {

@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
 import {
   dirNameToPath,
+  projectName,
   shortenModel,
   formatTokenCount,
   formatDuration,
@@ -19,6 +20,16 @@ beforeEach(() => {
 })
 
 // ── shortenModel ──────────────────────────────────────────────────────────
+
+describe("projectName", () => {
+  it.each([
+    [String.raw`C:\Users\user\Documents\my-project` + "\\", "my-project"],
+    ["C:/Users/user/Documents/my-project/", "my-project"],
+    ["/home/user/my-project", "my-project"],
+  ])("returns the final directory of %s", (path, name) => {
+    expect(projectName(path)).toBe(name)
+  })
+})
 
 describe("shortenModel", () => {
   it("returns 'unknown' for empty string", () => {

@@ -72,12 +72,14 @@ export function DesktopWorkspacePanels({
               maxSize={activePanel.maxSize ?? "70%"}
             >
               <BuiltInPanelServicesProvider value={services}>
-                <WorkspacePanelHost
-                  panels={panels}
-                  context={context}
-                  activePanelId={activePanel.id}
-                  onClosePanel={onClosePanel}
-                />
+                <div className="h-full min-h-0 bg-canvas pt-(--window-caption-height)">
+                  <WorkspacePanelHost
+                    panels={panels}
+                    context={context}
+                    activePanelId={activePanel.id}
+                    onClosePanel={onClosePanel}
+                  />
+                </div>
               </BuiltInPanelServicesProvider>
             </ResizablePanel>
           </>

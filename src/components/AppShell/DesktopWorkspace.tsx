@@ -378,10 +378,10 @@ export function DesktopWorkspace({
     <RuntimePluginContributions runtime={runtimePlugins} workspacePath={project.currentCwd ?? null}>
     <ViewPanelProvider shown={activePanel?.id === BUILT_IN_WORKSPACE_PANEL_IDS.library} onReveal={revealViewPanel}>
     <StatusPanelProvider openSessionId={sessionId} onReveal={revealStatusPanel}>
-    <div className="relative flex min-h-0 flex-1 overflow-hidden">
-      <div aria-hidden className="drag-strip absolute inset-x-0 top-0 z-50 h-2" />
+    <div data-workspace-sidebar={sidebarRendered || undefined} className="relative flex min-h-0 flex-1 overflow-hidden">
+      <div aria-hidden className="drag-strip absolute inset-x-0 top-0 z-50 h-1" />
       {sidebarRendered && (
-        <div className="view-transition-sidebar panel-enter w-80 shrink-0 border-r bg-sidebar text-sidebar-foreground">
+        <div className="view-transition-sidebar panel-enter w-(--workspace-sidebar-width) shrink-0 border-r bg-sidebar text-sidebar-foreground">
           <PrimarySessionBrowser navigation={navigation} headerActions={hideSidebar} />
         </div>
       )}

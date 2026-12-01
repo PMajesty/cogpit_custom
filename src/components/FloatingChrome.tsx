@@ -129,12 +129,12 @@ export const FloatingChrome = memo(function FloatingChrome({
           collide with it. */}
       <div
         aria-hidden
-        className="pointer-events-none absolute inset-x-0 top-0 z-20 h-16 bg-gradient-to-b from-background from-50% to-transparent"
+        className="pointer-events-none absolute inset-x-0 top-0 z-20 h-14 bg-gradient-to-b from-canvas from-[72%] to-transparent"
       />
-      <div className="electron-drag window-inset-end pointer-events-none absolute inset-x-0 top-0 z-30 flex items-start justify-between gap-3 px-2 pt-2">
+      <div className="electron-drag window-inset-end pointer-events-none absolute inset-x-0 top-0 z-30 flex h-10 items-center gap-2 px-2.5">
         <div
           className={cn(
-            "pointer-events-auto flex min-w-0 shrink-0 items-center gap-1 max-w-[70%]",
+            "pointer-events-auto flex min-w-0 max-w-[60%] shrink-0 items-center gap-1",
             !sidebarRendered && "window-inset-start",
           )}
         >
@@ -152,7 +152,7 @@ export const FloatingChrome = memo(function FloatingChrome({
               variant="ghost"
               size="xs"
               onClick={onBackToMain}
-              className="h-8 shrink-0 rounded-lg px-2 text-xs text-muted-foreground"
+              className="h-7 shrink-0 rounded-md px-2 text-xs text-muted-foreground"
             >
               <ChevronRight className="size-3 rotate-180" />
               Main
@@ -183,7 +183,7 @@ export const FloatingChrome = memo(function FloatingChrome({
             <Button
               variant="ghost"
               size="xs"
-              className="h-8 shrink-0 gap-1 rounded-lg px-2 text-[11px] text-muted-foreground hover:text-foreground"
+              className="h-7 shrink-0 gap-1 rounded-md px-2 text-[11px] text-muted-foreground hover:text-foreground"
               onClick={onShowWorkflows}
             >
               <WorkflowIcon className="size-3" />
@@ -227,7 +227,7 @@ function ChromeIconButton({ icon: Icon, label, onClick }: {
             size="icon-sm"
             onClick={onClick}
             aria-label={label}
-            className="size-8 shrink-0 rounded-lg text-muted-foreground hover:text-foreground"
+            className="size-7 shrink-0 rounded-md text-muted-foreground hover:text-foreground"
           />
         }
       >

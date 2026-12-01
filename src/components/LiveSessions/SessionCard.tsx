@@ -1,4 +1,4 @@
-import { memo, useState } from "react"
+import { memo, useState, type MouseEventHandler } from "react"
 import {
   Archive,
   ArchiveRestore,
@@ -137,7 +137,9 @@ export const SessionCard = memo(function SessionCard({
     : onArchiveSession && !isRunning && { label: "Archive session", icon: Archive, run: () => onArchiveSession(s) }
   const PinIcon = pinned ? PinOff : Pin
   const pinLabel = pinned ? "Unpin chat" : "Pin chat"
-  const canPin = onTogglePin && !isArchived
+  const canPin = Boolean(onTogglePin) && !isArchived
+  const canKill = Boolean(proc && onKill) && isRunning && !isReadOnly && !isArchived
+  const hasActions = canPin || archiveAction || canKill
   const canResume = isDeferred && Boolean(onResumeSession) && !isReadOnly
   const hasTeamToggle = Boolean(teammateCount) && Boolean(onToggleTeammates)
   const hasPullRequests = Boolean(s.matchedPullRequestNumber) || Boolean(s.pullRequests?.length)
@@ -148,7 +150,7 @@ export const SessionCard = memo(function SessionCard({
 
   const statusBoard = useStatusLinkBoard(s.sessionId)
   // The hover actions take the bottom corner unless a crew or a status line ends the card there.
-  const corner = isCompact ? "top-1/2 -translate-y-1/2" : crew || (statusBoard && !hasFooter) ? "top-1.5" : "bottom-1.5"
+  const corner = isCompact ? "inset-y-0" : crew || (statusBoard && !hasFooter) ? "top-1.5" : "bottom-1.5"
 
   const { onHoverStart, onHoverEnd } = useHoverPrefetch(
     onPrefetchSession && !isActiveSession
@@ -204,15 +206,15 @@ export const SessionCard = memo(function SessionCard({
               aria-current={isActiveSession ? "true" : undefined}
               className={cn(
                 "flex w-full flex-col rounded-lg px-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                isCompact ? "py-1.5" : "gap-1",
+                isCompact ? "h-8 justify-center px-2" : "gap-1",
                 !isCompact && (lineage ? "pt-1" : "pt-2"),
                 !isCompact && (hasFooter || crew ? "pb-1.5" : "pb-2"),
               )}
             />
           }
         >
-        <span className="flex items-start gap-2">
-          <span className="mt-[7px] flex w-1.5 shrink-0 justify-center" aria-hidden="true">
+        <span className={cn("flex items-start gap-2", isCompact && "items-center")}>
+          <span className={cn("flex w-1.5 shrink-0 justify-center", !isCompact && "mt-[7px]")} aria-hidden="true">
             {shownDot && (
               <span
                 data-status-dot={shownDot}
@@ -222,15 +224,27 @@ export const SessionCard = memo(function SessionCard({
           </span>
           <span
             className={cn(
-              "line-clamp-1 flex-1 text-sm leading-snug",
+              "min-w-0 flex-1 truncate text-sm leading-snug",
               untitled ? "text-muted-foreground" : "font-medium text-foreground",
             )}
           >
             {headline}
           </span>
-          {isCompact && <span title={waiting ? "Waiting for input" : working ? "Working" : "Idle"} aria-label={waiting ? "Waiting for input" : working ? "Working" : "Idle"} className={cn("inline-flex shrink-0 items-center gap-1 self-center text-[10px] tabular-nums", (archiveAction || (proc && onKill && !isReadOnly && !isArchived)) && "group-hover:invisible group-focus-within:invisible", waiting ? "text-amber-400" : working ? "text-emerald-400" : "text-muted-foreground")}>
-            <span className={cn("size-1.5 rounded-full", waiting ? "bg-amber-400" : working ? "bg-emerald-400 animate-pulse" : "bg-muted-foreground/40")} />{waiting ? "Waiting" : working ? "Working" : "Idle"}
-          </span>}
+          {isCompact && (
+            <span className={cn("flex shrink-0 justify-end", canPin && (archiveAction || canKill) && "min-w-[50px]")}>
+              <span
+                aria-label={waiting ? "Waiting for input" : working ? "Working" : "Idle"}
+                className={cn(
+                  "inline-flex items-center gap-1 whitespace-nowrap text-[10px]",
+                  hasActions && "group-hover:opacity-0 group-focus-within:opacity-0",
+                  waiting ? "text-amber-400" : working ? "text-emerald-400" : "text-muted-foreground",
+                )}
+              >
+                <span className={cn("size-1.5 rounded-full", waiting ? "bg-amber-400" : working ? "bg-emerald-400 animate-pulse" : "bg-muted-foreground/40")} />
+                {waiting ? "Waiting" : working ? "Working" : "Idle"}
+              </span>
+            </span>
+          )}
         </span>
         <span className={cn("flex flex-wrap items-center gap-x-2 gap-y-1 pl-3.5 text-[11px] text-muted-foreground", isCompact && "hidden")}>
           {projectEyebrow && (
@@ -361,42 +375,24 @@ export const SessionCard = memo(function SessionCard({
         />
       )}
 
-      {canPin && <Button type="button" variant="ghost" size="icon-xs" aria-label={pinLabel} title={pinLabel}
-        className={cn("absolute bg-popover text-muted-foreground opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 hover:text-foreground", archiveAction || (proc && onKill && isRunning) ? "right-8" : "right-1.5", corner)}
-        onClick={() => onTogglePin(s)}><PinIcon /></Button>}
-      {archiveAction && (
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-xs"
-          onClick={archiveAction.run}
-          className={cn(
-            "absolute right-1.5 bg-popover text-muted-foreground opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 hover:text-foreground",
-            corner,
+      {hasActions && (
+        <div className={cn(
+          "pointer-events-none absolute right-2 flex items-center gap-0.5 opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100",
+          corner,
+          !isCompact && "rounded-md bg-popover",
+        )}>
+          {canPin && <RowAction label={pinLabel} icon={PinIcon} onClick={() => onTogglePin?.(s)} />}
+          {archiveAction && <RowAction label={archiveAction.label} icon={archiveAction.icon} onClick={archiveAction.run} />}
+          {canKill && proc && onKill && (
+            <RowAction
+              label={`Kill process ${proc.pid}`}
+              icon={X}
+              disabled={killingPids.has(proc.pid)}
+              onClick={(event) => onKill(proc.pid, event)}
+              destructive
+            />
           )}
-          title={archiveAction.label}
-          aria-label={archiveAction.label}
-        >
-          <archiveAction.icon data-icon="inline-start" />
-        </Button>
-      )}
-
-      {proc && onKill && isRunning && !isArchived && !isReadOnly && (
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-xs"
-          onClick={(event) => onKill(proc.pid, event)}
-          disabled={killingPids.has(proc.pid)}
-          className={cn(
-            "absolute right-1.5 bg-popover text-destructive opacity-0 group-focus-within:opacity-100 group-hover:opacity-100",
-            corner,
-          )}
-          title={`Kill PID ${proc.pid}`}
-          aria-label={`Kill process ${proc.pid}`}
-        >
-          <X data-icon="inline-start" />
-        </Button>
+        </div>
       )}
     </div>
   )
@@ -404,7 +400,7 @@ export const SessionCard = memo(function SessionCard({
   if (canPin || onDuplicateSession || onDeleteSession || onRenameSession || onArchiveSession || onUnarchiveSession) {
     return (
       <SessionContextMenu
-        onTogglePin={canPin ? () => onTogglePin(s) : undefined}
+        onTogglePin={canPin ? () => onTogglePin?.(s) : undefined}
         pinned={pinned}
         sessionLabel={s.slug || s.firstUserMessage?.slice(0, 30) || s.sessionId.slice(0, 12)}
         customName={customName}
@@ -422,6 +418,33 @@ export const SessionCard = memo(function SessionCard({
 
   return card
 })
+
+function RowAction({ label, icon: Icon, onClick, disabled, destructive }: {
+  label: string
+  icon: typeof Pin
+  onClick: MouseEventHandler<HTMLButtonElement>
+  disabled?: boolean
+  destructive?: boolean
+}) {
+  return (
+    <Tooltip>
+      <TooltipTrigger render={
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-xs"
+          aria-label={label}
+          disabled={disabled}
+          onClick={onClick}
+          className={cn("size-6", destructive ? "text-destructive" : "text-muted-foreground hover:text-foreground")}
+        />
+      }>
+        <Icon className="size-3.5" />
+      </TooltipTrigger>
+      <TooltipContent side="bottom">{label}</TooltipContent>
+    </Tooltip>
+  )
+}
 
 /** A crew's root wears the crew's state: someone waiting outranks someone working. */
 function crewDot(

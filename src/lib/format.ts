@@ -124,7 +124,7 @@ export function shortPath(fullPath: string, segments = 2): string {
 
 /** Return just the final folder name from a filesystem path. */
 export function projectName(path: string): string {
-  return path.replace(/\/+$/, "").split("/").at(-1) ?? path
+  return path.replace(/[\\/]+$/, "").split(/[\\/]/).at(-1) ?? path
 }
 
 /** Parse a sub-agent session fileName, returning parent + agent info or null. */

@@ -8,6 +8,8 @@
 
 :root {
   --chat-width: 56rem;
+  --workspace-sidebar-width: 20rem;
+  --window-caption-height: 0px;
 }
 
 /* Mobile: prevent overscroll bounce and enable smooth scrolling */
@@ -80,13 +82,31 @@ html.electron .drag-strip {
 html.electron:not(.electron-win) .window-inset-start {
   padding-left: 84px;
 }
-/* Windows draws its Window Controls Overlay (~138px) on the right. */
+/* The overlay reports the width in window coordinates. Stop the title row at
+   that edge, accounting for the sidebar when the conversation starts beside it. */
+html.electron-win {
+  --window-caption-height: env(titlebar-area-height, 40px);
+}
+html.electron-win [data-workspace-sidebar] {
+  --workspace-sidebar-inset: var(--workspace-sidebar-width);
+}
 html.electron-win .window-inset-end {
-  height: env(titlebar-area-height, 32px);
-  min-height: 32px;
-  align-items: center;
-  padding-top: 0;
-  padding-right: calc(100vw - env(titlebar-area-width, calc(100vw - 138px)) + 8px);
+  right: auto;
+  width: 100%;
+  max-width: calc(env(titlebar-area-width, calc(100vw - 138px)) - var(--workspace-sidebar-inset, 0px));
+}
+
+/* Start the rail and its divider below the native caption buttons. */
+.window-caption-rail {
+  background: linear-gradient(var(--canvas) var(--window-caption-height), var(--sidebar) var(--window-caption-height));
+}
+.window-caption-rail::before {
+  content: "";
+  position: absolute;
+  inset: var(--window-caption-height) auto 0 0;
+  width: 1px;
+  background: var(--sidebar-border);
+  pointer-events: none;
 }
 
 /* Desktop scrollbar styling */
