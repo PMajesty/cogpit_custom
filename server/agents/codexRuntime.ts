@@ -27,6 +27,7 @@ import {
   unlink,
 } from "../helpers"
 import { readTerminalInput } from "./codexApprovalCodec"
+import { readCodexSessionIdentity } from "./codexMetadata"
 import { fetchCodexModels } from "./codexModels"
 import { codexQuestions, type CodexAsyncQuestion } from "./codexQuestions"
 import { friendlySpawnError } from "./spawnError"
@@ -970,7 +971,7 @@ export const codexRuntime: AgentRuntime = {
     validateContextWindow(req.contextWindowTokens)
     const legacy = persistentSessions.get(sessionId)
     if (legacy && !legacy.dead) return { delivery: "busy" }
-    const cwd = await resolveSessionCwd(req.cwd, req.filePath)
+    const cwd = await resolveSessionCwd(req.cwd, req.filePath, readCodexSessionIdentity)
     const askingTurn = req.answerQuestion?.sessionId === sessionId ? req.answerQuestion.turnId : undefined
     if (askingTurn && !handoff.status(sessionId).preferredModel) {
       const config = await readSessionConfig(sessionConfigKey(sessionId))
@@ -1133,7 +1134,7 @@ export const codexRuntime: AgentRuntime = {
       sessionId: question.threadId,
       toolUseId: question.itemId,
       askedAt: question.askedAt,
-      questions: question.questions,
+      questions: question.questions.map(item => ({ ...item, allowFreeform: true })),
     }))
   },
 

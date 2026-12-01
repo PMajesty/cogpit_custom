@@ -44,6 +44,7 @@ export function PendingInputPrompt({
             questions: pending.questions.map((question) => ({
               question: question.question,
               multiSelect: question.multiSelect,
+              allowFreeform: question.allowFreeform,
               options: question.options.map((label) => ({ label, hasPreview: false })),
             })),
             skippable: pending.skippable,

@@ -107,6 +107,15 @@ export function newContextId(random: () => string = () => crypto.randomUUID()): 
   return `ctx-${random().replace(/[^a-z0-9]/gi, "").toLowerCase().slice(0, 16)}`
 }
 
+function sameItems(a: readonly unknown[], b: readonly unknown[]): boolean {
+  return a === b || (a.length === b.length && (a.length === 0 || JSON.stringify(a) === JSON.stringify(b)))
+}
+
+/** Draft arrays are immutable in the composer. Restoring an identical copy preserves its revision. */
+export function sameComposerDraft(a: ComposerDraft, b: ComposerDraft): boolean {
+  return a.text === b.text && sameItems(a.context, b.context) && sameItems(a.attachments, b.attachments)
+}
+
 export function isDraftEmpty(draft: ComposerDraft): boolean {
   return !draft.text.trim() && draft.context.length === 0 && draft.attachments.length === 0
 }

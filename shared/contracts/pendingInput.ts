@@ -45,7 +45,7 @@ export type PendingInput =
   | {
       kind: "question"
       requestId: string
-      questions: Array<{ question: string; multiSelect: boolean; options: string[] }>
+      questions: Array<{ question: string; multiSelect: boolean; options: string[]; allowFreeform?: boolean }>
       askedAt?: number
       /** The agent takes a skip for it. */
       skippable?: boolean

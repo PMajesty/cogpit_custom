@@ -236,6 +236,7 @@ describe("codexRuntime.listPendingQuestions", () => {
       questions: [{
         question: "What is your budget?",
         multiSelect: false,
+        allowFreeform: true,
         options: [{ label: "Under 1000", hasPreview: false }],
       }],
     }])
@@ -254,8 +255,8 @@ describe("codexRuntime.listPendingQuestions", () => {
 })
 
 describe("codexRuntime.answerQuestion", () => {
-  it("answers with the message itself, unsent and with no echoed question", async () => {
-    ask([{ title: "What is your budget?" }])
+  it("accepts a custom answer to a multiple-choice question without echoing the question", async () => {
+    ask([{ title: "What is your budget?", options: ["Under 800", "Over 1000"] }])
 
     expect(await codexRuntime.answerQuestion(
       "thread-1",
@@ -297,7 +298,7 @@ describe("codexRuntime.answerQuestion", () => {
     await answer("call-q", { "Which month?": "June" })
 
     expect(sentOptions()).toMatchObject({ message: "June", ...fullAccess })
-    expect(resolveSessionCwd).toHaveBeenLastCalledWith("/project", undefined)
+    expect(resolveSessionCwd).toHaveBeenLastCalledWith("/project", undefined, expect.any(Function))
   })
 
   it("refuses an unknown question rather than sending a stray message", async () => {
@@ -385,7 +386,7 @@ describe("remembered question settings lifecycle", () => {
       effort: undefined,
       fastMode: undefined,
     })
-    expect(resolveSessionCwd).toHaveBeenLastCalledWith(undefined, undefined)
+    expect(resolveSessionCwd).toHaveBeenLastCalledWith(undefined, undefined, expect.any(Function))
   })
 
   it("clears settings only after the session is deleted successfully", async () => {
@@ -407,6 +408,6 @@ describe("remembered question settings lifecycle", () => {
       effort: undefined,
       fastMode: undefined,
     })
-    expect(resolveSessionCwd).toHaveBeenLastCalledWith(undefined, undefined)
+    expect(resolveSessionCwd).toHaveBeenLastCalledWith(undefined, undefined, expect.any(Function))
   })
 })

@@ -16,9 +16,12 @@ import { AgentRuntimeError } from "./runtimeTypes"
 export async function resolveSessionCwd(
   requested: string | undefined,
   filePath: string | null | undefined,
+  readIdentity?: (path: string) => Promise<{ cwd: string } | null>,
 ): Promise<string> {
-  const meta = requested || !filePath ? null : await getSessionMeta(filePath).catch(() => null)
-  const cwd = requested || meta?.cwd || homedir()
+  const identity = !requested && filePath && readIdentity ? await readIdentity(filePath).catch(() => null) : null
+  const folder = requested || identity?.cwd
+  const meta = folder || !filePath ? null : await getSessionMeta(filePath).catch(() => null)
+  const cwd = folder || meta?.cwd || homedir()
   const missing = await sessionFolderProblem(cwd)
   if (missing) throw new AgentRuntimeError(400, "INVALID_REQUEST", missing)
   return cwd

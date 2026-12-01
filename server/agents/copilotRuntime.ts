@@ -239,6 +239,7 @@ export function normalizeCopilotQuestion(
     questions: [{
       question: pending.question,
       multiSelect: false,
+      ...(pending.allowFreeform !== undefined && { allowFreeform: pending.allowFreeform }),
       options: (pending.choices ?? []).map((label) => ({ label, hasPreview: false })),
     }],
   }

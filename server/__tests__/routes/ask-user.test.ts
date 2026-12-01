@@ -344,6 +344,7 @@ describe("GET /api/user-questions", () => {
       questions: [{
         question: "Which environment?",
         multiSelect: false,
+        allowFreeform: true,
         options: [
           { label: "staging", hasPreview: false },
           { label: "production", hasPreview: false },

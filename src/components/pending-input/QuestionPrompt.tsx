@@ -14,6 +14,7 @@ import { Alert, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { Textarea } from "@/components/ui/textarea"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { joinMultiSelect, type UserQuestionAnswerMap } from "@/lib/askUserApi"
 import type {
@@ -56,6 +57,7 @@ export function QuestionPrompt({
   const [index, setIndex] = useState(0)
   const answersRef = useRef<UserQuestionAnswerMap>({})
   const [selected, setSelected] = useState<Set<string>>(new Set())
+  const [custom, setCustom] = useState({ open: false, text: "" })
 
   if (questions.length === 0) return null
 
@@ -87,7 +89,8 @@ export function QuestionPrompt({
   }
 
   const current = questions[index]
-  const locked = responding || !onAnswer
+  const locked = gone || responding || !onAnswer
+  const canWrite = onAnswer && current.allowFreeform !== false && (current.allowFreeform || request.skippable)
 
   /** Record an answer, then advance or submit the completed set. */
   function commit(value: string) {
@@ -95,6 +98,7 @@ export function QuestionPrompt({
     if (index + 1 < questions.length) {
       answersRef.current = next
       setSelected(new Set())
+      setCustom({ open: false, text: "" })
       setIndex(index + 1)
       return
     }
@@ -123,7 +127,7 @@ export function QuestionPrompt({
         {current.question}
       </p>
 
-      <ToggleGroup
+      {!custom.open ? <ToggleGroup
         value={[...selected]}
         onValueChange={(values) => {
           if (current.multiSelect) setSelected(new Set(values))
@@ -139,19 +143,22 @@ export function QuestionPrompt({
         {current.options.map((option) => (
           <OptionItem key={option.label} option={option} disabled={locked} />
         ))}
-      </ToggleGroup>
+      </ToggleGroup> : <Textarea className="mt-3" autoFocus aria-label="Custom answer" placeholder="Write your answer…" value={custom.text} disabled={locked} onChange={(event) => setCustom({ open: true, text: event.target.value })} />}
+      {canWrite && <Button type="button" variant="ghost" size="xs" className="mt-1 -ml-2 text-muted-foreground" disabled={locked} aria-expanded={custom.open}
+        onClick={() => setCustom({ ...custom, open: !custom.open })}>{custom.open ? "Use the choices" : "Write your own answer"}</Button>}
 
       <div className="mt-3 flex items-center gap-2">
-        {current.multiSelect && onAnswer && (
+        {(custom.open || current.multiSelect) && onAnswer && (
           <Button
             size="sm"
-            disabled={responding || selected.size === 0}
-            onClick={() => commit(joinMultiSelect(selected))}
+            disabled={locked || (custom.open ? !custom.text.trim() : selected.size === 0)}
+            onClick={() => commit(custom.open ? custom.text.trim() : joinMultiSelect(selected))}
           >
-            {index + 1 < questions.length ? "Next" : "Send"}
+            {index + 1 < questions.length ? "Next" : "Send answer"}
           </Button>
         )}
         {skip}
+        {responding && <span role="status" className="text-xs text-muted-foreground">Sending answer…</span>}
         <Button
           variant="ghost"
           size="sm"
@@ -187,14 +194,14 @@ function OptionItem({
   option: MissionControlQuestionOption
   disabled: boolean
 }) {
-  const label = <span className="min-w-0 flex-1 truncate text-left">{option.label}</span>
+  const label = <span className="min-w-0 flex-1 text-left whitespace-normal">{option.label}</span>
 
   if (!option.description) {
     return (
       <ToggleGroupItem
         value={option.label}
         disabled={disabled}
-        className="w-full justify-start px-3"
+        className="h-auto min-h-8 w-full justify-start px-3 py-1.5"
       >
         {label}
       </ToggleGroupItem>
@@ -208,7 +215,7 @@ function OptionItem({
           <ToggleGroupItem
             value={option.label}
             disabled={disabled}
-            className="w-full justify-start px-3"
+            className="h-auto min-h-8 w-full justify-start px-3 py-1.5"
           />
         )}
       >
@@ -223,9 +230,9 @@ function OptionItem({
 
 function Shell({ children }: { children: React.ReactNode }) {
   return (
-    <Alert className="border-info/40 bg-info/5">
-      <MessageCircleQuestion className="text-info" />
-      <AlertTitle>Answer to continue</AlertTitle>
+    <Alert className="bg-card">
+      <MessageCircleQuestion className="text-muted-foreground" />
+      <AlertTitle>Question from the agent</AlertTitle>
       <div className="col-start-2 mt-1 min-w-0">{children}</div>
     </Alert>
   )

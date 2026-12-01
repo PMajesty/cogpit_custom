@@ -24,6 +24,8 @@ export interface AnswerResult {
   ok: boolean
   /** True when the server no longer knows about this question. */
   gone: boolean
+  /** A durable receipt confirms acceptance while delivery continues. */
+  accepted?: boolean
 }
 
 /** Resolves rather than throwing so each caller can choose its own fallback. */
@@ -46,6 +48,7 @@ export function submitUserQuestionAnswers(
   toolUseId: string,
   answers: UserQuestionAnswers,
   unanswered?: QuestionUnanswered,
+  commandId?: string,
 ): Promise<AnswerResult> {
   // A share guest reaches the same handler through the token-scoped namespace,
   // where the session comes from the cookie. Routed here rather than at each
@@ -54,6 +57,6 @@ export function submitUserQuestionAnswers(
   if (isSharedPath(window.location.pathname)) {
     return answerShareQuestion(toolUseId, answers, unanswered)
   }
-  return deliverCommand("/api/ask-user-answer", { sessionId, toolUseId, answers, ...(unanswered && { unanswered }) })
-    .then((res) => ({ ok: res.ok, gone: res.status === 404 }), () => ({ ok: false, gone: false }))
+  return deliverCommand("/api/ask-user-answer", { sessionId, toolUseId, answers, ...(unanswered && { unanswered }), ...(commandId && { commandId }) })
+    .then((res) => ({ ok: res.ok, gone: res.status === 404, ...(res.status === 202 ? { accepted: true } : {}) }), () => ({ ok: false, gone: false }))
 }

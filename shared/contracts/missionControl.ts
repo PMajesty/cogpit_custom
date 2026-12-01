@@ -90,6 +90,7 @@ export interface MissionControlQuestionItem {
   question: string
   header?: string
   multiSelect: boolean
+  allowFreeform?: boolean
   options: MissionControlQuestionOption[]
 }
 

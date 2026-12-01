@@ -1649,6 +1649,8 @@ export function deriveCodexSessionStatus(rawMessages: readonly RawRecord[]): Ses
           // The turn ended, but spawned collab agents may still be running.
           return awaitingAgentsStatus(collectCodexBackgroundAgents(rawMessages)) ?? { status: "completed" }
         }
+        case "turn_aborted":
+          return { status: "idle" }
         case "task_started":
           return { status: "processing" }
         case "agent_message":
@@ -1667,7 +1669,10 @@ export function deriveCodexSessionStatus(rawMessages: readonly RawRecord[]): Ses
       }
       if (payload.type === "message") {
         if (payload.role === "assistant") return { status: "thinking" }
-        if (payload.role === "user") return { status: "processing" }
+        if (payload.role === "user") {
+          if (/^\s*<codex_internal_context\s+source=["']user_goal["']>/.test(extractMessageText(payload, "input_text"))) continue
+          return { status: "processing" }
+        }
       }
     }
   }

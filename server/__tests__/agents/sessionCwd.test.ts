@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { mkdir, mkdtemp, rm } from "node:fs/promises"
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
@@ -10,6 +10,7 @@ vi.mock("../../helpers", () => ({
   homedir: () => mocks.home,
 }))
 
+import { readCodexSessionIdentity } from "../../agents/codexMetadata"
 import { resolveSessionCwd } from "../../agents/sessionCwd"
 import { AgentRuntimeError } from "../../agents/runtimeTypes"
 
@@ -35,6 +36,18 @@ describe("resolveSessionCwd", () => {
 
   it("reads the folder back out of the transcript when the request names none", async () => {
     await expect(resolveSessionCwd(undefined, "/sessions/a.jsonl")).resolves.toBe(join(root, "project"))
+  })
+
+  it("reads a Codex working folder from the header and falls back for older transcripts", async () => {
+    const file = join(root, "codex.jsonl")
+    const project = join(root, "project")
+    await writeFile(file, JSON.stringify({ type: "session_meta", payload: { id: "thread", cwd: project } }) + "\n" + " ".repeat(128 * 1024))
+    await expect(resolveSessionCwd(undefined, file, readCodexSessionIdentity)).resolves.toBe(project)
+    expect(mocks.getSessionMeta).not.toHaveBeenCalled()
+
+    await writeFile(file, '{"type":"session_meta","payload":{"id":"older"}}\n')
+    await expect(resolveSessionCwd(undefined, file, readCodexSessionIdentity)).resolves.toBe(project)
+    expect(mocks.getSessionMeta).toHaveBeenCalledOnce()
   })
 
   it("falls back to home when nothing names a folder", async () => {

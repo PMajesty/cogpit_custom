@@ -258,6 +258,14 @@ export function AskUserQuestionCard({
           ? "Waiting for answer"
           : "No answer recorded"
 
+  if (isWaiting && sessionId && canAnswer) {
+    return (
+      <section aria-label="Answer question" className="my-1 rounded-xl border bg-card p-3 sm:p-4">
+        <AskUserAnswerForm toolCall={toolCall} sessionId={sessionId} canSkip={canSkip} />
+      </section>
+    )
+  }
+
   return (
     <section
       className={cn(
@@ -292,9 +300,7 @@ export function AskUserQuestionCard({
       </header>
 
       <div className="px-3">
-        {isWaiting && sessionId && canAnswer ? (
-          <AskUserAnswerForm toolCall={toolCall} sessionId={sessionId} canSkip={canSkip} />
-        ) : questions.length > 0 ? (
+        {questions.length > 0 ? (
           questions.map((question, index) => (
             <QuestionHistoryItem
               key={`${question.question}-${index}`}

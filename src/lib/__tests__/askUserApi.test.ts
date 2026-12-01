@@ -51,6 +51,12 @@ describe("submitUserQuestionAnswers", () => {
     expect(body).not.toHaveProperty("sessionId")
   })
 
+  it("preserves the retry id and distinguishes admission from delivery", async () => {
+    vi.mocked(fetch).mockResolvedValue(ok(202))
+    expect(await submitUserQuestionAnswers("s", "t", "blue", undefined, "original-command")).toEqual({ ok: true, gone: false, accepted: true })
+    expect(JSON.parse(lastCall()[1].body as string)).toMatchObject({ commandId: "original-command" })
+  })
+
   it("reports a 404 as gone on either route", async () => {
     vi.mocked(fetch).mockResolvedValue(ok(404))
     expect(await submitUserQuestionAnswers("s", "t", {})).toEqual({ ok: false, gone: true })

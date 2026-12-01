@@ -399,6 +399,7 @@ function normalizeQuestion(value: unknown) {
     question,
     ...(header ? { header } : {}),
     options: normalizeChoices(value.options ?? value.choices),
+    ...(typeof value.allowFreeform === "boolean" && { allowFreeform: value.allowFreeform }),
     ...(multiSelect === undefined ? {} : { multiSelect }),
   }
 }

@@ -364,10 +364,9 @@ const ScopedChatInput = forwardRef<ChatInputHandle, ChatInputProps & { scope: st
       ? await submitUserQuestionAnswers(sessionId, interaction.toolUseId, answer, "replied_in_chat")
       : await submitUserQuestionAnswers(sessionId, interaction.toolUseId, { [question.question]: answer })
 
-    // The question may no longer be answerable server-side (tool already
-    // errored, session restarted, …). Never swallow the user's text — deliver
-    // it as a regular message instead so the input can't appear frozen.
-    return result.ok || await onSend(answer)
+    // A vanished question can be answered in chat. Preserve the draft when
+    // delivery is uncertain so retrying does not also send it as a message.
+    return result.ok || (result.gone && await onSend(answer))
   }, [pendingInteraction, sessionId, onSend, agentKind])
 
   const submitPlanResponse = useCallback(async (

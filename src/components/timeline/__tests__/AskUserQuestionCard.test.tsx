@@ -1,12 +1,14 @@
-import { describe, expect, it, vi } from "vitest"
-import { render, screen, waitFor } from "@testing-library/react"
+import { beforeEach, describe, expect, it, vi } from "vitest"
+import { act, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import type { ToolCall } from "../../../../shared/session/types"
 
 const mocks = vi.hoisted(() => ({
-  submitUserQuestionAnswers: vi.fn(async () => ({ ok: true, gone: false })),
+  submitUserQuestionAnswers: vi.fn<() => Promise<{ ok: boolean; gone: boolean; accepted?: boolean }>>(),
+  owner: { watch: vi.fn(), subscribe: vi.fn(), snapshot: vi.fn() },
   sendMessage: vi.fn(),
 }))
+vi.mock("@/lib/conversationState", () => ({ conversationStateFor: () => mocks.owner }))
 vi.mock("@/lib/askUserApi", () => ({ submitUserQuestionAnswers: mocks.submitUserQuestionAnswers }))
 vi.mock("@/contexts/SessionContext", () => ({ useSessionChatContext: () => ({ chat: { sendMessage: mocks.sendMessage } }) }))
 
@@ -20,6 +22,11 @@ const QUESTIONS = [
 function question(overrides: Partial<ToolCall> = {}): ToolCall {
   return { id: "toolu_1", name: "AskUserQuestion", input: { questions: QUESTIONS }, result: null, isError: false, timestamp: "", ...overrides }
 }
+
+beforeEach(() => {
+  mocks.submitUserQuestionAnswers.mockReset().mockResolvedValue({ ok: true, gone: false })
+  mocks.sendMessage.mockClear()
+})
 
 describe("AskUserQuestionCard", () => {
   it("reads a skipped question as skipped, not as an answer", () => {
@@ -54,8 +61,74 @@ describe("AskUserQuestionCard", () => {
     const user = userEvent.setup()
     render(<AskUserQuestionCard toolCall={question()} expandToolPayloads={false} isAwaitingAnswer sessionId="s1" canAnswer canSkip />)
     await user.click(screen.getByRole("button", { name: "Skip" }))
-    await waitFor(() => expect(mocks.submitUserQuestionAnswers).toHaveBeenCalledWith("s1", "toolu_1", [], "skipped"))
+    await waitFor(() => expect(mocks.submitUserQuestionAnswers).toHaveBeenCalledWith("s1", "toolu_1", [], "skipped", expect.any(String)))
     expect(mocks.sendMessage).not.toHaveBeenCalled()
+  })
+
+  it("confirms progress immediately and reuses the same receipt when an answer needs a retry", async () => {
+    const user = userEvent.setup()
+    let finish!: (value: { ok: boolean; gone: boolean }) => void
+    mocks.submitUserQuestionAnswers.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+    render(<AskUserQuestionCard toolCall={question({ asyncQuestion: true })} expandToolPayloads={false} isAwaitingAnswer sessionId="s1" canAnswer />)
+
+    expect(screen.getByRole("button", { name: "Send answer" })).toBeDisabled()
+    expect(screen.queryByRole("button", { name: "Raw details" })).toBeNull()
+    await user.click(screen.getByRole("button", { name: "Blue" }))
+    await user.click(screen.getByRole("button", { name: "Small" }))
+    await user.click(screen.getByRole("button", { name: "Send answer" }))
+    expect(screen.getByRole("button", { name: "Sending answer…" })).toBeDisabled()
+    expect(screen.getByRole("button", { name: "Blue" })).toBeDisabled()
+    const first = mocks.submitUserQuestionAnswers.mock.calls[0]
+    await act(async () => finish({ ok: false, gone: false }))
+    expect(screen.getByRole("alert")).toHaveTextContent("Couldn’t confirm the answer.")
+    await user.click(screen.getByRole("button", { name: "Try again" }))
+    expect(mocks.submitUserQuestionAnswers.mock.calls[1]).toEqual(first)
+    expect(await screen.findByText("Answer sent")).toBeVisible()
+    expect(mocks.sendMessage).not.toHaveBeenCalled()
+  })
+
+  it("does not call an accepted answer sent until the agent acknowledges it", async () => {
+    const user = userEvent.setup()
+    const questionText = { question: "What should we do next?" }
+    let publish!: () => void
+    mocks.owner.watch.mockReturnValue(() => {})
+    mocks.owner.subscribe.mockImplementation((listen: () => void) => { publish = listen; return () => {} })
+    mocks.owner.snapshot.mockReturnValue({ commands: [] })
+    mocks.submitUserQuestionAnswers.mockResolvedValueOnce({ ok: true, gone: false, accepted: true })
+    render(<AskUserQuestionCard toolCall={question({ asyncQuestion: true, input: { questions: [questionText] } })} expandToolPayloads={false} isAwaitingAnswer sessionId="s1" canAnswer />)
+
+    const answer = screen.getByRole("textbox", { name: "Answer" })
+    await user.type(answer, "Use a saved example")
+    await user.click(screen.getByRole("button", { name: "Send answer" }))
+    expect(await screen.findByText("Answer accepted")).toBeVisible()
+    expect(screen.queryByText("Answer sent")).toBeNull()
+
+    const acceptedId = mocks.owner.watch.mock.lastCall![0]
+    await act(async () => {
+      mocks.owner.snapshot.mockReturnValue({ commands: [{ id: acceptedId, state: "failed" }] })
+      publish()
+    })
+    expect(answer).toHaveValue("Use a saved example")
+    await user.click(screen.getByRole("button", { name: "Try again" }))
+    expect(await screen.findByText("Answer sent")).toBeVisible()
+    expect(mocks.submitUserQuestionAnswers.mock.calls[1]).toEqual(["s1", "toolu_1", { "What should we do next?": "Use a saved example" }, undefined, expect.not.stringMatching(acceptedId)])
+  })
+
+  it("sends a custom answer alongside a choice and preserves the custom draft", async () => {
+    const user = userEvent.setup()
+    render(<AskUserQuestionCard toolCall={question({ asyncQuestion: true })} expandToolPayloads={false} isAwaitingAnswer sessionId="s1" canAnswer />)
+
+    await user.click(screen.getAllByRole("button", { name: "Write your own answer" })[0])
+    await user.type(screen.getByRole("textbox"), "  Teal, please  ")
+    await user.click(screen.getByRole("button", { name: "Use the choices" }))
+    expect(screen.getByRole("button", { name: "Blue" })).toBeVisible()
+    await user.click(screen.getAllByRole("button", { name: "Write your own answer" })[0])
+    expect(screen.getByRole("textbox")).toHaveValue("  Teal, please  ")
+    await user.click(screen.getByRole("button", { name: "Small" }))
+    await user.click(screen.getByRole("button", { name: "Send answer" }))
+    expect(mocks.submitUserQuestionAnswers).toHaveBeenCalledWith(
+      "s1", "toolu_1", { "Pick a color?": "Teal, please", "Pick a size?": "Small" }, undefined, expect.any(String),
+    )
   })
 
   it("offers no Skip for an agent that cannot take one", () => {

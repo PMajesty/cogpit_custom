@@ -95,6 +95,27 @@ describe("QuestionPrompt", () => {
     expect(screen.getByRole("button", { name: "Skip" })).toBeEnabled()
   })
 
+  it("sends a custom answer from the card and retains the draft when switching back to choices", async () => {
+    const user = userEvent.setup()
+    const request = { ...makeRequest([{ label: "Commit" }]), skippable: true }
+    const onAnswer = renderPrompt(request)
+    await user.click(screen.getByRole("button", { name: "Write your own answer" }))
+    await user.type(screen.getByRole("textbox", { name: "Custom answer" }), "Open the diff first")
+    await user.click(screen.getByRole("button", { name: "Use the choices" }))
+    expect(screen.getByRole("button", { name: "Commit" })).toBeVisible()
+    await user.click(screen.getByRole("button", { name: "Write your own answer" }))
+    expect(screen.getByRole("textbox", { name: "Custom answer" })).toHaveValue("Open the diff first")
+    await user.click(screen.getByRole("button", { name: "Send answer" }))
+    expect(onAnswer).toHaveBeenCalledWith("tool-1", { [request.questions[0].question]: "Open the diff first" })
+  })
+
+  it("omits the custom answer option for a choices-only question", () => {
+    const request = makeRequest([{ label: "Commit" }])
+    request.questions[0].allowFreeform = false
+    renderPrompt({ ...request, skippable: true })
+    expect(screen.queryByRole("button", { name: "Write your own answer" })).not.toBeInTheDocument()
+  })
+
   it("offers no Skip for a question its agent cannot skip", () => {
     renderPrompt(makeRequest([{ label: "Commit" }, { label: "Open the diff" }]))
     expect(screen.queryByRole("button", { name: "Skip" })).not.toBeInTheDocument()

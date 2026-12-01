@@ -41,6 +41,7 @@ export function listPendingInput(sessionId: string): PendingInput[] {
         questions: question.questions.map((item) => ({
           question: item.question,
           multiSelect: item.multiSelect,
+          ...(item.allowFreeform !== undefined && { allowFreeform: item.allowFreeform }),
           options: item.options.map((option) => option.label),
         })),
         ...(question.skippable && { skippable: true }),
