@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest"
 import {
   appendCodexSession,
+  deriveCodexSessionStatus,
   codexPageHeaderLine,
   createCodexPromptReader,
   extractApplyPatchInputs,
@@ -12,6 +13,16 @@ import {
 } from "../../../shared/session/codex"
 import { parseCodexSession as parseCanonicalCodexSession } from "../../../shared/session/codex"
 import { prependTurns } from "@/lib/timelinePaging"
+
+it("keeps an interrupted turn idle across user goal updates until native work starts", () => {
+  const events = [
+    { type: "event_msg", payload: { type: "task_started" } },
+    { type: "event_msg", payload: { type: "turn_aborted", reason: "interrupted" } },
+    { type: "response_item", payload: { type: "message", role: "user", content: [{ type: "input_text", text: '<codex_internal_context source="user_goal">User set goal status: "active".</codex_internal_context>' }] } },
+  ]
+  expect(deriveCodexSessionStatus(events).status).toBe("idle")
+  expect(deriveCodexSessionStatus([...events, events[0]!]).status).toBe("processing")
+})
 
 // ── Fixtures ──────────────────────────────────────────────────────────────────
 

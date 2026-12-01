@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import type { CommandReceipt } from "../../../shared/contracts/orchestration"
@@ -20,7 +20,9 @@ function withCommands(commands: CommandReceipt[]) {
   owner.state = { conversation: { id: "conversation", revision: 1, binding: { hostId: "local", agent: "claude", instanceId: "default", sessionId: "s1" }, createdAt: 1, updatedAt: 1 }, commands, freshness: "current" }
 }
 
+afterEach(() => localStorage.removeItem("cogpit.queue-composer-messages"))
 beforeEach(() => {
+  localStorage.setItem("cogpit.queue-composer-messages", "true")
   owner.action.mockClear()
   owner.subscribed = 0
   withCommands([])
@@ -69,6 +71,14 @@ describe("waitingCommands", () => {
 })
 
 describe("QueuedTurns", () => {
+  it("keeps an externally queued message compact when immediate sends are enabled", async () => {
+    localStorage.removeItem("cogpit.queue-composer-messages")
+    withCommands([command({ message: "Later message" })])
+    render(<QueuedTurns sessionId="s1" pendingMessages={[]} canManage isMobile={false} />)
+    expect(screen.queryByText("Later message")).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole("button", { name: "1 queued · Show" }))
+    expect(screen.getByText("Later message")).toBeInTheDocument()
+  })
   it("labels a confirmed delivery Sent while its transcript catches up", () => {
     withCommands([command({ state: "delivered", delivery: "started", message: "Agent update" })])
     render(<QueuedTurns sessionId="s1" turns={[]} pendingMessages={[]} canManage isMobile={false} />)

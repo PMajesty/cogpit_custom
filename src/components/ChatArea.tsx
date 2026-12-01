@@ -24,7 +24,6 @@ import { useSessionContext, useSessionChatContext } from "@/contexts/SessionCont
 import { useCapability } from "@/hooks/useCapability"
 import { matchesKeybinding } from "@/lib/keybindings"
 import { cn } from "@/lib/utils"
-import { useStableChatPaint } from "@/hooks/useStableChatPaint"
 
 /** Opens find-in-conversation from outside the timeline (the command palette). */
 export const FIND_IN_CONVERSATION_EVENT = "cogpit:find-in-conversation"
@@ -58,8 +57,6 @@ export const ChatArea = memo(function ChatArea({
   const { controller, chatScrollRef, canScrollDown, scrollToBottomInstant } = scroll
   const findRef = useRef<FindInSessionHandle>(null)
   const timelineRef = useMemo(() => ({ current: controller }), [controller])
-  const longTranscript = (sessionSource?.watchOffset ?? 0) > 512 * 1024 || (session?.turns.reduce((sum, turn) => sum + turn.toolCalls.length, 0) ?? 0) > 40
-  const paintReady = useStableChatPaint(session?.sessionId ?? null, longTranscript, chatScrollRef)
 
   // Cmd/Ctrl+F (or the command palette) → open find-in-session
   const handleFindOpen = useCallback(() => findRef.current?.open(), [])
@@ -140,7 +137,6 @@ export const ChatArea = memo(function ChatArea({
       {/* Scrollable chat area */}
       <TimelineRowsProvider sessionKey={currentSession.sessionId}>
       <div className="relative min-h-0 flex-1">
-        {!paintReady && <div role="status" aria-label="Loading conversation" className="absolute inset-0 z-10 flex items-center justify-center bg-background text-sm text-muted-foreground">Loading conversation…</div>}
         <FindInSession
           key={currentSession.sessionId}
           ref={findRef}
@@ -157,8 +153,7 @@ export const ChatArea = memo(function ChatArea({
         />
         <div
           ref={controller.setScroller}
-          style={{ visibility: paintReady ? "visible" : "hidden" }}
-          aria-busy={!paintReady}
+          data-chat-scroller=""
           className={cn("h-full overflow-x-hidden overflow-y-auto [overflow-anchor:none]", isMobile ? "mobile-scroll" : rateLimit ? "scroll-pt-4" : "scroll-pt-14")}
         >
           <div
@@ -179,7 +174,7 @@ export const ChatArea = memo(function ChatArea({
                 style={isMobile ? undefined : { paddingBottom: `max(var(--session-footer-height, 0px), ${hasTodos ? 12 : 8}rem)` }}
               >
                 <StreamingTurnOverlay />
-                <AgentStatusIndicator />
+                <div className="min-h-11"><AgentStatusIndicator /></div>
                 <QueuedTurns
                   sessionId={currentSession.sessionId}
                   turns={currentSession.turns}

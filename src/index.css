@@ -82,7 +82,11 @@ html.electron:not(.electron-win) .window-inset-start {
 }
 /* Windows draws its Window Controls Overlay (~138px) on the right. */
 html.electron-win .window-inset-end {
-  padding-right: 138px;
+  height: env(titlebar-area-height, 32px);
+  min-height: 32px;
+  align-items: center;
+  padding-top: 0;
+  padding-right: calc(100vw - env(titlebar-area-width, calc(100vw - 138px)) + 8px);
 }
 
 /* Desktop scrollbar styling */

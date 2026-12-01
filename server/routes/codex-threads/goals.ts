@@ -78,6 +78,10 @@ async function setGoal(
     const control = threadModelHandoff(session)
     if (update.status && update.status !== "active" && objective === undefined) await control?.cancelPending(session.sessionId)
     else await control?.supersede(session.sessionId)
+    // A cold app-server persists goal changes, but only a loaded thread schedules continuations.
+    if ((update.status === "active" || (objective !== undefined && !update.status)) && !client.getActiveTurnId(session.sessionId)) {
+      await client.resumeThread(session.sessionId, { excludeTurns: true })
+    }
     const result = await client.setGoal(session.sessionId, { ...update, origin: "user" })
     if (update.status === "active" || objective !== undefined) control?.resume(session.sessionId)
     return result

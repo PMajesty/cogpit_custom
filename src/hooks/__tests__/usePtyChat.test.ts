@@ -12,6 +12,7 @@ vi.mock("@/lib/conversationState", async (importOriginal) => ({
 
 import { authFetch } from "@/lib/auth"
 import { admitReceipt } from "@/lib/conversationState"
+import { setQueueComposerMessages } from "@/lib/composerQueue"
 import { usePtyChat } from "../usePtyChat"
 
 const mockedAuthFetch = vi.mocked(authFetch)
@@ -91,6 +92,21 @@ describe("usePtyChat", () => {
     const body = JSON.parse((mockedAuthFetch.mock.calls[0][1] as RequestInit).body as string)
     expect(body.ultracode).toBe(true)
     expect(body.contextWindowTokens).toBe(200000)
+  })
+
+  it("steers immediately by default and honors a queue change in an open chat", async () => {
+    const { result } = renderHook(() => usePtyChat({
+      sessionSource: { dirName: "codex__cHJvag", fileName: "sess.jsonl", watchOffset: 0, loadId: 1 },
+    }))
+    try {
+      for (const queued of [false, true]) {
+        if (queued) setQueueComposerMessages(true)
+        mockedAuthFetch.mockResolvedValueOnce(reply({ success: true }))
+        await act(async () => { await result.current.sendMessage("hello") })
+        const request = mockedAuthFetch.mock.lastCall![1] as RequestInit
+        expect(JSON.parse(request.body as string).intent).toBe(queued ? "queue" : "steer")
+      }
+    } finally { localStorage.removeItem("cogpit.queue-composer-messages") }
   })
 
   it("hands an accepted message to the queue the timeline is watching", async () => {

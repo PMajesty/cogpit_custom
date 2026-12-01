@@ -7,6 +7,7 @@ import { descriptorFor } from "../../shared/session/agent-descriptors"
 import { conversationStateFor, EMPTY_CONVERSATION } from "@/lib/conversationState"
 import { UserMessage } from "@/components/timeline/UserMessage"
 import { nativePromptFraming } from "@/lib/agents/messagePresentation"
+import { useComposerQueue } from "@/lib/composerQueue"
 import { NoticeLine } from "@/components/timeline/NoticeLine"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
@@ -98,6 +99,8 @@ interface QueuedTurnsProps {
 }
 
 export function QueuedTurns({ sessionId, turns = NO_TURNS, pendingMessages, canManage, isMobile }: QueuedTurnsProps) {
+  const queueEnabled = useComposerQueue()
+  const [expandedSession, setExpandedSession] = useState<string | null>(null)
   const owner = useMemo(() => sessionId && canManage ? conversationStateFor(sessionId) : null, [sessionId, canManage])
   const state = useSyncExternalStore(owner?.subscribe ?? noopSubscribe, owner?.snapshot ?? emptySnapshot)
   const waiting = useMemo(() => waitingCommands(state.commands, turns), [state.commands, turns])
@@ -134,10 +137,19 @@ export function QueuedTurns({ sessionId, turns = NO_TURNS, pendingMessages, canM
     void act(commandId, { action: "edit", commandId, newCommandId: crypto.randomUUID(), message })
   }
 
+  if (!queueEnabled && sessionId && !paused && !pendingMessages.length && !allDelivered && expandedSession !== sessionId) {
+    return (
+      <button type="button" className="mx-4 py-1 text-xs text-muted-foreground hover:text-foreground" aria-expanded={false}
+        onClick={() => setExpandedSession(sessionId)}>
+        {waiting.every(command => command.intent === "steer") ? "Sending…" : `${waiting.length} queued · Show`}
+      </button>
+    )
+  }
   return (
     <section aria-label="Queued messages" className={cn("flex flex-col gap-2 py-5", !isMobile && "px-4")}>
       <div className="flex min-h-6 items-center gap-2 text-xs text-muted-foreground">
-        <span className="shrink-0">{paused ? "Queue paused" : allDelivered ? "Sent" : "Queued"}</span>
+        <span className="shrink-0">{paused ? "Queue paused" : allDelivered ? "Sent" : !queueEnabled && waiting.every(command => command.intent === "steer") ? "Sending…" : "Queued"}</span>
+        {!queueEnabled && sessionId && expandedSession === sessionId && !paused && <Button size="xs" variant="ghost" aria-expanded onClick={() => setExpandedSession(null)}>Hide</Button>}
         {paused?.error && <span className="min-w-0 truncate" title={paused.error}>{paused.error}</span>}
         {paused && canManage && <Button size="xs" variant="outline" className="ml-auto" disabled={busy} onClick={() => void act(null, { action: "resume" })}>Resume</Button>}
       </div>

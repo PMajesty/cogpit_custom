@@ -32,7 +32,7 @@ import { useSessionTeam } from "@/hooks/useSessionTeam"
 import { useSessionWorkflows } from "@/hooks/useSessionWorkflows"
 import { usePtyChat } from "@/hooks/usePtyChat"
 import { useIsMobile } from "@/hooks/useIsMobile"
-import { useSessionSelector, useSessionState } from "@/hooks/useSessionState"
+import { liveWindowOf, useSessionSelector, useSessionState } from "@/hooks/useSessionState"
 import { useSessionActions } from "@/hooks/useSessionActions"
 import { useSessionController } from "@/hooks/useSessionController"
 import { useUrlSync } from "@/hooks/useUrlSync"
@@ -367,7 +367,7 @@ export default function App() {
     workerParse,
     workerAppend,
     sessions.reloadCurrent,
-    getSession,
+    () => liveWindowOf(sessionStore.getState()),
   )
 
   // Background agents (shared between notifications + StatsPanel)

@@ -16,6 +16,8 @@ interface FakeResponse {
 
 function createClient(): CodexThreadClient {
   return {
+    getActiveTurnId: vi.fn(),
+    resumeThread: vi.fn().mockResolvedValue({ thread: { id: "thread-1" } }),
     getGoal: vi.fn().mockResolvedValue({ goal: null }),
     setGoal: vi.fn().mockResolvedValue({
       goal: { threadId: "thread-1", objective: "Ship it" },
@@ -91,6 +93,8 @@ describe("Codex thread routes", () => {
       body: { objective: "Ship it", status: "active", tokenBudget: 40_000 },
     })
     expect(post.response.statusCode).toBe(200)
+    expect(client.resumeThread).toHaveBeenCalledWith("thread-1", { excludeTurns: true })
+    expect(vi.mocked(client.resumeThread).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(client.setGoal).mock.invocationCallOrder[0]!)
     expect(client.setGoal).toHaveBeenCalledWith("thread-1", {
       objective: "Ship it",
       status: "active",

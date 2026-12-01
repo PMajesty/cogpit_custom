@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
+import { useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
 import { TimelineScrollController, type HistoryBytes } from "@/lib/timelineScroll/controller"
 import { usePendingPrompts } from "@/hooks/usePendingPrompts"
 import type { SessionView } from "../../shared/session/sessionDigest"
@@ -17,7 +17,7 @@ export function useTimelineScroll({ session, pendingMessages, consumePending, hi
   const resetTurnCount = usePendingPrompts({ session, pendingMessages, consumePending })
   const { canScrollDown } = useSyncExternalStore(controller.subscribeIndicators, controller.getIndicators)
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     controller.setHistoryBytes(historyBytes)
   }, [controller, historyBytes])
 

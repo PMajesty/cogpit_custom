@@ -169,6 +169,11 @@ function openSession(session: SessionView | null) {
   return { session, windowTurns: session?.turns ?? [], olderTurns: [], seamOpen: false }
 }
 
+/** The parser worker holds the live tail's turn array. Paged rows belong only to the reader. */
+export function liveWindowOf({ session, windowTurns }: SessionState): SessionView | null {
+  return !session || session.turns === windowTurns ? session : { ...session, turns: windowTurns }
+}
+
 function sessionReducer(state: SessionState, action: SessionAction): SessionState {
   switch (action.type) {
     case "LOAD_SESSION":

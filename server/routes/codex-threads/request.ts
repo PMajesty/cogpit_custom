@@ -17,7 +17,7 @@ export function threadModelHandoff(session: ActivitySessionRef) {
 
 export type CodexThreadClient = Pick<
   CodexAppServer,
-  "getGoal" | "setGoal" | "clearGoal" | "steerTurn" | "interruptTurn"
+  "resumeThread" | "getActiveTurnId" | "getGoal" | "setGoal" | "clearGoal" | "steerTurn" | "interruptTurn"
 >
 
 export class RequestError extends Error {

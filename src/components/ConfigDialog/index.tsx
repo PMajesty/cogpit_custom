@@ -9,6 +9,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
+import { queueComposerMessages, setQueueComposerMessages } from "@/lib/composerQueue"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import {
@@ -112,6 +113,7 @@ export function ConfigDialog({ open, currentPath, onClose, onSaved }: ConfigDial
   const canWriteConfig = can("configWrite")
   // A server that controls who owns each session refuses terminal-started ones.
   const enforcesSessionAccess = useCurrentUser().enforcesSessionAccess !== false
+  const [queueMessages, setQueueMessages] = useState(queueComposerMessages)
   const [pluginsOpen, setPluginsOpen] = useState(false)
   const runtimePlugins = useRuntimePlugins(open && pluginsOpen && canWriteConfig)
 
@@ -149,6 +151,7 @@ export function ConfigDialog({ open, currentPath, onClose, onSaved }: ConfigDial
   // Reset when dialog opens
   useEffect(() => {
     if (open) {
+      setQueueMessages(queueComposerMessages())
       setPath(currentPath)
       reset()
       // Fetch current network settings
@@ -214,10 +217,11 @@ export function ConfigDialog({ open, currentPath, onClose, onSaved }: ConfigDial
     })
     if (result.success && result.claudeDir) {
       setExecutableReportVersion((version) => version + 1)
+      setQueueComposerMessages(queueMessages)
       onSaved(result.claudeDir)
     }
     setSaving(false)
-  }, [path, networkAccess, networkPassword, terminalApp, editorApp, useBuiltInEditor, codeMode, agentExecutable, save, onSaved, remoteDevice, initialNetworkAccess])
+  }, [path, networkAccess, networkPassword, terminalApp, editorApp, useBuiltInEditor, codeMode, agentExecutable, save, onSaved, remoteDevice, initialNetworkAccess, queueMessages])
 
   function computeCanSave(): boolean {
     // Block save while path is being validated or is invalid
@@ -231,7 +235,7 @@ export function ConfigDialog({ open, currentPath, onClose, onSaved }: ConfigDial
       || useBuiltInEditor !== initialUseBuiltInEditor
     const executableChanged = !sameChoice(agentExecutable, initialAgentExecutable)
     const codeModeChanged = codeMode !== initialCodeMode
-    if (!pathChanged && !networkChanged && !terminalChanged && !editorChanged && !executableChanged && !codeModeChanged) return false
+    if (!pathChanged && !networkChanged && !terminalChanged && !editorChanged && !executableChanged && !codeModeChanged && queueMessages === queueComposerMessages()) return false
     if (agentExecutable.source === "custom" && !agentExecutable.path?.trim()) return false
 
     // Validate password requirements when network is enabled
@@ -289,6 +293,13 @@ export function ConfigDialog({ open, currentPath, onClose, onSaved }: ConfigDial
             </div>
           </Field>
 
+          <Field orientation="horizontal">
+            <Checkbox id="queue-composer-messages" checked={queueMessages} onCheckedChange={(checked) => setQueueMessages(checked === true)} disabled={!canWriteConfig} />
+            <FieldContent>
+              <FieldLabel htmlFor="queue-composer-messages">Queue messages until the turn ends</FieldLabel>
+              <FieldDescription>By default, messages from this device go straight into an active turn when the provider supports it.</FieldDescription>
+            </FieldContent>
+          </Field>
           <Field>
             <FieldLabel htmlFor="terminal-application">
               <TerminalSquare data-icon="inline-start" className="size-4 text-muted-foreground" />

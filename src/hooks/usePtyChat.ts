@@ -4,8 +4,9 @@ import type { SessionSource } from "@/lib/sessionSource"
 import type { PermissionsConfig } from "@/lib/permissions"
 import { authFetch } from "@/lib/auth"
 import { deliverCommand } from "@/lib/commandDelivery"
+import { queueComposerMessages } from "@/lib/composerQueue"
 import { admitReceipt } from "@/lib/conversationState"
-import { agentKindForDirName, sessionIdFromFileName } from "@/lib/agents"
+import { agentKindForDirName, capabilitiesFor, sessionIdFromFileName } from "@/lib/agents"
 import { fetchWithModelFallback } from "@/lib/agents/modelFallback"
 import { isAccessRefusal } from "@/lib/sessionAccessEvents"
 import type { SessionSettingField } from "../../shared/contracts/sessionSettings"
@@ -166,6 +167,7 @@ export function usePtyChat({ sessionSource, parsedSessionId, cwd, permissions, o
         const requestBody = {
           sessionId,
           message: text,
+          intent: !queueComposerMessages() && agentKind && capabilitiesFor(agentKind).midTurnSteering ? "steer" : "queue",
           images: images || undefined,
           cwd: cwd || undefined,
           permissions,

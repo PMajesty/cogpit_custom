@@ -42,11 +42,13 @@ interface NeedInput {
   viewTop: number
   /** Content offset of the first loaded row, measured or estimated. */
   firstRowTop: number
+  /** A reader following the tail only needs more history if the viewport is underfilled. */
+  following?: boolean
 }
 
 /** The reader is close enough to the first loaded row that older history should be here or on its way. */
-export function historyNeeded({ hasMore, placed, viewport, viewTop, firstRowTop }: NeedInput): boolean {
+export function historyNeeded({ hasMore, placed, viewport, viewTop, firstRowTop, following }: NeedInput): boolean {
   if (!hasMore || !placed || viewport <= 0) return false
-  return viewTop - firstRowTop <= viewport * LOAD_TRIGGER_VIEWPORTS
+  return following ? firstRowTop >= viewTop : viewTop - firstRowTop <= viewport * LOAD_TRIGGER_VIEWPORTS
 }
 

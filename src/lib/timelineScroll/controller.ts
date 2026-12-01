@@ -575,7 +575,7 @@ export class TimelineScrollController implements TimelineHandle, BlockWindowHost
       remainingBytes: this.history.remaining,
       loadedBytes: this.history.loaded,
       loadedHeight: sumHeights(this.heights, 0, this.heights.length),
-      late: this.historyLate,
+      late: this.historyLate && !this.follow.following,
     })
   }
 
@@ -985,6 +985,7 @@ export class TimelineScrollController implements TimelineHandle, BlockWindowHost
       placed: this.placed,
       viewport: scroller.clientHeight,
       viewTop: scroller.scrollTop,
+      following: this.follow.following,
       firstRowTop: this.keys.length > 0 ? this.geometry()[0] : 0,
     })
     this.watchHistory(needed)

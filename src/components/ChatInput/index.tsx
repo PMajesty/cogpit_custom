@@ -2,6 +2,8 @@ import { useState, useSyncExternalStore, useLayoutEffect, useRef, useCallback, u
 import { Loader2, Sparkles, X } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { useOpenSession, useSessionChatContext, useSessionControls } from "@/contexts/SessionContext"
+import { WORKING_STATUSES } from "@/lib/sessionActivity"
+import { useComposerQueue } from "@/lib/composerQueue"
 import { SlashSuggestions } from "@/components/SlashSuggestions"
 import { FileSuggestions } from "@/components/FileSuggestions"
 import type { SlashSuggestion } from "../../../shared/contracts/projectTools"
@@ -173,6 +175,7 @@ const ScopedChatInput = forwardRef<ChatInputHandle, ChatInputProps & { scope: st
   const {
     sessionSource,
     isLive,
+    runtimeRunning,
     isCompacting,
     actions: { handleEditConfig: onEditConfig },
     pendingInteraction,
@@ -187,7 +190,8 @@ const ScopedChatInput = forwardRef<ChatInputHandle, ChatInputProps & { scope: st
     signInEndsAt,
   } = useSessionControls()
   const { chat: { status, error, isConnected, sendMessage: onSend, interrupt: onInterrupt } } = useSessionChatContext()
-  const canInterrupt = isConnected || isLive
+  const transcriptStatus = useOpenSession(open => open?.digest?.status?.status)
+  const canInterrupt = isConnected || Boolean(runtimeRunning) || isCompacting || (isLive && (!transcriptStatus || WORKING_STATUSES.has(transcriptStatus)))
   // A session the agent continues only in its own terminal can be continued in the panel's.
   const sessionCwd = useOpenSession((open) => open?.cwd)
   const canRunCodeMode = useCanRunCodeMode()
@@ -580,7 +584,9 @@ const ScopedChatInput = forwardRef<ChatInputHandle, ChatInputProps & { scope: st
   // row, so the inline single-line grid only applies to the mobile composer.
   const stacked = Boolean(footer)
   const hasContent = (text.trim().length > 0 || images.length > 0 || context.length > 0) && !hasUnsupportedAttachments
-  const isSteering = capabilitiesFor(agentKind ?? DEFAULT_AGENT_KIND).midTurnSteering && canInterrupt
+  const queueEnabled = useComposerQueue()
+  const isQueuing = queueEnabled && canInterrupt
+  const isSteering = !queueEnabled && capabilitiesFor(agentKind ?? DEFAULT_AGENT_KIND).midTurnSteering && canInterrupt
   const suggestionListId = showFiles ? "file-suggestions" : showSlash ? "slash-suggestions" : undefined
   const activeSuggestionId = showFiles && fileSuggestions.files[fileSelectedIndex]
     ? `file-suggestion-${fileSelectedIndex}`
@@ -700,7 +706,7 @@ const ScopedChatInput = forwardRef<ChatInputHandle, ChatInputProps & { scope: st
                 // On mobile, scroll textarea into view after virtual keyboard opens
                 setTimeout(() => textareaRef.current?.scrollIntoView({ behavior: "smooth", block: "center" }), 300)
               }}
-              placeholder={offeredSuggestion ? `${offeredSuggestion}  (Tab)` : getPlaceholder(isPlanApproval, isUserQuestion, isConnected, hasPermissions, isSteering, compact)}
+              placeholder={offeredSuggestion ? `${offeredSuggestion}  (Tab)` : isQueuing && !hasPermissions && !isPlanApproval && !isUserQuestion ? "Queue a message for the next turn…" : getPlaceholder(isPlanApproval, isUserQuestion, isConnected, hasPermissions, isSteering, compact)}
               aria-label="Message"
               role="combobox"
               aria-autocomplete="list"
@@ -736,7 +742,7 @@ const ScopedChatInput = forwardRef<ChatInputHandle, ChatInputProps & { scope: st
                 {dictation && <DictationButton dictation={dictation} onStart={() => textareaRef.current?.focus()} />}
               </>}
               <ActionButtons hasContent={recording || hasContent && !dictating} onSubmit={recording ? () => dictation?.finish(true) : handleSubmit}
-                submitLabel={recording ? "Transcribe and send" : isSteering ? "Steer active turn" : "Send message"} />
+                submitLabel={recording ? "Transcribe and send" : isQueuing ? "Queue message" : isSteering ? "Steer active turn" : "Send message"} />
             </div>
           </div>
         </div>

@@ -139,7 +139,7 @@ export const SessionCard = memo(function SessionCard({
 
   const statusBoard = useStatusLinkBoard(s.sessionId)
   // The hover actions take the bottom corner unless a crew or a status line ends the card there.
-  const corner = crew || (statusBoard && !hasFooter) ? "top-1.5" : "bottom-1.5"
+  const corner = isCompact ? "top-1/2 -translate-y-1/2" : crew || (statusBoard && !hasFooter) ? "top-1.5" : "bottom-1.5"
 
   const { onHoverStart, onHoverEnd } = useHoverPrefetch(
     onPrefetchSession && !isActiveSession
@@ -219,7 +219,7 @@ export const SessionCard = memo(function SessionCard({
           >
             {headline}
           </span>
-          {isCompact && <span title={waiting ? "Waiting for input" : working ? "Working" : "Idle"} aria-label={waiting ? "Waiting for input" : working ? "Working" : "Idle"} className={cn("inline-flex shrink-0 items-center gap-1 self-center text-[10px] tabular-nums", waiting ? "text-amber-400" : working ? "text-emerald-400" : "text-muted-foreground")}>
+          {isCompact && <span title={waiting ? "Waiting for input" : working ? "Working" : "Idle"} aria-label={waiting ? "Waiting for input" : working ? "Working" : "Idle"} className={cn("inline-flex shrink-0 items-center gap-1 self-center text-[10px] tabular-nums", (archiveAction || (proc && onKill && !isReadOnly && !isArchived)) && "group-hover:invisible group-focus-within:invisible", waiting ? "text-amber-400" : working ? "text-emerald-400" : "text-muted-foreground")}>
             <span className={cn("size-1.5 rounded-full", waiting ? "bg-amber-400" : working ? "bg-emerald-400 animate-pulse" : "bg-muted-foreground/40")} />{waiting ? "Waiting" : working ? "Working" : "Idle"}
           </span>}
         </span>

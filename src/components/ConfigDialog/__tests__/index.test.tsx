@@ -95,6 +95,21 @@ describe("ConfigDialog editor routing", () => {
     expect(screen.getByText(/Leave blank to use \$VISUAL/)).toBeInTheDocument()
   })
 
+  it("saves the device's opt-in composer queue", async () => {
+    const user = userEvent.setup()
+    mockConfig()
+    const { onSaved } = renderDialog()
+    try {
+      await waitFor(() => expect(editorInput()).toHaveValue("cursor"))
+      const checkbox = screen.getByRole("checkbox", { name: "Queue messages until the turn ends" })
+      expect(checkbox).not.toBeChecked()
+      await user.click(checkbox)
+      await user.click(screen.getByRole("button", { name: "Save" }))
+      await waitFor(() => expect(onSaved).toHaveBeenCalled())
+      expect(localStorage.getItem("cogpit.queue-composer-messages")).toBe("true")
+    } finally { localStorage.removeItem("cogpit.queue-composer-messages") }
+  })
+
   it("disables the editor field as soon as files are routed into Cogpit", async () => {
     const user = userEvent.setup()
     mockConfig()

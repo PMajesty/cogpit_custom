@@ -1,12 +1,21 @@
 import { describe, it, expect } from "vitest"
 import { renderHook, act } from "@testing-library/react"
-import { createSessionStore, useShownSession, useSessionSelector, useSessionState } from "@/hooks/useSessionState"
+import { createSessionStore, liveWindowOf, useShownSession, useSessionSelector, useSessionState } from "@/hooks/useSessionState"
 import type { SessionState } from "@/hooks/useSessionState"
 import type { SessionSource } from "@/lib/sessionSource"
 import { makeToolCall, makeTurn } from "@/__tests__/fixtures"
 import { type SessionView, EMPTY_SESSION_DIGEST } from "../../../shared/session/sessionDigest"
 
 // ── Helpers ─────────────────────────────────────────────────────────────
+
+it("reopens a paged chat with the exact turn array retained by its streaming worker", () => {
+  const tail = makeSession({ turns: [makeTurn({ id: "latest" })] })
+  const store = createSessionStore(tail)
+  expect(liveWindowOf(store.getState())).toBe(tail)
+  store.dispatch({ type: "SET_OLDER_TURNS", turns: [makeTurn({ id: "older" })] })
+  expect(store.getState().session!.turns).not.toBe(tail.turns)
+  expect(liveWindowOf(store.getState())!.turns).toBe(tail.turns)
+})
 
 function makeSession(overrides: Partial<SessionView> = {}): SessionView {
   return {

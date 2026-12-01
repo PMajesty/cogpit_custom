@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { Check, Flag, Pause, Pencil, Play, Trash2, X } from "lucide-react"
+import { getActiveDeviceScope, getActiveIdentity } from "@/lib/device"
 import { authFetch } from "@/lib/auth"
 import type { AgentKind } from "@/lib/agents"
 import { threadGoalPath } from "@/lib/agents/goals"
@@ -47,7 +48,16 @@ export function ThreadGoalProvider({
   children,
 }: { agentKind: AgentKind; threadId: string; children: ReactNode }) {
   const agentName = agentShortName(agentKind)
-  const [goal, setGoal] = useState<ThreadGoal | null>(null)
+  const identity = JSON.stringify([getActiveDeviceScope(), getActiveIdentity(), threadId])
+  const recent = useRef(new Map<string, ThreadGoal | null>())
+  const [reading, setReading] = useState({ identity, goal: null as ThreadGoal | null })
+  const goal = reading.identity === identity ? reading.goal : recent.current.get(identity) ?? null
+  const setGoal = useCallback((next: ThreadGoal | null) => {
+    recent.current.delete(identity)
+    recent.current.set(identity, next)
+    if (recent.current.size > 5) recent.current.delete(recent.current.keys().next().value!)
+    setReading(previous => previous.identity === identity ? { identity, goal: next } : previous)
+  }, [identity])
   const [available, setAvailable] = useState(true)
   const [editing, setEditing] = useState(false)
   const [objective, setObjective] = useState("")
@@ -55,31 +65,40 @@ export function ThreadGoalProvider({
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
+  if (reading.identity !== identity) {
+    setReading({ identity, goal })
+    setEditing(false)
+    setError(null)
+    setAvailable(true)
+  }
+
   // A refresh failure is not worth surfacing: the goal panel keeps showing the
-  // last value it had and the next poll retries. `error` is reserved for the
-  // edit form, which is the only place it renders.
+  // last value it had and the next poll retries. User-initiated writes surface errors.
   const refresh = useCallback(async (signal?: AbortSignal) => {
     try {
       const res = await authFetch(threadGoalPath(threadId), { signal })
-      if (res.status === 404 || res.status === 501) {
+      if (signal?.aborted) return
+      if ([401, 403, 404, 501].includes(res.status)) {
+        setGoal(null)
         setAvailable(false)
         return
       }
       if (!res.ok) return
       const data = await res.json() as GoalResponse
+      if (signal?.aborted) return
       setGoal(data.goal)
       setAvailable(true)
     } catch {
       // Aborted on unmount, or the server is briefly unreachable.
     }
-  }, [threadId])
+  }, [threadId, setGoal])
 
   useEffect(() => {
     const controller = new AbortController()
     void refresh(controller.signal)
     // A 404/501 means this build of the CLI has no goals endpoint, so polling it
     // again never starts working. Stop instead of retrying forever.
-    const interval = available ? setInterval(() => void refresh(), 10_000) : undefined
+    const interval = available ? setInterval(() => void refresh(controller.signal), 10_000) : undefined
     return () => {
       controller.abort()
       if (interval !== undefined) clearInterval(interval)
@@ -126,6 +145,7 @@ export function ThreadGoalProvider({
 
   const updateStatus = async (status: "active" | "paused" | "complete") => {
     if (!goal) return
+    setError(null)
     setSaving(true)
     try {
       const res = await authFetch(threadGoalPath(threadId), {
@@ -133,7 +153,11 @@ export function ThreadGoalProvider({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ status }),
       })
-      if (res.ok) setGoal(((await res.json()) as GoalResponse).goal)
+      const data = await res.json() as GoalResponse & { error?: string }
+      if (!res.ok) throw new Error(data.error || "Could not update goal")
+      setGoal(data.goal)
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : "Could not update goal")
     } finally {
       setSaving(false)
     }
@@ -281,6 +305,7 @@ export function ThreadGoalProvider({
             </Button>
           </div>
         </div>
+        {error && <FieldError role="alert">{error}</FieldError>}
         {percent !== null && (
           <Progress className="mt-1 mb-0.5" value={percent} aria-label={`${percent.toFixed(0)}% of goal token budget used`} />
         )}

@@ -37,6 +37,11 @@ describe("historyNeeded", () => {
     expect(historyNeeded({ ...base, firstRowTop: 2400 })).toBe(false)
   })
 
+  it("only preloads at the bottom when the viewport needs older content", () => {
+    expect(historyNeeded({ ...base, firstRowTop: 3900, following: true })).toBe(false)
+    expect(historyNeeded({ ...base, firstRowTop: 4100, following: true })).toBe(true)
+  })
+
   it.each([
     [{ hasMore: false }],
     [{ placed: false }],

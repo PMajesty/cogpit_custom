@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useLayoutEffect, useRef, useState } from "react"
 import { authFetch } from "@/lib/auth"
 import { sessionCache } from "@/lib/sessionCache"
 import { joinLinePage } from "@/lib/sessionLoader"
@@ -80,7 +80,7 @@ export function useSessionPaging({
 
   const identity = `${dirName ?? ""}::${fileName ?? ""}::${sessionChangeKey}`
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     identityRef.current = identity
     flightRef.current = null
     cursorOnTurnRef.current = false
@@ -97,7 +97,7 @@ export function useSessionPaging({
   }, [identity, dirName, fileName, sessionChangeKey, onOlderTurns])
 
   const loadMore = useCallback(async (): Promise<number> => {
-    if (!dirName || !fileName || flightRef.current) return 0
+    if (!dirName || !fileName || flightRef.current || identityRef.current !== `${dirName}::${fileName}::${sessionChangeKey}`) return 0
     if (retryRef.current && Date.now() < retryRef.current.at) return 0
     const key = `${dirName}::${fileName}::${sessionChangeKey}`
     const cached = sessionCache.get(dirName, fileName)
