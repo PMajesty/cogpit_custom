@@ -18,6 +18,7 @@ import { instanceDirName, instanceSessionId, splitInstanceDirName, splitInstance
 
 export type { AgentKind } from "./types"
 export { AGENT_KINDS } from "./types"
+export const NATIVE_NAVIGATION_ENV = "COGPIT_CODEX_SIDEBAR"
 
 // ── Capabilities ────────────────────────────────────────────────────────────
 
@@ -27,6 +28,7 @@ export { AGENT_KINDS } from "./types"
  * point: a fourth CLI adds one row here instead of a new arm in 40 conditionals.
  */
 export interface AgentCapabilities {
+  readonly modelHandoff?: boolean
   /** Launch a session in a worktree managed by its CLI. */
   readonly worktrees: boolean
   /** MCP server configuration can be passed at spawn time. */
@@ -954,6 +956,7 @@ const codex: AgentDescriptor = {
     agentTeams: false,
     subagentTranscripts: true,
     nestedSubagents: true,
+    modelHandoff: true,
     sharing: true,
     goals: "thread-api",
     undo: true,

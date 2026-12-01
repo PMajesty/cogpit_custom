@@ -14,6 +14,12 @@ import { mkdtemp, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterEach, describe, it, expect, vi, beforeEach } from "vitest"
+vi.mock("../../lib/sessionOrigins", async (original) => ({ ...await original<Record<string, unknown>>(), sessionOrigin: vi.fn(async () => null) }))
+
+vi.mock("../../lib/binaryResolver", async (original) => ({
+  ...await original<Record<string, unknown>>(),
+  resolveAgentCommand: (command: string, args: string[]) => ({ command, args, spawnOptions: {} }),
+}))
 
 vi.mock("../../browser/agentEnv", async (importOriginal) => ({
   ...await importOriginal<Record<string, unknown>>(),
@@ -52,6 +58,7 @@ const {
     steerTurn: vi.fn(),
     interruptTurn: vi.fn(),
     getActiveTurnId: vi.fn(),
+    subscribe: vi.fn(() => () => {}),
     hasActiveDescendantTurn: vi.fn(() => false),
     listApprovalThreadIds: vi.fn(() => []),
     call: vi.fn(),

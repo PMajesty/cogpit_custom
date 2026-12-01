@@ -9,6 +9,7 @@ import {
   readJsonObject,
   RequestError,
   type CodexThreadClient,
+  threadModelHandoff,
 } from "./request"
 
 function steer(
@@ -22,7 +23,13 @@ function steer(
   return handPrompt(
     req,
     { receivedAt, route: "steer", session, input },
-    () => client.steerTurn(session.sessionId, input, expectedTurnId),
+    async () => {
+      const control = threadModelHandoff(session)
+      await control?.supersede(session.sessionId)
+      const result = await client.steerTurn(session.sessionId, input, expectedTurnId)
+      control?.resume(session.sessionId)
+      return result
+    },
     "steered",
   )
 }
@@ -80,6 +87,7 @@ export async function handleThreadAction(
     : undefined
   const session = await authorizeThread(req, res, threadId, "interact")
   if (!session) return
+  await threadModelHandoff(session)?.cancelPending(session.sessionId)
   await client.interruptTurn(session.sessionId, turnId)
   reportSessionEvent(req, "session.interrupt", session, turnId ? { turnId } : undefined)
   sendJson(res, 200, { success: true, ...(turnId ? { turnId } : {}) })

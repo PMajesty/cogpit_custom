@@ -9,7 +9,7 @@ import { __resetCapabilitiesForTest } from "@/lib/capabilities"
 import { formatMinorUnits } from "@/lib/localCommandReports"
 import { TokenUsageIndicator } from "@/components/TokenUsageWidget"
 
-const usd = (minor: number) => formatMinorUnits(minor, "USD")
+const usd = (minor: number) => formatMinorUnits(minor, "USD").replace(/\s/g, " ")
 
 function claudeRuntime(rateLimits: Record<string, unknown>, subscriptionType: string | null = null) {
   vi.mocked(authFetch).mockResolvedValue({

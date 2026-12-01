@@ -75,3 +75,16 @@ export function updateSessionConfig(key: string, change: (stored: SessionConfig)
     return { before, config, changed }
   })
 }
+
+/** OFF and its cancellation travel in the same durable write. */
+export function setAutomaticHandoff(key: string, enabled: boolean): Promise<SessionConfigUpdate> {
+  return updateSessionConfig(key, (stored) => {
+    const receipt = stored.modelHandoffReceipt
+    return {
+      automaticHandoff: enabled,
+      ...(!enabled && receipt && typeof receipt === "object" && !Array.isArray(receipt)
+        ? { modelHandoffReceipt: { ...receipt, cancelled: true, phase: (receipt as SessionConfig).holdingContinuation || (receipt as SessionConfig).phase === "error" ? "error" : "stopped" } }
+        : {}),
+    }
+  })
+}

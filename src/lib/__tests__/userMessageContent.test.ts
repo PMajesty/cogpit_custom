@@ -1,8 +1,6 @@
 import { describe, it, expect } from "vitest"
 import {
   SYSTEM_TAG_NAMES,
-  codexAttachmentContent,
-  codexReplyText,
   extractCommandArgs,
   extractCommandName,
   hasSystemTags,
@@ -14,6 +12,7 @@ import {
   stripSystemNotificationPreamble,
   stripSystemTags,
 } from "@/lib/userMessageContent"
+import { nativeAttachmentContent as codexAttachmentContent, nativeReplyText as codexReplyText } from "@/lib/agents/messagePresentation"
 import { withVoiceModeInstruction } from "../../../shared/voiceMode"
 import { formatTaskAttention, formatTaskWakeup } from "../../../shared/contracts/taskWakeup"
 import { formatCrewChatDelivery } from "../../../shared/contracts/crewChat"

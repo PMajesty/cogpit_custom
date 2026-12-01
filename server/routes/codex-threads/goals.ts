@@ -2,7 +2,7 @@ import type { IncomingMessage, ServerResponse } from "node:http"
 import type { JsonObject, ThreadGoalResponse } from "../../agents/codexAppServer"
 import { handPrompt, reportSessionEvent, type ActivitySessionRef } from "../../edition"
 import { sendJson } from "../../http"
-import { authorizeThread, readJsonObject, RequestError, type CodexThreadClient } from "./request"
+import { authorizeThread, readJsonObject, RequestError, threadModelHandoff, type CodexThreadClient } from "./request"
 
 const GOAL_STATUSES = new Set([
   "active",
@@ -74,7 +74,14 @@ async function setGoal(
   receivedAt: number,
 ): Promise<ThreadGoalResponse> {
   const { objective, ...settings } = update
-  const set = () => client.setGoal(session.sessionId, { ...update, origin: "user" })
+  const set = async () => {
+    const control = threadModelHandoff(session)
+    if (update.status && update.status !== "active" && objective === undefined) await control?.cancelPending(session.sessionId)
+    else await control?.supersede(session.sessionId)
+    const result = await client.setGoal(session.sessionId, { ...update, origin: "user" })
+    if (update.status === "active" || objective !== undefined) control?.resume(session.sessionId)
+    return result
+  }
   const result = objective === undefined
     ? await set()
     : await handPrompt(req, { receivedAt, route: "goal", session, input: objective }, set, "started")
@@ -102,6 +109,7 @@ export async function handleGoal(
   }
   const session = await authorizeThread(req, res, threadId, "interact")
   if (!session) return
+  await threadModelHandoff(session)?.cancelPending(session.sessionId)
   const result = await client.clearGoal(session.sessionId, "user")
   if (result.cleared) reportSessionEvent(req, "session.goal", session, { cleared: true })
   sendJson(res, 200, result)

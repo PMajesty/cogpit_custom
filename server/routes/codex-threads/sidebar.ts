@@ -1,10 +1,10 @@
 import { readFileSync } from "node:fs"
 import { join, basename, relative, isAbsolute } from "node:path"
 import { DatabaseSync } from "node:sqlite"
-import { agentHomeDir, getDataRoot } from "../config"
-import { readArchive } from "../lib/sessionArchive"
-import { sendJson, type UseFn } from "../http"
-import type { CodexSidebarData } from "../../shared/contracts/codexSidebar"
+import { agentHomeDir, getDataRoot } from "../../config"
+import { readArchive } from "../../lib/sessionArchive"
+import { sendJson, type UseFn } from "../../http"
+import type { CodexSidebarData } from "../../../shared/session/codex-sidebar"
 
 /** Local navigation preferences; the Codex database is always opened read-only. */
 export function registerCodexSidebarRoutes(use: UseFn): void {

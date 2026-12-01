@@ -48,6 +48,7 @@ export interface AgentTurnSettings {
 }
 
 export interface StartSessionRequest extends AgentTurnSettings {
+  parentSessionId?: string
   /** Project dirName the session is being created under. */
   dirName: string
   /** Absolute working directory the agent runs in. */
@@ -91,6 +92,8 @@ export interface StartedSession {
 }
 
 export interface SendRequest extends AgentTurnSettings {
+  answerQuestion?: DurableQuestionRef
+  questionId?: string
   /** Informational delivery may join active work, but must never open a new turn. */
   onlyWhileRunning?: boolean
   notification?: boolean
@@ -170,9 +173,10 @@ export function isQuestionUnanswered(value: unknown): value is QuestionUnanswere
  * it. An agent that reads its next message as the answer returns that message
  * instead, unsent: the caller delivers it with `send`, like any other prompt.
  */
+export interface DurableQuestionRef { instanceId: string; sessionId: string; requestId: string; turnId?: string }
 export interface AcceptedAnswer {
   message: SendRequest | null
-  durableQuestion?: { instanceId: string; sessionId: string; requestId: string }
+  durableQuestion?: DurableQuestionRef
   onDelivered?: () => void
 }
 
@@ -222,6 +226,17 @@ export interface RuntimeActivity {
 export const NO_ACTIVITY: RuntimeActivity = Object.freeze({ live: false, running: false, agentsRunning: false })
 
 export interface AgentRuntime {
+  modelHandoff?: {
+    status(sessionId: string): import("../../shared/contracts/modelHandoff").ModelHandoffStatus
+    configure(sessionId: string, enabled: boolean): Promise<void>
+    prefer?(sessionId: string, fields: readonly ("model" | "effort" | "fastMode")[]): Promise<void>
+    continue(sessionId: string): Promise<void>
+    restore(sessionId: string): Promise<void>
+    supersede(sessionId: string): Promise<void>
+    cancelPending(sessionId: string): Promise<void>
+    resume(sessionId: string): void
+    prompt: string
+  }
   isBusy?(): boolean
   readonly instanceId?: string
   readonly kind: AgentKind

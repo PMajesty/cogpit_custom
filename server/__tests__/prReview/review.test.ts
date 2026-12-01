@@ -73,23 +73,20 @@ describe("review guides", () => {
   })
 
   it("keeps a generation waiting for an answer active and cancellable, and stops its session on cancel", async () => {
-    vi.useFakeTimers({ toFake: ["setTimeout"] })
+    const store = new ReviewGuideStore(storeFile())
     try {
       session.stop.mockClear()
-      const store = new ReviewGuideStore(storeFile())
       await store.generate(pull, pins, async () => ({ sessionId: "blocked-guide" }))
       const waits = session.waits
       session.reply = null
       session.settle!("needs_input")
-      await vi.advanceTimersByTimeAsync(2000)
-      expect(session.waits).toBe(waits + 1)
+      await vi.waitFor(() => expect(session.waits).toBe(waits + 1), { timeout: 5000 })
       expect(await store.get(pull)).toMatchObject({ state: "generating" })
       expect(session.stop).not.toHaveBeenCalled()
       expect(store.cancel(pull)).toBe(true)
-      await vi.advanceTimersByTimeAsync(0)
-      await until(async () => (await store.get(pull))?.state === "cancelled")
+      await vi.waitFor(async () => expect(await store.get(pull)).toMatchObject({ state: "cancelled" }), { timeout: 5000 })
       expect(session.stop).toHaveBeenCalledWith("blocked-guide")
-    } finally { vi.useRealTimers() }
+    } finally { store.cancel(pull) }
   })
 
   it("cancels a generation and stops its session, and records a session that returned no guide", async () => {

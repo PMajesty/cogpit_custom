@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { fireEvent, render, screen, within } from "@testing-library/react"
 import { LocalCommandBlock } from "../LocalCommandOutput"
+import { formatMinorUnits } from "@/lib/localCommandReports"
 import type { LocalCommandContextUsage, LocalCommandUsageReport } from "../../../../shared/session/types"
 
 const CONTEXT_TEXT = "<local-command-stdout>## Context Usage\n\n| Category | Tokens |</local-command-stdout>"
@@ -73,7 +74,7 @@ describe("LocalCommandBlock", () => {
     expect(within(card).getByRole("progressbar", { name: "Current session" })).toHaveAttribute("aria-valuenow", "6")
     expect(within(card).getByText("93%")).toHaveClass("text-destructive")
     expect(within(card).getByText("Current week (Fable)")).toBeInTheDocument()
-    expect(within(card).getByText(/Extra usage: \$12\.50 \/ \$50\.00/)).toBeInTheDocument()
+    expect(within(card).getByText(`Extra usage: ${formatMinorUnits(1250, "USD")} / ${formatMinorUnits(5000, "USD")}`.replace(/\s/g, " "))).toBeInTheDocument()
     expect(within(card).getByText(/This session: \$0\.420/)).toBeInTheDocument()
     expect(within(card).getByText("Start fresh when you switch tasks")).toBeInTheDocument()
     expect(within(card).getByText("/clear").tagName).toBe("CODE")

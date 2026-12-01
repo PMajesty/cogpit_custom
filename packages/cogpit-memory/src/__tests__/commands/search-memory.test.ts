@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach } from "bun:test"
 import { appendFileSync, mkdtempSync, mkdirSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs"
-import { join } from "node:path"
+import { basename, join } from "node:path"
 import { tmpdir } from "node:os"
 import { installDirsMock, mockDbPath, mockDirs, writeSession } from "../fixtures"
 
@@ -62,6 +62,7 @@ describe("search with the memory store", () => {
   })
 
   afterEach(() => {
+    Bun.gc(true)
     rmSync(tmpDir, { recursive: true, force: true })
   })
 
@@ -160,6 +161,7 @@ describe("index sync", () => {
   })
 
   afterEach(() => {
+    Bun.gc(true)
     rmSync(tmpDir, { recursive: true, force: true })
   })
 
@@ -181,8 +183,10 @@ describe("index sync", () => {
   it("creates the store owner-only", () => {
     openMemoryStore().close()
     const dir = process.env.COGPIT_MEMORY_DIR!
-    expect(statSync(dir).mode & 0o777).toBe(0o700)
-    expect(statSync(join(dir, "memory.db")).mode & 0o777).toBe(0o600)
+    if (process.platform !== "win32") {
+      expect(statSync(dir).mode & 0o777).toBe(0o700)
+      expect(statSync(join(dir, "memory.db")).mode & 0o777).toBe(0o600)
+    }
   })
 
   it("leaves transcripts older than the search window out of the tool index and its backlog", () => {
@@ -193,7 +197,7 @@ describe("index sync", () => {
     try {
       const sync = syncTranscripts({ index, memory: null, toolIndexSinceMs: Date.now() - 5 * DAY })
       expect(sync).toMatchObject({ files: 2, parsed: 1, toolIndexFiles: 1, pending: 0, unindexed: 0 })
-      expect([...index.indexedFiles().keys()].map((path) => path.split("/").pop())).toEqual(["fresh.jsonl"])
+      expect([...index.indexedFiles().keys()].map((path) => basename(path))).toEqual(["fresh.jsonl"])
       expect(syncTranscripts({ index, memory: null })).toMatchObject({ parsed: 1, toolIndexFiles: 1 })
     } finally {
       index.close()
@@ -229,6 +233,7 @@ describe("search-time sync", () => {
   })
 
   afterEach(() => {
+    Bun.gc(true)
     rmSync(tmpDir, { recursive: true, force: true })
   })
 
@@ -259,7 +264,7 @@ describe("search-time sync", () => {
     let tick = T0 + 120_000
     withMemory((memory) => {
       expect(syncTranscripts({ index: null, memory, backOff: true, budgetMs: 600, now: () => tick++ })).toMatchObject({ parsed: 3, pending: 0 })
-      const order = [...memory.syncedFiles()].sort((a, b) => a[1].syncedAtMs - b[1].syncedAtMs).map(([path]) => path.split("/").pop())
+      const order = [...memory.syncedFiles()].sort((a, b) => a[1].syncedAtMs - b[1].syncedAtMs).map(([path]) => basename(path))
       expect(order).toEqual(["fresh-new.jsonl", "fresh-old.jsonl", "known.jsonl"])
     })
   })

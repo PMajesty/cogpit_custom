@@ -3,6 +3,13 @@ import type { UseFn } from "../../http"
 import { handleGoal } from "./goals"
 import { parseThreadId, pathParts, sendRouteError, type CodexThreadClient } from "./request"
 import { handleThreadAction } from "./turns"
+import { registerCodexSidebarRoutes } from "./sidebar"
+import { registerCodexAttachmentRoutes } from "./attachments"
+
+export const NATIVE_NAVIGATION_ROUTES = [
+  { id: "codex-sidebar", register: (use: UseFn) => registerCodexSidebarRoutes(use) },
+  { id: "codex-attachments", register: (use: UseFn) => registerCodexAttachmentRoutes(use) },
+] as const
 
 export type { CodexThreadClient }
 

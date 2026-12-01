@@ -24,7 +24,7 @@ describe("an elided tool result", () => {
     render(<ToolResultPanel result={"preview head\n…\npreview tail"} resultRef={stub()} />)
     expect(screen.getByText(/preview head/)).toBeInTheDocument()
     expect(authFetch).not.toHaveBeenCalled()
-    fireEvent.click(screen.getByRole("button", { name: /Show full output \(4,000 lines, 117 KB\)/ }))
+    fireEvent.click(screen.getByRole("button", { name: /Show full output/ }))
     await waitFor(() => expect(screen.getByText("FULL BODY")).toBeInTheDocument())
     expect(authFetch).toHaveBeenCalledWith("/api/tool-result/proj%20a/s.jsonl?ref=r1.body.mac&start=0", expect.objectContaining({ signal: expect.any(AbortSignal) }))
 

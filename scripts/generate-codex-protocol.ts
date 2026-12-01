@@ -4,11 +4,11 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { spawnSync } from "node:child_process"
 
-const version = "0.167.2"
+const version = "0.172.0"
 const output = new URL("../server/agents/generated/", import.meta.url)
 type Schema = { [key: string]: unknown; $ref?: string; type?: string | string[]; properties?: Record<string, Schema>; required?: string[]; enum?: unknown[]; const?: unknown; anyOf?: Schema[]; oneOf?: Schema[]; allOf?: Schema[]; items?: Schema; additionalProperties?: boolean | Schema; definitions?: Record<string, Schema> }
 interface Bundle { version: string; requests: Record<string, string>; definitions: Record<string, Schema> }
-const methods = ["initialize", "thread/start", "thread/resume", "turn/start", "turn/steer", "turn/interrupt", "thread/goal/set", "thread/goal/get", "thread/goal/clear"]
+const methods = ["initialize", "thread/start", "thread/resume", "turn/start", "turn/steer", "turn/interrupt", "thread/goal/set", "thread/goal/get", "thread/goal/clear", "turn/settings/update", "thread/settings/update", "thread/increment_elicitation", "thread/decrement_elicitation"]
 function type(schema: Schema): string {
   if (schema.$ref) return schema.$ref.split("/").at(-1)!
   if (schema.const !== undefined) return JSON.stringify(schema.const)

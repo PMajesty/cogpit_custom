@@ -137,6 +137,7 @@ export async function createSession(
   const runtime = runtimeFor(kind, splitInstanceDirName(dirName).instanceId)
   const startRequest = {
     ...request,
+    ...(parentSessionId ? { parentSessionId } : {}),
     dirName: cwd === spawnCwd ? dirName : descriptorForDirName(dirName).dirName.encode(cwd),
     cwd,
   }

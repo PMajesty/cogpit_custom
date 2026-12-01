@@ -85,6 +85,8 @@ describe("row state survives a remount", () => {
       <TimelineRowsProvider>{shown && <TurnSection turn={turn} index={0} turnKey="turn-1" isLast />}</TimelineRowsProvider>
     )
     const view = render(ui(true))
+    expect(screen.getByRole("button", { name: /working for/i })).toHaveAttribute("aria-expanded", "false")
+    fireEvent.click(screen.getByRole("button", { name: /working for/i }))
     expect(screen.getByRole("button", { name: /working for/i })).toHaveAttribute("aria-expanded", "true")
 
     view.rerender(ui(false))

@@ -37,9 +37,7 @@ import { foldCrewRows, memberStatus, type CrewPendingInput } from "./crew"
 import { AttentionStrip } from "./AttentionStrip"
 import { LiveSessionsFeedback, SessionListOptions, SessionSearchField } from "./LiveSessionsChrome"
 import { SessionCardList, type SessionListSharedProps } from "./SessionCardList"
-import { CodexProjectList } from "./CodexProjectList"
-import { codexSidebarSessions } from "./codexSidebarGroups"
-import { useCodexSidebar } from "@/hooks/useCodexSidebar"
+import { NativeProjectList, nativeSidebarSessions, useNativeSidebar } from "@/lib/agents/nativeNavigation"
 import { ProjectScopePicker } from "./ProjectScopePicker"
 import { NewSessionButton } from "./NewSessionButton"
 import { mergeSessions, projectScopeOptions, scopeSessions } from "./projectScope"
@@ -393,8 +391,8 @@ export const LiveSessions = memo(function LiveSessions({ activeSessionKey, onSel
     onResumeSession: canUseTerminal ? handleResumeSession : undefined,
   }
 
-  const nativeSidebar = useCodexSidebar()
-  const nativeSessions = nativeSidebar ? codexSidebarSessions(filteredSessions, nativeSidebar, showArchived || searching, projectScope === null && !searching) : filteredSessions
+  const nativeSidebar = useNativeSidebar()
+  const nativeSessions = nativeSidebar ? nativeSidebarSessions(filteredSessions, nativeSidebar, showArchived || searching, projectScope === null && !searching) : filteredSessions
 
   return (
     <div className="flex h-full min-h-0 flex-col" onKeyDown={searching ? handleSearchKeyDown : undefined}>
@@ -500,7 +498,7 @@ export const LiveSessions = memo(function LiveSessions({ activeSessionKey, onSel
             />
           )}
 
-          {nativeSidebar && projectScope === null && !searching ? <CodexProjectList {...sessionListProps} data={nativeSidebar} sessions={nativeSessions} onNewFolder={onNewFolder} /> : <SessionCardList
+          {nativeSidebar && projectScope === null && !searching ? <NativeProjectList {...sessionListProps} data={nativeSidebar} sessions={nativeSessions} onNewFolder={onNewFolder} /> : <SessionCardList
             {...sessionListProps}
             sessions={nativeSessions}
             pendingSession={showPendingSession ? pendingSession : null}

@@ -1,6 +1,6 @@
 import type { ThinkingBlock, ToolCall } from "../../shared/session/types"
 import { getCommandText, getToolPresentation } from "../../shared/session/toolSummary"
-import { extractCodexExecInvocations, extractJsStringPropertyValues, isCodexExecCall } from "../../shared/session/codex-exec"
+import { embeddedShellCommand } from "./agents/toolActivity"
 import { describeCrewCall } from "./crewCommands"
 import type { ActivityItem } from "./timelineHelpers"
 
@@ -65,12 +65,7 @@ export function toolCallFailed(toolCall: ToolCall): boolean {
 /** rg uses exit 1 for an empty search. Keep genuine errors and multi-command batches failed. */
 export function toolCallNoMatches(toolCall: ToolCall): boolean {
   if (toolCall.exitCode !== 1) return false
-  let command = getCommandText(toolCall.input)
-  if (!command && isCodexExecCall(toolCall)) {
-    const calls = extractCodexExecInvocations(String(toolCall.input.raw ?? toolCall.input.code ?? ""))
-    if (calls.length !== 1 || !/(?:^|[._])exec_command$/.test(calls[0].name)) return false
-    command = extractJsStringPropertyValues(calls[0].argumentSource, "cmd")[0] ?? ""
-  }
+  const command = getCommandText(toolCall.input) || embeddedShellCommand(toolCall)
   if (!/^\s*rg(?:\.exe)?\s/.test(command) || /\$\(|`/.test(command)) return false
   const unquoted = command.replace(/'(?:[^']|'')*'|"(?:\\.|[^"\\])*"/g, "")
   return !/[;&|\r\n<>]/.test(unquoted)

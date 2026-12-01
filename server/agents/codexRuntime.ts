@@ -1,4 +1,7 @@
 import { isSessionStarting } from "./runtimeTypes"
+import { CodexHandoff, HANDOFF_MODEL, HANDOFF_PROMPT } from "./codexHandoff"
+import { readSessionConfig, sessionConfigKey, updateSessionConfig, setAutomaticHandoff } from "../lib/sessionConfigStore"
+import { sessionOrigin } from "../lib/sessionOrigins"
 import { beforeFirstTurn, isStartupFailure } from "./startup"
 import { prepareManagedWorktree } from "./managedWorktree"
 import { isValidContextWindowTokens } from "../../shared/session/contextWindowSettings"
@@ -34,6 +37,7 @@ import {
   getCodexThreadIdentity,
   isCodexAppServerUnavailable,
   continueCodexExecution,
+  resumeCodexContext,
   startCodexExecution,
   type CodexExecutionOptions,
   type CodexTurnModel,
@@ -126,14 +130,54 @@ function executionOptions(
   }
 }
 
-type ThreadSettings = Omit<CodexExecutionOptions, "message" | "images" | "deliveryIntent" | "commandId" | "onlyWhileRunning">
+type ThreadSettings = Omit<CodexExecutionOptions, "message" | "images" | "deliveryIntent" | "commandId" | "onlyWhileRunning" | "onThreadReady" | "beforeFirstTurn">
 
 // Question answers omit session settings. Preserve them so replies keep the
 // thread's access mode, working directory, and model options.
 const rememberedSettings = new Map<string, ThreadSettings>()
+const preferenceWrites = new Map<string, Promise<void>>()
+
+const handoff = new CodexHandoff({
+  call: (method, params) => codexAppServer.call(method, params),
+  active: (id) => codexAppServer.getActiveTurnId(id),
+  pending: (id, turnId) => codexQuestions.list(id).some((q) => q.turnId === turnId) || codexAppServer.listPendingApprovals(id).some((a) => a.turnId === turnId),
+  fallbackSettings: async (preferred) => {
+    const models = await fetchCodexModels()
+    preferred.effort ??= models?.find((option) => option.value === preferred.model)?.defaultReasoningEffort
+    const model = models?.find((option) => option.value === HANDOFF_MODEL)
+    if (!model) throw new Error("GPT-6.1 Sol is not available in the account's model catalog.")
+    const effort = model.supportedReasoningEfforts?.find((option) => option.value === preferred.effort)?.value ?? model.defaultReasoningEffort
+    return { model: HANDOFF_MODEL, ...(effort ? { effort } : {}), serviceTier: model.serviceTiers?.some((tier) => tier.value === preferred.serviceTier) ? preferred.serviceTier : null }
+  },
+  persist: async (id, receipt) => { await updateSessionConfig(sessionConfigKey(id), () => ({ modelHandoffReceipt: receipt })) },
+})
+let handoffUnsubscribe: (() => void) | undefined
+const handoffAvailable = !process.env.COGPIT_AGENT_INSTANCE_ID || process.env.COGPIT_AGENT_INSTANCE_ID === "default"
+
+function prepareHandoff(options: CodexExecutionOptions, receipt?: unknown, allowed = true): CodexExecutionOptions {
+  allowed &&= handoffAvailable
+  handoffUnsubscribe ??= codexAppServer.subscribe((notification) => handoff.observe(notification))
+  return {
+    ...options,
+    automaticHandoff: allowed && options.automaticHandoff !== false,
+    onThreadReady: async (response) => {
+      if (!allowed || response.thread.parentThreadId || (await sessionOrigin(response.thread.id))?.parentSessionId) return
+      const model = options.model || (typeof response.model === "string" ? response.model : "")
+      if (!model) return
+      const tier = options.fastMode === undefined ? response.serviceTier : options.fastMode ? descriptor.serviceTier?.appServerValue : null
+      handoff.attach(response.thread.id, { model, effort: options.effort ?? (String(response.reasoningEffort ?? "") || undefined), serviceTier: typeof tier === "string" ? tier : null }, options.automaticHandoff !== false)
+      await handoff.recover(response.thread.id, receipt, {
+        ...(options.model ? { model: options.model } : {}),
+        ...(options.effort ? { effort: options.effort } : {}),
+        ...(options.fastMode !== undefined ? { serviceTier: options.fastMode ? descriptor.serviceTier?.appServerValue ?? null : null } : {}),
+      })
+      handoff.installed(response.thread.id)
+    },
+  }
+}
 
 function rememberThreadSettings(sessionId: string, options: CodexExecutionOptions): void {
-  const { message: _message, images: _images, reloadContextWindow: _reload, deliveryIntent: _intent, commandId: _command, onlyWhileRunning: _onlyWhileRunning, ...settings } = options
+  const { message: _message, images: _images, reloadContextWindow: _reload, deliveryIntent: _intent, commandId: _command, onlyWhileRunning: _onlyWhileRunning, onThreadReady: _ready, beforeFirstTurn: _before, ...settings } = options
   rememberedSettings.set(sessionId, settings)
 }
 
@@ -166,8 +210,11 @@ function turnKey(sessionId: string, turnId: string): string {
   return JSON.stringify([sessionId, turnId])
 }
 
-function waitForTurn(sessionId: string, turnId: string): Promise<TurnResult> {
-  return fallbackCompletions.get(turnKey(sessionId, turnId)) ?? codexAppServer.waitForCompletion(sessionId, turnId)
+async function waitForTurn(sessionId: string, turnId: string): Promise<TurnResult> {
+  const result = await (fallbackCompletions.get(turnKey(sessionId, turnId)) ?? codexAppServer.waitForCompletion(sessionId, turnId))
+  await handoff.settled(sessionId)
+  const continuation = handoff.continuation(sessionId, turnId)
+  return continuation ? waitForTurn(sessionId, continuation) : result
 }
 
 /** What a thread goes back to once its model was refused: the last one it ran, else Codex's recommended one. */
@@ -221,7 +268,10 @@ async function continueThread(sessionId: string, requested: CodexExecutionOption
   const waiting = steeredModelOptions.get(sessionId)
   const named = namedModelOptions(requested)
   const restored = !named.model && !waiting?.model && refusedModelThreads.has(sessionId) ? await modelToRestore(sessionId) : undefined
-  const options = { ...requested, ...restored, ...waiting, ...named }
+  const config = await readSessionConfig(sessionConfigKey(sessionId))
+  const allowed = !(await sessionOrigin(sessionId))?.parentSessionId
+  const options = prepareHandoff({ ...requested, ...restored, ...waiting, ...named, automaticHandoff: config.automaticHandoff !== false }, config.modelHandoffReceipt, allowed)
+  options.reloadContextWindow ||= allowed && handoffAvailable && handoff.needsInstall(sessionId)
   const result = await continueCodexExecution(codexAppServer, sessionId, options)
   if (result.action === "started") {
     rememberThreadSettings(sessionId, options)
@@ -867,7 +917,7 @@ export const codexRuntime: AgentRuntime = {
     if (req.worktreeName) return startLegacy(req, knownPaths)
     let threadStarted = false
     try {
-      const options = { ...executionOptions(req), beforeFirstTurn: (identity: { sessionId?: string; cwd: string }) => beforeFirstTurn(req, identity) }
+      const options = prepareHandoff({ ...executionOptions(req), beforeFirstTurn: (identity: { sessionId?: string; cwd: string }) => beforeFirstTurn(req, identity) }, undefined, !req.parentSessionId)
       const started = await startCodexExecution(codexAppServer, options, (threadId) => {
         threadStarted = true
         reportSessionId(req, threadId)
@@ -909,19 +959,31 @@ export const codexRuntime: AgentRuntime = {
     if (isSessionStarting(sessionId)) return { delivery: "busy" }
     validateContextWindow(req.contextWindowTokens)
     const legacy = persistentSessions.get(sessionId)
-    if (legacy && !legacy.dead) {
-      // The pre-app-server CLI runs one turn per process and takes no input
-      // while it does, so a concurrent send has nowhere to go.
-      return { delivery: "busy" }
-    }
-
+    if (legacy && !legacy.dead) return { delivery: "busy" }
     const cwd = await resolveSessionCwd(req.cwd, req.filePath)
+    const askingTurn = req.answerQuestion?.sessionId === sessionId ? req.answerQuestion.turnId : undefined
+    if (askingTurn && !handoff.status(sessionId).preferredModel) {
+      const config = await readSessionConfig(sessionConfigKey(sessionId))
+      const receipt = asRecord(config.modelHandoffReceipt)
+      if (Array.isArray(receipt?.fallbackTurnIds) && receipt.fallbackTurnIds.includes(askingTurn)) {
+        const options = prepareHandoff({ ...executionOptions({ ...req, cwd }), automaticHandoff: config.automaticHandoff !== false, reloadContextWindow: true }, receipt)
+        await resumeCodexContext(codexAppServer, sessionId, options)
+      }
+    }
+    if (askingTurn && handoff.ownsAnswer(sessionId, askingTurn)) {
+      const continuation = await handoff.answer(sessionId, askingTurn, req.message ?? "", req.commandId)
+      if (continuation) return continuation
+    } else {
+      await handoff.beforeInput(sessionId)
+    }
     try {
       const options = executionOptions({ ...req, cwd })
       const previous = rememberedSettings.get(sessionId)
       options.reloadContextWindow = req.contextWindowTokens !== undefined
         && (!previous || req.contextWindowTokens !== previous.contextWindowTokens)
-      return await continueThread(sessionId, options)
+      const result = await continueThread(sessionId, options)
+      if (result.delivery !== "busy") handoff.arm(sessionId)
+      return result
     } catch (error) {
       if (!isCodexAppServerUnavailable(error)) {
         throw new AgentRuntimeError(
@@ -936,6 +998,8 @@ export const codexRuntime: AgentRuntime = {
   },
 
   async interrupt(sessionId) {
+    handoff.cancel(sessionId)
+    await handoff.settled(sessionId)
     const turnId = codexAppServer.getActiveTurnId(sessionId)
     if (!turnId) return false
     await codexAppServer.interruptTurn(sessionId, turnId)
@@ -945,6 +1009,8 @@ export const codexRuntime: AgentRuntime = {
   waitForCompletion: waitForTurn,
 
   async stop(sessionId) {
+    handoff.cancel(sessionId)
+    await handoff.settled(sessionId)
     let stopped = false
     const turnId = codexAppServer.getActiveTurnId(sessionId)
     if (turnId) {
@@ -962,6 +1028,8 @@ export const codexRuntime: AgentRuntime = {
   async stopAll() {
     // Turn-level, not session-level: interrupting leaves each thread resumable,
     // and the list includes sub-agent turns the parent thread does not own.
+    const pending = handoff.cancelAll()
+    await Promise.all(pending.map((threadId) => handoff.settled(threadId)))
     const turns = codexAppServer.listActiveTurns()
     const results = await Promise.allSettled(
       turns.map(({ threadId, turnId }) => codexAppServer.interruptTurn(threadId, turnId)),
@@ -974,6 +1042,7 @@ export const codexRuntime: AgentRuntime = {
     terminateTrackedSession(sessionId)
     await unlink(filePath)
     rememberedSettings.delete(sessionId)
+    handoff.forget(sessionId)
     steeredModelOptions.delete(sessionId)
     acceptedModelOptions.delete(sessionId)
     refusedModelThreads.delete(sessionId)
@@ -1085,13 +1154,56 @@ export const codexRuntime: AgentRuntime = {
     }
 
     return {
-      message: { ...rememberedSettings.get(sessionId), ...steeredModelOptions.get(sessionId), message },
-      durableQuestion: { instanceId: process.env.COGPIT_AGENT_INSTANCE_ID ?? "default", sessionId, requestId: questionId },
+      message: { ...rememberedSettings.get(sessionId), ...steeredModelOptions.get(sessionId), message, answerQuestion: { instanceId: process.env.COGPIT_AGENT_INSTANCE_ID ?? "default", sessionId, requestId: questionId, turnId: pending.turnId } },
+      durableQuestion: { instanceId: process.env.COGPIT_AGENT_INSTANCE_ID ?? "default", sessionId, requestId: questionId, turnId: pending.turnId },
       onDelivered: () => codexQuestions.resolve(sessionId, questionId, `legacy-answer-${questionId}`),
     }
   },
 
   listModels: fetchCodexModels,
+
+  modelHandoff: handoffAvailable ? {
+    status: (id) => handoff.status(id),
+    prefer: (id, fields) => {
+      // Serialize native applications, reading durable settings after async
+      // hooks/catalog lookup. Late callbacks cannot restore an older value.
+      const operation = (preferenceWrites.get(id) ?? Promise.resolve()).then(async () => {
+        if (!handoff.preference(id)) return
+        const models = await fetchCodexModels()
+        const settings = await readSessionConfig(sessionConfigKey(id))
+        const previous = handoff.preference(id)
+        if (!previous) return
+        const model = typeof settings.model === "string" && settings.model ? settings.model
+          : fields.includes("model") || settings.model === "" ? models?.find((option) => option.value === "")?.resolvedModel : previous.model
+        if (!model) throw new Error("The account's default model could not be resolved.")
+        const effort = typeof settings.effort === "string" && settings.effort ? settings.effort
+          : fields.includes("effort") ? models?.find((option) => option.value === model)?.defaultReasoningEffort : previous.effort
+        if (fields.includes("effort") && !settings.effort && !effort) throw new Error("The default reasoning effort could not be resolved. Retry when the model catalog is available.")
+        const serviceTier = typeof settings.fastMode === "boolean" || fields.includes("fastMode")
+          ? settings.fastMode === true ? descriptor.serviceTier?.appServerValue ?? null : null : previous.serviceTier
+        const options = { model, effort, fastMode: serviceTier === descriptor.serviceTier?.appServerValue }
+        const remembered = rememberedSettings.get(id)
+        if (remembered) rememberedSettings.set(id, { ...remembered, ...options })
+        steeredModelOptions.set(id, options)
+        await handoff.prefer(id, { model, effort, serviceTier })
+      })
+      const settled = operation.catch(() => {})
+      preferenceWrites.set(id, settled)
+      void settled.then(() => { if (preferenceWrites.get(id) === settled) preferenceWrites.delete(id) })
+      return operation
+    },
+    configure: async (id, enabled) => {
+      handoff.cancel(id)
+      await setAutomaticHandoff(sessionConfigKey(id), enabled)
+      await handoff.configure(id, enabled)
+    },
+    continue: (id) => handoff.request(id),
+    restore: (id) => handoff.retryRestore(id),
+    supersede: (id) => handoff.beforeInput(id),
+    cancelPending: async (id) => { handoff.cancel(id); await handoff.settled(id) },
+    resume: (id) => handoff.arm(id),
+    prompt: HANDOFF_PROMPT,
+  } : undefined,
 
   // token_count events are appended to the rollout live, so nothing is
   // outstanding while a turn runs.
@@ -1108,7 +1220,11 @@ export const codexRuntime: AgentRuntime = {
   },
 
   shutdown() {
+    handoffUnsubscribe?.()
+    handoffUnsubscribe = undefined
+    handoff.clear()
     rememberedSettings.clear()
+    preferenceWrites.clear()
     steeredModelOptions.clear()
     acceptedModelOptions.clear()
     refusedModelThreads.clear()

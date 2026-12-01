@@ -3,6 +3,10 @@ import { EventEmitter } from "node:events"
 import type { SpawnOptionsWithoutStdio } from "node:child_process"
 import { PassThrough } from "node:stream"
 import { afterEach, describe, expect, it, vi } from "vitest"
+vi.mock("../../lib/binaryResolver", async (original) => ({
+  ...await original<Record<string, unknown>>(),
+  resolveAgentCommand: (command: string, args: string[]) => ({ command, args, spawnOptions: {} }),
+}))
 import {
   CodexAppServer,
   CodexAppServerRpcError,
@@ -150,7 +154,7 @@ describe("CodexAppServer transport", () => {
             version: "9.8.7",
           },
           capabilities: {
-            experimentalApi: false,
+            experimentalApi: true,
             requestAttestation: false,
           },
         },

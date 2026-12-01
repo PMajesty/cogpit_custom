@@ -6,7 +6,8 @@ import { join } from "node:path"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import type { Middleware, UseFn } from "../../http"
 
-const { mockDirs, mockFindJsonlPath, mockReadTranscriptEffort } = vi.hoisted(() => ({
+const { mockDirs, mockFindJsonlPath, mockReadTranscriptEffort, prefer } = vi.hoisted(() => ({
+  prefer: vi.fn(async () => {}),
   mockDirs: { SESSION_CONFIG_DIR: "" },
   mockFindJsonlPath: vi.fn(async (_sessionId: string): Promise<string | null> => null),
   mockReadTranscriptEffort: vi.fn(async (_filePath: string): Promise<string | null> => null),
@@ -14,6 +15,7 @@ const { mockDirs, mockFindJsonlPath, mockReadTranscriptEffort } = vi.hoisted(() 
 
 vi.mock("../../sessionPaths", () => ({ findJsonlPath: mockFindJsonlPath }))
 vi.mock("../../dirs", () => ({ dirs: mockDirs }))
+vi.mock("../../agents/runtimes", () => ({ allRuntimes: () => [{ hasSession: () => false, modelHandoff: { status: () => ({ preferredModel: "primary" }), prefer } }] }))
 
 vi.mock("../../helpers", async () => {
   return {
@@ -111,6 +113,16 @@ afterEach(async () => {
 })
 
 describe("session-config routes", () => {
+  it("updates an idle controlled session's future model but does not apply project defaults or hydration", async () => {
+    prefer.mockClear()
+    await invoke("PUT", "/picked.jsonl", JSON.stringify({ model: "primary", effort: "xhigh" }))
+    expect(prefer).toHaveBeenCalledWith("picked", ["model", "effort"])
+    prefer.mockClear()
+    await invoke("PUT", "/project", JSON.stringify({ model: "other" }))
+    await invoke("PUT", "/seeded.jsonl?fill", JSON.stringify({ model: "other" }))
+    await invoke("PUT", "/picked.jsonl", JSON.stringify({ mcpServers: [] }))
+    expect(prefer).not.toHaveBeenCalled()
+  })
   it("returns an empty object for a key with no stored config", async () => {
     const res = await invoke("GET", "/abc-123.jsonl")
     expect(res.statusCode).toBe(200)

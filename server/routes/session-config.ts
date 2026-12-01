@@ -7,6 +7,7 @@ import { isStoreFile } from "../lib/sessionConfigDir"
 import { readSessionConfig } from "../lib/sessionConfigStore"
 import { sessionEffort, writeSessionConfig } from "../lib/sessionSettings"
 import { HttpBodyError, readJsonBody, type UseFn } from "../http"
+import { allRuntimes } from "../agents/runtimes"
 
 // Per-session UI configuration (model, effort, permission mode, MCP selection …)
 // stored server-side so every Cogpit client — any browser, device, or hub-proxied
@@ -83,6 +84,9 @@ function parsePatch(parsed: unknown): Record<string, unknown> {
     throw new RouteError(400, ErrorCodes.INVALID_REQUEST, "Session config must be a JSON object")
   }
   const patch = parsed as Record<string, unknown>
+  if (Object.hasOwn(patch, "modelHandoffReceipt")) {
+    throw new RouteError(400, ErrorCodes.INVALID_REQUEST, "Model handoff receipts are managed by the runtime")
+  }
   if (!isValidContextWindowTokens(patch.contextWindowTokens)) {
     throw new RouteError(400, ErrorCodes.INVALID_REQUEST, "Context window must be a positive whole number of tokens or null")
   }
@@ -124,7 +128,14 @@ export function registerSessionConfigRoutes(use: UseFn) {
         // Shallow merge; a field explicitly set to null is removed. `?fill`
         // sets only the fields nothing is stored for, as a client seeding a
         // session does, so a mode the server stored first stays.
-        return sendJson(res, 200, await writeSessionConfig(req, key, target === "project" ? null : target.sessionId, patch, { fill: url.searchParams.has("fill") }))
+        const fill = url.searchParams.has("fill")
+        const config = await writeSessionConfig(req, key, target === "project" ? null : target.sessionId, patch, { fill })
+        const fields = (["model", "effort", "fastMode"] as const).filter((field) => Object.hasOwn(patch, field))
+        if (target !== "project" && !fill && fields.length > 0) {
+          const control = allRuntimes().find((runtime) => runtime.modelHandoff?.status(target.sessionId).preferredModel)?.modelHandoff
+          await control?.prefer?.(target.sessionId, fields)
+        }
+        return sendJson(res, 200, config)
       }
 
       next()

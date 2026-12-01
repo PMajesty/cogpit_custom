@@ -3,6 +3,7 @@ import { EventEmitter } from "node:events"
 import { PassThrough } from "node:stream"
 import { createInterface } from "node:readline"
 import { beforeEach, describe, expect, it, vi } from "vitest"
+vi.mock("../../lib/sessionOrigins", () => ({ sessionOrigin: vi.fn(async () => null) }))
 import { descriptorFor } from "../../../shared/session/agent-descriptors"
 
 const mocks = vi.hoisted(() => ({
@@ -31,7 +32,7 @@ vi.mock("../../agents/index", () => ({
   }),
 }))
 vi.mock("../../agents/codexAppServer", () => ({
-  codexAppServer: { startThread: mocks.startThread, waitForCompletion: () => new Promise(() => {}) },
+  codexAppServer: { startThread: mocks.startThread, waitForCompletion: () => new Promise(() => {}), subscribe: () => () => {}, getActiveTurnId: () => undefined },
   CODEX_CLIENT_CAPABILITIES: { experimentalApi: false },
 }))
 vi.mock("../../agents/codexExecution", () => ({
@@ -253,7 +254,10 @@ describe("app-server launch", () => {
 
 describe("context limit changes on existing threads", () => {
   it("reloads only changed limits and keeps changes pending while a turn is steered", async () => {
-    mocks.startThread.mockResolvedValue({ thread: { id: "context-thread", path: mocks.filePath }, turnId: "first" })
+    mocks.startThread.mockImplementation(async (_client, options) => {
+      await options.onThreadReady?.({ thread: { id: "context-thread", path: mocks.filePath }, model: "primary" })
+      return { thread: { id: "context-thread", path: mocks.filePath }, turnId: "first" }
+    })
     mocks.continueThread.mockResolvedValue({ action: "started", turnId: "next" })
     await codexRuntime.start({ dirName: "project", cwd: "/project", contextWindowTokens: 200000 })
     await codexRuntime.send("context-thread", { cwd: "/project", message: "same", contextWindowTokens: 200000 })

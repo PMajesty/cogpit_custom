@@ -55,6 +55,39 @@ This is a source snapshot, not an installer release. The upstream release/update
 
 ## Validation and known limits
 
-The targeted UI, parser, sidebar, notification, attachment and session-state checks passed (438 tests across 16 suites). App/server production typechecks and the Electron production build passed. Live local checks confirmed the three screenshot attachments used lazy 512-pixel previews, dark message backgrounds, project grouping, activity badges, and hidden goal-context text. A cold Porter reload kept visible message positions within roughly one pixel after the settling screen; a warm switch still had a small initial placement adjustment.
+Native Codex chats now support temporary model handoffs from a live assistant
+`TASK_REFUSED` prefix to GPT-6.1 Sol. The composer exposes the per-chat switch,
+status and a manual continuation action. The preferred model is restored for
+the next turn; active-turn overrides and native future defaults are separate.
+The implementation needs Codex 0.172.0's experimental turn-settings API and
+enables its `step_model_switching` feature for the controlled thread. Unsupported
+or rejected requests are shown as errors rather than silently retried.
 
-The full root test command could not finish its prerequisites because Cargo is absent from the current shell. The separate memory-package suite reported Windows file-lock cleanup failures (`EBUSY`) and path-related assertions. The upstream agent-vocabulary ratchet also flags this fork's Codex-specific integration outside the original agent layer; the dependency-architecture check passes. Those wider checks are not green; no Rust code was changed. A complete cross-platform validation and multi-day soak test have not been performed. Native schema changes and future upstream upgrades require review.
+The prefix matcher does not scan history, tool output or other chats. No model
+classifier runs, no transcript or workspace rollback occurs, and no safety or
+permission instructions are removed. A handoff receipt prevents blind retries
+after uncertain submission. Three consecutive automatic handoffs stop routing
+until user input. Child-agent, named-account and legacy `codex exec` sessions
+are excluded. A model-picker change updates future native goal turns and the
+restoration target without interrupting the current temporary segment.
+
+To run the native loopback contract tests, set `COGPIT_NATIVE_CODEX` to the
+installed native Codex executable and run
+`bun x vitest run server/__tests__/agents/codexHandoff.native.test.ts`.
+The fixture isolates CODEX_HOME and uses a local model endpoint; no model tokens
+are purchased. Ordinary unit tests do not require a Codex installation.
+
+The root suite and the separate memory-package suite pass on Windows. The
+agent-vocabulary and dependency-architecture checks pass; native sidebar,
+attachment and message parsing helpers live in their agent-specific layers.
+Windows test fixtures use platform-correct paths, locale-aware display checks
+and release SQLite statements before removing temporary databases.
+
+Native handoff tests run the real Codex executable against a local deterministic
+model endpoint. They cover active and completed turns, return to the primary
+model, a loaded skill, native goals, compaction and cold resume. They verify the
+protocol rather than a real model's willingness to emit the marker. Marker
+detection remains best-effort, and the manual continuation action is available
+when a model omits it. Cross-platform execution and a multi-day soak test have
+not been performed. Native schema changes and future upstream upgrades require
+review.

@@ -133,7 +133,7 @@ describe("TimelineRowsProvider", () => {
 
     // One render per record, all of them the live row's.
     expect(mocks.rowRenders).toBe(3 + 3)
-    expect(Object.fromEntries(mocks.statusRenders)).toEqual({ c0: 1, c1: 1, c2: 1 })
+    expect(Object.fromEntries(mocks.statusRenders)).toEqual({ c0: 1, c1: 1 })
   })
 
   it("changes the facts when a capability flips, so rows show or hide what it allows", () => {

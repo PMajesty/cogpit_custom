@@ -2,6 +2,7 @@ import { app, BrowserWindow, ipcMain, net } from "electron"
 import pkg from "electron-updater"
 const { autoUpdater } = pkg
 import { join } from "node:path"
+import { NATIVE_NAVIGATION_ENV } from "../shared/session/agent-descriptors"
 import { readFileSync, existsSync } from "node:fs"
 import { DEFAULT_FEED_URL, fetchFeed, isNewer, pickMacArchive } from "./updateFeed.ts"
 import { replaceableAppPath, stageMacUpdate, swapAfterExit, type StagedMacUpdate } from "./macBundleUpdate.ts"
@@ -117,7 +118,7 @@ function startNotifier(feedUrl: string): () => Promise<unknown> {
 export function initUpdater(): void {
   ipcMain.handle("update:get-state", () => state)
   // This local navigation build is restored or updated explicitly with its backup.
-  if (process.env.COGPIT_CODEX_SIDEBAR === "1") return
+  if (process.env[NATIVE_NAVIGATION_ENV] === "1") return
   if (!app.isPackaged) return
 
   // Points every installer at a generic feed instead of the GitHub release, e.g. a mirror or a local QA server.

@@ -1,5 +1,23 @@
 # Cogpit sessions
 
+## Temporary model handoff
+
+For native Codex root chats controlled by Cogpit, the composer has an Automatic
+model handoff switch and a Continue with fallback action. A deliberate
+`TASK_REFUSED` assistant-message prefix can temporarily select GPT-6.1 Sol.
+The original model remains the preferred model for the next turn, including
+native goal continuations. The generated continuation is labelled as a Cogpit
+message. History and workspace changes are retained.
+Changing the model picker updates the preferred model for future turns without
+interrupting the current temporary segment.
+
+Finish the current task segment and its checks before yielding. Preserve active
+skills (including their selected levels), permissions and the existing goal;
+do not reset a goal or mark it complete just to return to the preferred model.
+Questions keep the temporary segment open. User input and Stop take precedence.
+The marker is best-effort model output, not a guarantee of refusal detection.
+Activation can remain pending until an existing chat is safely resumed.
+
 Use `cogpit-session`; it is on PATH inside Cogpit. Outside Cogpit, use
 `~/.cogpit/bin/cogpit-session`. The server must be running. Run
 `cogpit-session help` for flags and advanced commands.

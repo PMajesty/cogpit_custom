@@ -469,10 +469,10 @@ describe("session lifecycle routes", () => {
       const { req, res, next } = createMockReqRes("POST", "/api/kill-all")
       handler(req as never, res as never, next)
 
-      expect(mockCodexAppServer.interruptTurn.mock.calls).toEqual([
+      await vi.waitFor(() => expect(mockCodexAppServer.interruptTurn.mock.calls).toEqual([
         ["thread-parent", "turn-parent"],
         ["thread-child", "turn-child"],
-      ])
+      ]))
       expect(legacy.kill).not.toHaveBeenCalled()
       expect(res.end).not.toHaveBeenCalled()
 

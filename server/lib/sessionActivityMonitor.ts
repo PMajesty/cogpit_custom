@@ -6,6 +6,7 @@ import { sessionParents } from "./sessionOrigins"
 import { projectDirToReadableName, shortNameFromPath } from "./projectNames"
 import {
   descriptorFor,
+  NATIVE_NAVIGATION_ENV,
   projectDirNameFor,
   type AgentKind,
 } from "../../shared/session/agent-descriptors"
@@ -108,9 +109,9 @@ async function sweep(): Promise<void> {
   }
 
   const notifiable = snapshots.map(session => {
-    if (session.status !== "deferred" || session.agentKind !== "codex" || process.env.COGPIT_CODEX_SIDEBAR !== "1") return session
+    if (session.status !== "deferred" || descriptorFor(session.agentKind).capabilities.goals !== "thread-api" || process.env[NATIVE_NAVIGATION_ENV] !== "1") return session
     const id = session.threadId
-    const runtime = runtimeFor("codex", session.instanceId)
+    const runtime = runtimeFor(session.agentKind, session.instanceId)
     const blocked = id && (runtime.listPendingApprovals(id).length || runtime.listPendingQuestions(id).length || runtime.listPendingPlans?.(id).length)
     return blocked ? session : { ...session, status: "processing" as const }
   })

@@ -12,9 +12,14 @@
  */
 
 import { beforeEach, describe, expect, it, vi } from "vitest"
+import type { ModelOption } from "../../agents/modelCatalog"
+vi.mock("../../lib/sessionOrigins", () => ({ sessionOrigin: vi.fn(async () => null) }))
 
-const { codex, execution } = vi.hoisted(() => ({
+const { codex, execution, stored, fetchModels } = vi.hoisted(() => ({
+  fetchModels: vi.fn<() => Promise<ModelOption[] | null>>(),
+  stored: { config: {} as Record<string, unknown> },
   codex: {
+    call: vi.fn(async (_method: string, _params?: unknown) => ({} as unknown)),
     listPendingApprovals: vi.fn(() => [] as unknown[]),
     listApprovalThreadIds: vi.fn(() => [] as string[]),
     respondApproval: vi.fn(async () => {}),
@@ -26,6 +31,11 @@ const { codex, execution } = vi.hoisted(() => ({
     shutdown: vi.fn(async () => {}),
   },
   execution: {
+    resumeCodexContext: vi.fn(async (_client: unknown, id: string, options: { onThreadReady?: (response: Record<string, unknown>) => unknown }) => {
+      const response = { thread: { id }, model: "gpt-6.1-sol" }
+      await options.onThreadReady?.(response)
+      return response
+    }),
     continueCodexExecution: vi.fn(async () => ({
       action: "started" as const,
       threadId: "thread-1",
@@ -40,11 +50,18 @@ vi.mock("../../agents/codexAppServer", () => ({
   CODEX_CLIENT_CAPABILITIES: { experimentalApi: false },
 }))
 vi.mock("../../agents/codexExecution", () => ({
+  resumeCodexContext: execution.resumeCodexContext,
   continueCodexExecution: execution.continueCodexExecution,
   startCodexExecution: vi.fn(),
   getCodexThreadIdentity: vi.fn(() => null),
   isCodexAppServerUnavailable: vi.fn(() => false),
 }))
+vi.mock("../../lib/sessionConfigStore", () => ({
+  sessionConfigKey: (id: string) => id,
+  readSessionConfig: async () => stored.config,
+  updateSessionConfig: async (_id: string, change: (value: Record<string, unknown>) => Record<string, unknown>) => { stored.config = { ...stored.config, ...change(stored.config) }; return { config: stored.config } },
+}))
+vi.mock("../../agents/codexModels", () => ({ fetchCodexModels: fetchModels }))
 vi.mock("../../processRegistry", () => ({
   activeProcesses: new Map(),
   persistentSessions: new Map(),
@@ -131,11 +148,80 @@ const fullAccess = {
   effort: "high",
   fastMode: true,
 }
+const modelCatalog: ModelOption[] = [
+  { value: "", label: "Default", isDefault: true, resolvedModel: "primary", defaultReasoningEffort: "xhigh" },
+  { value: "primary", label: "Primary", isDefault: true, defaultReasoningEffort: "xhigh" },
+  { value: "gpt-6.1-sol", label: "Sol", defaultReasoningEffort: "high", supportedReasoningEfforts: [], serviceTiers: [] },
+]
 
 beforeEach(async () => {
   await codexRuntime.shutdown()
   vi.clearAllMocks()
+  fetchModels.mockReset().mockResolvedValue(modelCatalog)
+  stored.config = {}
+  codex.call.mockImplementation(async (method) => method === "turn/start" ? { turn: { id: "cold-answer" } } : {})
   codexQuestions.clear("thread-1")
+})
+
+describe("restored temporary question answers", () => {
+  async function attach() {
+    stored.config = { modelHandoffReceipt: { phase: "waiting", sourceTurnId: "source", sourceItemId: "item", fallbackTurnId: "asking", fallbackTurnIds: ["asking"], preferred: { model: "primary", effort: "xhigh", serviceTier: "priority" } } }
+    await codexRuntime.send("cold-thread", { message: "yes", commandId: "durable-answer", answerQuestion: { instanceId: "default", sessionId: "cold-thread", requestId: "question", turnId: "asking" } })
+  }
+
+  it("keeps untouched native model and speed on an effort-only config write", async () => {
+    await attach()
+    stored.config = { ...stored.config, effort: "high" }
+    await codexRuntime.modelHandoff!.prefer!("cold-thread", ["effort"])
+    expect(codex.call).toHaveBeenLastCalledWith("thread/settings/update", { threadId: "cold-thread", model: "primary", effort: "high", serviceTier: "priority" })
+  })
+
+  it("serializes overlapping picker updates and applies the latest durable value", async () => {
+    await attach()
+    let release!: (models: ModelOption[]) => void
+    fetchModels.mockImplementationOnce(() => new Promise((resolve) => { release = resolve }))
+    stored.config = { ...stored.config, model: "choice-a" }
+    const first = codexRuntime.modelHandoff!.prefer!("cold-thread", ["model"])
+    await vi.waitFor(() => expect(release).toBeTypeOf("function"))
+    stored.config = { ...stored.config, model: "choice-b", effort: "high" }
+    const second = codexRuntime.modelHandoff!.prefer!("cold-thread", ["model", "effort"])
+    release(modelCatalog)
+    await Promise.all([first, second])
+    expect(codex.call).toHaveBeenLastCalledWith("thread/settings/update", { threadId: "cold-thread", model: "choice-b", effort: "high", serviceTier: "priority" })
+    expect(codexRuntime.modelHandoff!.status("cold-thread").preferredModel).toBe("choice-b")
+  })
+
+  it("rejects an effort reset when the catalog is unavailable and allows retry", async () => {
+    await attach()
+    stored.config = { ...stored.config, effort: "high" }
+    await codexRuntime.modelHandoff!.prefer!("cold-thread", ["effort"])
+    delete stored.config.effort
+    const calls = codex.call.mock.calls.length
+    fetchModels.mockResolvedValueOnce(null)
+    await expect(codexRuntime.modelHandoff!.prefer!("cold-thread", ["effort"])).rejects.toThrow("default reasoning effort could not be resolved")
+    expect(codex.call).toHaveBeenCalledTimes(calls)
+    await codexRuntime.modelHandoff!.prefer!("cold-thread", ["effort"])
+    expect(codex.call).toHaveBeenLastCalledWith("thread/settings/update", { threadId: "cold-thread", model: "primary", effort: "xhigh", serviceTier: "priority" })
+  })
+  it("loads a waiting receipt before selecting the answer model", async () => {
+    stored.config = { modelHandoffReceipt: { phase: "waiting", sourceTurnId: "source", sourceItemId: "item", fallbackTurnId: "asking", fallbackTurnIds: ["asking"], preferred: { model: "primary", effort: "xhigh" } } }
+    const result = await codexRuntime.send("cold-thread", { message: "yes", commandId: "durable-answer", answerQuestion: { instanceId: "default", sessionId: "cold-thread", requestId: "question", turnId: "asking" } })
+    expect(result).toEqual({ delivery: "started", turnId: "cold-answer" })
+    expect(codex.call).toHaveBeenCalledWith("turn/start", expect.objectContaining({ model: "gpt-6.1-sol", clientUserMessageId: "durable-answer" }))
+    expect(codex.call).toHaveBeenLastCalledWith("thread/decrement_elicitation", expect.anything())
+    expect(execution.continueCodexExecution).not.toHaveBeenCalled()
+    stored.config = { ...stored.config, model: "", effort: "high" }
+    await codexRuntime.modelHandoff!.prefer!("cold-thread", ["model", "effort"])
+    expect(codex.call).toHaveBeenLastCalledWith("thread/settings/update", { threadId: "cold-thread", model: "primary", effort: "high", serviceTier: null })
+    expect(stored.config.modelHandoffReceipt).toMatchObject({ preferred: { model: "primary", effort: "high" } })
+  })
+
+  it("preserves ownership metadata on the direct-answer route", async () => {
+    ask([{ title: "Which month?" }])
+    const accepted = await codexRuntime.answerQuestion("thread-1", "call-q", { "Which month?": "June" })
+    expect(accepted?.message?.answerQuestion).toEqual(accepted?.durableQuestion)
+    expect(accepted?.message?.answerQuestion?.turnId).toBe("turn-1")
+  })
 })
 
 describe("codexRuntime.listPendingQuestions", () => {

@@ -39,6 +39,7 @@ export interface SessionHost {
 }
 
 export interface HostCreateInput {
+  parentSessionId?: string
   req?: IncomingMessage
   instanceId?: string
   /** An absolute path on the host. */
@@ -58,6 +59,7 @@ export interface HostCreateInput {
 /** The start request both hosts send, less how each makes retries safe. */
 export function startFields(input: HostCreateInput) {
   return {
+    ...(input.parentSessionId ? { parentSessionId: input.parentSessionId } : {}),
     cwd: input.cwd,
     agent: input.agent,
     instanceId: input.instanceId,

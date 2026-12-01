@@ -375,6 +375,7 @@ async function newCommand(inv: CliInvocation, rest: string[]): Promise<CliOutput
   }
   const sent = handingOver ? await sendOnce(inv, host, args.values.get("name") ?? message, sendOptions) : undefined
   const started = await host.create({
+    ...(inv.callerSessionId ? { parentSessionId: inv.callerSessionId } : {}),
     cwd: sent?.remoteCwd ?? (host.remote ? cwdFlag! : localCwd(inv, cwdFlag)),
     agent: agent as AgentKind | undefined,
     ...(args.values.has("instance") ? { instanceId: args.values.get("instance") } : {}),

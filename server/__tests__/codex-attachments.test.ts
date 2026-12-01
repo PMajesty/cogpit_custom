@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest"
 vi.mock("../config", () => ({ getConfig: () => ({ networkAccess: false }), getDataRoot: () => "" }))
-import { withinRoot } from "../routes/codex-attachments"
+import { withinRoot } from "../routes/codex-threads/attachments"
 
 describe("local attachment boundaries", () => {
   it("accepts children but rejects parent traversal and similarly named siblings", () => {

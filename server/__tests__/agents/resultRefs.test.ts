@@ -85,7 +85,7 @@ describe("result projection v1", () => {
       JSON.stringify({ type: "session_meta", timestamp: "2024-01-01T00:00:00.000Z", payload: { id: "codex-session", cli_version: "1.2.3", cwd: "/repo", git: { branch: "main" } } }),
       JSON.stringify({ type: "event_msg", timestamp: "2024-01-01T00:00:02.000Z", payload: { type: "user_message", message: "go" } }),
       call("enveloped"), output("enveloped", JSON.stringify({ output: BIG, metadata: { exit_code: 1 } })),
-      call("plain"), output("plain", `${BIG}\nProcess exited with code 2`),
+      call("plain"), output("plain", `Process exited with code 2\nOutput:\n${BIG}`),
       call("script"), output("script", `Script failed\n${BIG}`),
       call("image"), JSON.stringify({ type: "response_item", timestamp: "2024-01-01T00:00:04.000Z", payload: { type: "function_call_output", call_id: "image", output: [{ type: "input_text", text: "shot" }, { type: "input_image", image_url: `data:image/png;base64,${BIG_IMAGE}` }] } }),
       JSON.stringify({ type: "event_msg", timestamp: "2024-01-01T00:00:04.500Z", payload: { type: "exec_command_end", call_id: "plain", aggregated_output: BIG, exit_code: 2 } }),
@@ -94,7 +94,8 @@ describe("result projection v1", () => {
     const [enveloped, plain, script, image] = calls(light)
     expect(readElided(image!.resultImages![0]!.source.data)?.stub).toMatchObject({ kind: "image", bytes: BIG_IMAGE.length })
     expect(enveloped).toMatchObject({ isError: true, resultRef: { bytes: Buffer.byteLength(BIG) } })
-    expect(plain).toMatchObject({ isError: true, resultRef: expect.any(Object) })
+    expect(plain).toMatchObject({ isError: true })
+    expect(plain!.resultRef).toBeUndefined()
     expect(plain!.result).toContain("Process exited with code 2")
     // Its status line would no longer open the output, so it travels whole.
     expect(script!.resultRef).toBeUndefined()

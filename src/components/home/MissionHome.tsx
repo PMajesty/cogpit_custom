@@ -12,8 +12,7 @@ import { sessionGroupKey, sessionTitle } from "@/components/LiveSessions/session
 import type { ActiveSessionInfo } from "@/components/LiveSessions/types"
 import { usePendingHumanInput } from "@/contexts/PendingHumanInputContext"
 import { useSessionInventory } from "@/contexts/SessionInventoryContext"
-import { useCodexSidebar } from "@/hooks/useCodexSidebar"
-import { codexProjectFor, codexSidebarSessions } from "@/components/LiveSessions/codexSidebarGroups"
+import { useNativeSidebar, nativeProjectFor, nativeSidebarSessions } from "@/lib/agents/nativeNavigation"
 import { useAgentCheck } from "@/hooks/useAgentCheck"
 import { useListedPermissions } from "@/hooks/useListedPermissions"
 import { useProjectNames } from "@/hooks/useProjectNames"
@@ -81,8 +80,8 @@ export function MissionHome({ onOpenSession, onBrowseProjects, start, freshInsta
   const permissionsOf = useListedPermissions()
   const [query, setQuery] = useState("")
   const searchRef = useRef<HTMLInputElement>(null)
-  const nativeSidebar = useCodexSidebar()
-  const sessions = useMemo(() => nativeSidebar ? codexSidebarSessions(inventory.sessions, nativeSidebar, false, true) : inventory.sessions.filter((session) => !session.archived), [inventory.sessions, nativeSidebar])
+  const nativeSidebar = useNativeSidebar()
+  const sessions = useMemo(() => nativeSidebar ? nativeSidebarSessions(inventory.sessions, nativeSidebar, false, true) : inventory.sessions.filter((session) => !session.archived), [inventory.sessions, nativeSidebar])
   const byId = useMemo(() => new Map(sessions.map((session) => [session.sessionId, session])), [sessions])
   const pending = useMemo<CrewPendingInput>(() => ({
     awaitingPermission: input.awaitingPermission,
@@ -97,7 +96,7 @@ export function MissionHome({ onOpenSession, onBrowseProjects, start, freshInsta
   }
   const queue = homeQueue(input, sessions, canAnswer)
   const nameOf = (sessionId: string) => crewSessionTitle(sessionId, byId, names)
-  const projectLabel = (session: ActiveSessionInfo) => nativeSidebar ? nativeSidebar.projects.find(project => project.path === codexProjectFor(session, nativeSidebar))?.label ?? "Chats" : projectNames[session.dirName] ?? sessionGroupKey(session)
+  const projectLabel = (session: ActiveSessionInfo) => nativeSidebar ? nativeSidebar.projects.find(project => project.path === nativeProjectFor(session, nativeSidebar))?.label ?? "Chats" : projectNames[session.dirName] ?? sessionGroupKey(session)
   const rows = homeSessionRows(sessions, statusOf)
   const searching = query.trim().length > 0
   const yours = searching

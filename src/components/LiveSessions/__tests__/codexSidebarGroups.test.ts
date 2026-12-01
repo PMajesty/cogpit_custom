@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
-import { codexProjectFor, codexSidebarSessions } from "../codexSidebarGroups"
-import type { CodexSidebarData } from "../../../../shared/contracts/codexSidebar"
+import { codexProjectFor, codexSidebarSessions } from "@/lib/agents/codexSidebarGroups"
+import type { CodexSidebarData } from "../../../../shared/session/codex-sidebar"
 import type { ActiveSessionInfo } from "../types"
 
 const root = "00000000-0000-4000-8000-000000000001"

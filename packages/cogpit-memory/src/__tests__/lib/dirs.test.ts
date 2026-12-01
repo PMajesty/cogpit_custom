@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test"
 import { agentHomeDir } from "../../lib/dirs"
+import { join } from "node:path"
 
 describe("agentHomeDir", () => {
   it("uses the environment variable each CLI publishes", () => {
@@ -14,8 +15,8 @@ describe("agentHomeDir", () => {
   })
 
   it("falls back to the CLI's directory under the user's home", () => {
-    expect(agentHomeDir("copilot", {}, "/Users/me")).toBe("/Users/me/.copilot")
-    expect(agentHomeDir("codex", {}, "/Users/me")).toBe("/Users/me/.codex")
-    expect(agentHomeDir("claude", {}, "/Users/me")).toBe("/Users/me/.claude")
+    expect(agentHomeDir("copilot", {}, "/Users/me")).toBe(join("/Users/me", ".copilot"))
+    expect(agentHomeDir("codex", {}, "/Users/me")).toBe(join("/Users/me", ".codex"))
+    expect(agentHomeDir("claude", {}, "/Users/me")).toBe(join("/Users/me", ".claude"))
   })
 })

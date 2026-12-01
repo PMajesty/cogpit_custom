@@ -5,8 +5,8 @@ import { access, copyFile, mkdir, readFile, realpath, rename, stat } from "node:
 import { homedir } from "node:os"
 import { extname, isAbsolute, join, relative, resolve } from "node:path"
 import { promisify } from "node:util"
-import { getConfig, getDataRoot } from "../config"
-import { sendJson, type UseFn } from "../http"
+import { getConfig, getDataRoot } from "../../config"
+import { sendJson, type UseFn } from "../../http"
 
 const run = promisify(execFile)
 const mime: Record<string, string> = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".gif": "image/gif", ".bmp": "image/bmp" }

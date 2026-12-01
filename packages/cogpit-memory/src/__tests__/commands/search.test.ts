@@ -146,6 +146,7 @@ describe("search command", () => {
   })
 
   afterEach(() => {
+    Bun.gc(true)
     rmSync(tmpDir, { recursive: true, force: true })
   })
 

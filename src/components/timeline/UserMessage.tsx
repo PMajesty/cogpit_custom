@@ -18,10 +18,9 @@ import {
   parseTaskNotifications,
   stripSystemNotificationPreamble,
   stripSystemTags,
-  codexAttachmentContent,
-  codexReplyText,
 } from "@/lib/userMessageContent"
 import { cn } from "@/lib/utils"
+import { nativeAttachmentContent, nativeReplyText, nativeAttachmentUrl } from "@/lib/agents/messagePresentation"
 import { ProcessingIcon } from "@/components/ui/StatusIcons"
 import { TaskNotificationCard } from "./TaskNotificationCard"
 import { DelegatedResultRow } from "./DelegatedResultRow"
@@ -91,8 +90,8 @@ export const UserMessage = memo(function UserMessage({ content, timestamp, onEdi
   // Context the composer attached is read first and kept exactly as saved: the
   // cleanup below is for what agents inject, and runs on the typed text alone.
   const composed = useMemo(() => parseComposerMessage(rawText), [rawText])
-  const attachments = useMemo(() => codexAttachmentContent(composed?.text ?? rawText), [composed, rawText])
-  const outerText = codexReplyText(attachments.text)
+  const attachments = useMemo(() => nativeAttachmentContent(composed?.text ?? rawText), [composed, rawText])
+  const outerText = nativeReplyText(attachments.text)
   const openQuoteSource = useTimelineRowFacts()?.openQuoteSource
   const commandName = useMemo(() => extractCommandName(outerText), [outerText])
   const commandArgs = useMemo(() => extractCommandArgs(outerText), [outerText])
@@ -179,7 +178,7 @@ export const UserMessage = memo(function UserMessage({ content, timestamp, onEdi
       <div className="flex-1 min-w-0">
         {attachments.paths.length > 0 && <div data-message-attachments className="mb-3 flex flex-wrap gap-2">
           {attachments.paths.map((path, index) => {
-            const url = `/api/codex-attachment?path=${encodeURIComponent(path)}`
+            const url = nativeAttachmentUrl(path)
             return <div key={path} className="h-40 w-64 max-w-full overflow-hidden rounded-lg [&>button]:my-0 [&>button]:h-full [&>button]:w-full">
               <LocalImage src={`${url}&full=1`} previewSrc={url} alt={`Attached image ${index + 1}`} id={`attachment-${path}`} maxHeightRem={10} />
             </div>

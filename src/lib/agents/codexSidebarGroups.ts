@@ -1,5 +1,5 @@
-import type { CodexSidebarData } from "../../../shared/contracts/codexSidebar"
-import type { ActiveSessionInfo } from "./types"
+import type { CodexSidebarData } from "../../../shared/session/codex-sidebar"
+import type { ActiveSessionInfo } from "../../components/LiveSessions/types"
 import { projectDirNameFor } from "@/lib/agents"
 
 export function canonicalThreadId(fileName: string, data: CodexSidebarData): string | undefined {

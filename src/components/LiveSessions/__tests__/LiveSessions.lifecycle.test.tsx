@@ -24,6 +24,8 @@ import { __resetEditionUiForTest } from "@/edition/registry"
 import { installStubListFilter } from "@/__tests__/listFilter"
 import { onFolderBrowserRequest } from "@/lib/folders"
 
+vi.mock("@/lib/agents/nativeNavigation", async (original) => ({ ...await original<Record<string, unknown>>(), useNativeSidebar: () => null }))
+
 /**
  * The inventory (fetching, aborting, caching) moved to SessionInventoryProvider
  * so Mission Control can share it. These tests still exercise the same

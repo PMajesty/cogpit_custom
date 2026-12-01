@@ -2,9 +2,9 @@ import { ChevronRight, Folder, Pin, Plus } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { useLocalStorage } from "@/hooks/useLocalStorage"
 import { useDeviceScopedKey } from "@/contexts/DevicePaneContext"
-import type { CodexSidebarData } from "../../../shared/contracts/codexSidebar"
-import { SessionCardList, type SessionListSharedProps } from "./SessionCardList"
-import type { ActiveSessionInfo } from "./types"
+import type { CodexSidebarData } from "../../../shared/session/codex-sidebar"
+import { SessionCardList, type SessionListSharedProps } from "../../components/LiveSessions/SessionCardList"
+import type { ActiveSessionInfo } from "../../components/LiveSessions/types"
 import { canonicalThreadId, codexProjectFor } from "./codexSidebarGroups"
 
 export function CodexProjectList({ data, sessions, onNewFolder, ...props }: SessionListSharedProps & {

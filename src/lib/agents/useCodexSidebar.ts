@@ -1,6 +1,6 @@
 import { useEffect, useSyncExternalStore } from "react"
 import { authFetch } from "@/lib/auth"
-import type { CodexSidebarData } from "../../shared/contracts/codexSidebar"
+import type { CodexSidebarData } from "../../../shared/session/codex-sidebar"
 
 let current: CodexSidebarData | null = null
 let users = 0

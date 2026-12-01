@@ -65,6 +65,7 @@ describe("search and index with an embedding endpoint", () => {
   })
 
   afterEach(() => {
+    Bun.gc(true)
     rmSync(tmpDir, { recursive: true, force: true })
   })
 
@@ -74,7 +75,7 @@ describe("search and index with an embedding endpoint", () => {
       embeddings: { url, model: "fake", dimensions: 16, apiKey: "(set)", queryPrefix: "Q: " },
     })
     const path = join(process.env.COGPIT_MEMORY_DIR!, "config.json")
-    expect(statSync(path).mode & 0o777).toBe(0o600)
+    if (process.platform !== "win32") expect(statSync(path).mode & 0o777).toBe(0o600)
     expect(JSON.parse(readFileSync(path, "utf8")).embeddings.apiKey).toBe("secret")
     expect(await indexConfig({})).toMatchObject({ embeddings: { state: "configured", config: { apiKey: "(set)", minScore: 0.55 } } })
     expect(await indexConfig({ dimensions: 2 })).toEqual({ error: expect.stringContaining("dimensions") })

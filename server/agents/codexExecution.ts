@@ -14,6 +14,7 @@ import { storeFor } from "."
 import { codexSessionConfig } from "./codexSessionConfig"
 import { pluginSkillContext } from "../plugins/skillContext"
 import { uncompressedTranscriptName } from "./transcriptFile"
+import { withRefusalInstruction } from "./codexHandoff"
 
 export interface CodexExecutionClient {
   start(): Promise<unknown>
@@ -49,6 +50,8 @@ export interface CodexExecutionOptions {
   fastMode?: boolean
   beforeFirstTurn?: (identity: { sessionId?: string; cwd: string; nativeWorktree?: boolean }) => Promise<void>
   reloadContextWindow?: boolean
+  automaticHandoff?: boolean
+  onThreadReady?: (response: ThreadResponse) => void | Promise<void>
 }
 
 export interface CodexThreadIdentity {
@@ -159,8 +162,10 @@ async function threadSettings(client: CodexExecutionClient, options: CodexExecut
   const tier = serviceTier(options.fastMode)
   if (tier !== undefined) settings.serviceTier = tier
   const config: JsonObject = { ...await codexSessionConfig(client, options.cwd, sessionId) }
+  if (options.automaticHandoff !== undefined) config["features.step_model_switching"] = true
   const instructions = await pluginSkillContext(options.cwd)
   if (instructions) config.developer_instructions = [config.developer_instructions, instructions].filter(Boolean).join("\n\n")
+  if (options.automaticHandoff) config.developer_instructions = withRefusalInstruction(String(config.developer_instructions ?? ""), true)
   if (options.contextWindowTokens != null) {
     config.model_context_window = options.contextWindowTokens
   }
@@ -242,6 +247,7 @@ export async function startCodexExecution(
   await ensureCodexAppServer(client)
   const input = buildCodexUserInput(options.message, options.images)
   const response = await client.startThread(await threadSettings(client, options))
+  await options.onThreadReady?.(response)
   onThreadStarted?.(response.thread.id)
   await options.beforeFirstTurn?.({ sessionId: response.thread.id, cwd: typeof response.thread.cwd === "string" ? response.thread.cwd : options.cwd })
   const turn = await client.startTurn({
@@ -251,6 +257,14 @@ export async function startCodexExecution(
     ...turnSettings(options),
   })
   return { thread: response.thread, turnId: turn.turn.id, turnModel: startedTurnModel(options, response) }
+}
+
+export async function resumeCodexContext(client: CodexExecutionClient, threadId: string, options: CodexExecutionOptions): Promise<ThreadResponse> {
+  await ensureCodexAppServer(client)
+  if (options.reloadContextWindow && !client.getActiveTurnId(threadId)) await client.call("thread/unsubscribe", { threadId })
+  const resumed = await client.resumeThread(threadId, await threadSettings(client, options, threadId))
+  await options.onThreadReady?.(resumed)
+  return resumed
 }
 
 export async function continueCodexExecution(
@@ -270,12 +284,7 @@ export async function continueCodexExecution(
 
   if (options.onlyWhileRunning) return { action: "busy", threadId }
 
-  if (options.reloadContextWindow) {
-    await client.call("thread/unsubscribe", { threadId })
-  }
-  const resumed = await client.resumeThread(threadId, {
-    ...await threadSettings(client, options, threadId),
-  })
+  const resumed = await resumeCodexContext(client, threadId, options)
   const resumedThreadId = resumed.thread.id || threadId
   const activeTurnId = client.getActiveTurnId(resumedThreadId)
     ?? activeTurnFromThread(resumed.thread)

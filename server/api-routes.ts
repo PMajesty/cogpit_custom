@@ -9,12 +9,13 @@ import { registerPluginRoutes } from "./routes/plugins"
 import { registerViewRoutes } from "./routes/views"
 import { registerLibraryRoutes } from "./routes/library"
 import { registerAgentRuntimeRoutes } from "./routes/agent-runtime"
+import { registerModelHandoffRoutes } from "./routes/model-handoff"
 import { registerCopilotHistoryRoutes } from "./routes/copilot-history"
 import { registerSessionManageRoutes } from "./routes/session-manage"
 import { registerSessionNewRoutes } from "./routes/session-new"
 import { registerSessionSendRoutes } from "./routes/session-send"
 import { registerSessionCommandRoutes } from "./routes/session-commands"
-import { registerCodexThreadRoutes } from "./routes/codex-threads"
+import { registerCodexThreadRoutes, NATIVE_NAVIGATION_ROUTES } from "./routes/codex-threads"
 import { registerConfigBrowserRoutes } from "./routes/config-browser"
 import { registerConfigRoutes } from "./routes/config"
 import { registerTelemetryRoutes } from "./routes/telemetry"
@@ -51,8 +52,6 @@ import { registerPerformanceRoutes } from "./routes/performance"
 import { registerPermissionRoutes } from "./routes/permissions"
 import { registerPortRoutes } from "./routes/ports"
 import { registerProjectRoutes } from "./routes/projects"
-import { registerCodexSidebarRoutes } from "./routes/codex-sidebar"
-import { registerCodexAttachmentRoutes } from "./routes/codex-attachments"
 import { registerProviderUpdateRoutes } from "./routes/provider-updates"
 import { registerAgentExecutableRoutes } from "./routes/agent-executable"
 import { registerAgentAccountRoutes } from "./routes/agent-accounts"
@@ -126,8 +125,7 @@ export const API_ROUTE_REGISTRY = [
   apiRoute("telemetry", registerTelemetryRoutes),
   apiRoute("edition", registerEditionRoutes),
   apiRoute("projects", registerProjectRoutes),
-  apiRoute("codex-sidebar", registerCodexSidebarRoutes),
-  apiRoute("codex-attachments", registerCodexAttachmentRoutes),
+  ...NATIVE_NAVIGATION_ROUTES.map(({ id, register }) => apiRoute(id, register)),
   apiRoute("session-send", registerSessionSendRoutes),
   apiRoute("session-commands", registerSessionCommandRoutes),
   apiRoute("session-new", registerSessionNewRoutes),
@@ -186,6 +184,7 @@ export const API_ROUTE_REGISTRY = [
   apiRoute("models", registerModelRoutes),
   apiRoute("codex-threads", registerCodexThreadRoutes),
   apiRoute("agent-runtime", registerAgentRuntimeRoutes),
+  apiRoute("model-handoff", registerModelHandoffRoutes),
   apiRoute("provider-updates", registerProviderUpdateRoutes),
   apiRoute("agent-executable", registerAgentExecutableRoutes),
   apiRoute("agent-accounts", registerAgentAccountRoutes),

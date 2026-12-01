@@ -86,6 +86,6 @@ describe("readable payload guards", () => {
 
 describe("formatMinorUnits", () => {
   it("reads extra-usage amounts as minor units", () => {
-    expect(formatMinorUnits(1250, "USD")).toContain("12.50")
+    expect(formatMinorUnits(1250, "USD")).toContain((12.5).toLocaleString(undefined, { minimumFractionDigits: 2 }))
   })
 })

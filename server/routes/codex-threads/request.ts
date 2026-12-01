@@ -9,6 +9,11 @@ import {
 } from "../../agents/codexAppServer"
 import { authorizeSession, type ActivitySessionRef } from "../../edition"
 import { HttpBodyError, readJsonBody, sendJson } from "../../http"
+import { runtimeFor, runtimeForDirName } from "../../agents/runtimes"
+
+export function threadModelHandoff(session: ActivitySessionRef) {
+  return ("agent" in session ? runtimeFor(session.agent) : runtimeForDirName(session.dirName)).modelHandoff
+}
 
 export type CodexThreadClient = Pick<
   CodexAppServer,

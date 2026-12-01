@@ -3,6 +3,7 @@ import { showNotification } from "./desktopNotify"
 import { isDesktopAttended } from "./desktopAttention"
 import { sendPushNotification } from "./pushNotify"
 import { recordNotification } from "./notificationHistory"
+import { NATIVE_NAVIGATION_ENV } from "../../shared/session/agent-descriptors"
 
 /**
  * Fan a notification out to every sink, recording it in history first.
@@ -21,7 +22,7 @@ export function deliverNotification(
 ): void {
   const entry = recordNotification(notification, kind)
   // Finishing a turn stays in history; only real input requests interrupt this desktop.
-  if (process.env.COGPIT_CODEX_SIDEBAR === "1" && kind === "turnComplete") return
+  if (process.env[NATIVE_NAVIGATION_ENV] === "1" && kind === "turnComplete") return
 
   try {
     showNotification(notification.title, notification.body, notification.nav, entry.id)

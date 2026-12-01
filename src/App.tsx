@@ -1,4 +1,5 @@
 import { ConversationComposer } from "@/components/ConversationComposer"
+import { ModelHandoffControl } from "@/components/ModelHandoffControl"
 import { useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback, lazy, Suspense, type ReactNode } from "react"
 import { Loader2, AlertTriangle, RefreshCw } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -1184,6 +1185,7 @@ export default function App() {
     <div className={cn("shrink-0", isMobile && "bg-background")}>
       <DelegatedRequests sessionId={isReadOnlySession ? null : sessionId} />
       <GoalSection />
+      {agentCapabilities.modelHandoff && sessionId && <ModelHandoffControl key={sessionId} sessionId={sessionId} canInteract={!isReadOnlySession && sessionPermissions.canInteract} />}
       <ChatInput
         ref={chatInputRef}
         allowImages={imageInputAvailable}

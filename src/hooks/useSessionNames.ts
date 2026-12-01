@@ -1,5 +1,5 @@
 import { useMemo, useSyncExternalStore } from "react"
-import { useCodexSidebar } from "./useCodexSidebar"
+import { useNativeSidebar } from "@/lib/agents/nativeNavigation"
 import { createNameStore } from "@/lib/nameStore"
 
 interface SessionNamesResult {
@@ -13,7 +13,7 @@ export const rename = store.rename
 
 export function useSessionNames(): SessionNamesResult {
   const names = useSyncExternalStore(store.subscribe, store.getSnapshot)
-  const native = useCodexSidebar()
+  const native = useNativeSidebar()
   const nativeNames = native?.names
   const combined = useMemo(() => ({ ...nativeNames, ...names }), [nativeNames, names])
   return { names: combined, rename }

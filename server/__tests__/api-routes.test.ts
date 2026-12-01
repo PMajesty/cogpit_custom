@@ -83,6 +83,7 @@ const CANONICAL_ROUTE_IDS = [
   "models",
   "codex-threads",
   "agent-runtime",
+  "model-handoff",
   "provider-updates",
   "agent-executable",
   "agent-accounts",
@@ -114,7 +115,7 @@ interface RegistrarCall {
 /** Module namespace whose every export is a spy recording how it was called. */
 function spyNamespace(names: string[], calls: RegistrarCall[]) {
   return Object.fromEntries(
-    names.map((name) => [
+    names.map((name) => name === "NATIVE_NAVIGATION_ROUTES" ? [name, ["codex-sidebar", "codex-attachments"].map((id) => ({ id, register: (...args: unknown[]) => { calls.push({ registrar: id, args }) } }))] : [
       name,
       (...args: unknown[]) => {
         calls.push({ registrar: name, args })

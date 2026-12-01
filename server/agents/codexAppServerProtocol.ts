@@ -187,11 +187,10 @@ export interface ThreadGoalClearResponse extends JsonObject {
 /**
  * Capabilities Cogpit actually implements on the app-server connection.
  *
- * Experimental API opt-in is deliberately off: it is a broad protocol switch,
- * not a declaration for the individual experimental methods Cogpit supports.
- * Stable client requests such as goals remain available without it.
+ * Turn-local model overrides require experimental API opt-in. Unsupported
+ * installations reject those requests; the handoff reports that failure.
  */
 export const CODEX_CLIENT_CAPABILITIES = {
-  experimentalApi: false,
+  experimentalApi: true,
   requestAttestation: false,
 } as const
