@@ -1,4 +1,3 @@
-import { ContextWindowControl } from "./ContextWindowControl"
 import { useId, type ReactNode } from "react"
 import { ExternalLink, Sparkles, Zap } from "lucide-react"
 import { Popover, PopoverTrigger } from "@/components/ui/popover"
@@ -33,8 +32,6 @@ interface ModelPickerProps {
   onEffortChange: (effort: string) => void
   fastTier?: ServiceTierOption
   hideFastMode?: boolean
-  contextWindowTokens?: number | null
-  onContextWindowTokensChange?: (tokens: number | null) => void
   fastModeEnabled?: boolean
   onFastModeEnabledChange?: (enabled: boolean) => void
   ultracodeEnabled?: boolean
@@ -53,8 +50,6 @@ export function ModelPicker({
   selectedEffort,
   effortOptions,
   onEffortChange,
-  contextWindowTokens,
-  onContextWindowTokensChange,
   fastTier,
   hideFastMode = false,
   fastModeEnabled = false,
@@ -78,7 +73,6 @@ export function ModelPicker({
   // model lacks it, so switching models explains what changed instead of
   // silently dropping a control.
   const showEffort = capabilities.reasoningEffort
-  const showContext = capabilities.configurableContextWindow && !!onContextWindowTokensChange
   const showFast = capabilities.fastTier && !hideFastMode
   const showUltracode = capabilities.ultracode
   const fastAvailable = !!fastTier && !!onFastModeEnabledChange
@@ -168,11 +162,8 @@ export function ModelPicker({
           <div className="flex min-h-0 flex-col p-1.5">
             <div className="flex items-center justify-between gap-2 pr-0.5">
               <PickerSectionLabel id={modelLabelId}>Model</PickerSectionLabel>
-              {(showContext || showFast || showUltracode) && (
+              {(showFast || showUltracode) && (
                 <div className="flex items-center gap-1">
-                  {showContext && (
-                    <ContextWindowControl value={contextWindowTokens ?? null} onChange={onContextWindowTokensChange!} />
-                  )}
                   {showFast && (
                     <ModeToggle
                       label="Fast mode"

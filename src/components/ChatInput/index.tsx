@@ -1,5 +1,5 @@
 import { useState, useSyncExternalStore, useLayoutEffect, useRef, useCallback, useEffect, useMemo, memo, useImperativeHandle, forwardRef, type ReactNode } from "react"
-import { Sparkles, X } from "lucide-react"
+import { Loader2, Sparkles, X } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { useOpenSession, useSessionChatContext, useSessionControls } from "@/contexts/SessionContext"
 import { SlashSuggestions } from "@/components/SlashSuggestions"
@@ -173,6 +173,7 @@ const ScopedChatInput = forwardRef<ChatInputHandle, ChatInputProps & { scope: st
   const {
     sessionSource,
     isLive,
+    isCompacting,
     actions: { handleEditConfig: onEditConfig },
     pendingInteraction,
     permissionRequests,
@@ -650,6 +651,10 @@ const ScopedChatInput = forwardRef<ChatInputHandle, ChatInputProps & { scope: st
           </div>
         )}
 
+        {isCompacting && <div role="status" aria-live="polite" className="mb-2 flex items-center gap-2 rounded-lg border border-info/35 bg-info/10 px-3 py-2 text-sm text-foreground">
+          <Loader2 className="size-4 shrink-0 animate-spin text-info" aria-hidden />
+          <span><strong className="font-medium">Compacting context…</strong><span className="ml-1 text-xs text-muted-foreground">Condensing earlier messages before continuing.</span></span>
+        </div>}
         <ImageThumbnails
           images={images}
           altFor={(img, i) => img.contextId ? `Capture for ${context.find((item) => item.id === img.contextId)?.kind === "browser" ? "browser annotation" : "context"} ${i + 1}` : `Upload ${i + 1}`}

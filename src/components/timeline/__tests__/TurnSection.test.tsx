@@ -337,7 +337,7 @@ describe("TurnSection prompts", () => {
 
     const [bubble] = bubblesOf(container)
     expect(bubble).toHaveAttribute("data-reader-prompt", "prompt")
-    expect(bubble).toHaveClass("ml-auto", "rounded-2xl", "bg-muted")
+    expect(bubble).toHaveClass("ml-auto", "rounded-2xl", "bg-prompt-surface")
     expect(bubble).toHaveTextContent("Do the thing")
     expect(container.querySelector("time")).toHaveAttribute("datetime", turn.timestamp)
     expect(screen.getByRole("button", { name: "Restore" })).toBeInTheDocument()
@@ -419,7 +419,26 @@ describe("TurnSection prompts", () => {
     expect(screen.queryByRole("button", { name: "Restore" })).toBeNull()
   })
 
-  it("shows a prompt sent mid-turn as the reader's bubble, labelled as queued", () => {
+  it("renders goal pause and resume as session events without internal tags", () => {
+    const { container } = render(<TurnSection turn={{ ...turn, userMessage: '<codex_internal_context source="user_goal">User set goal status: "paused".</codex_internal_context>', contentBlocks: [
+      { kind: "queued_prompt", content: '<codex_internal_context source="user_goal">User set goal status: "active".</codex_internal_context>', timestamp: "2026-08-19T12:00:01.000Z" },
+    ] }} index={0} turnKey="turn" isLast={true} />, { wrapper })
+    expect(container.querySelectorAll("[data-session-event]")).toHaveLength(2)
+    expect(screen.getByText("Goal paused")).toBeInTheDocument()
+    expect(screen.getByText("Goal resumed")).toBeInTheDocument()
+    expect(container.textContent).not.toContain("codex_internal_context")
+    expect(bubblesOf(container)).toEqual([])
+  })
+
+  it("renders a screenshot sent mid-turn using the lazy image preview", () => {
+    render(<TurnSection turn={{ ...turn, contentBlocks: [{ kind: "queued_prompt", content: "Check this", images: [
+      { type: "image", source: { type: "base64", media_type: "image/png", data: "eA==" } },
+    ], timestamp: "2026-08-19T12:00:01.000Z" }] }} index={0} turnKey="turn" isLast={true} />, { wrapper })
+    expect(screen.getByRole("img", { name: "Attachment 1" })).toHaveAttribute("loading", "lazy")
+    expect(screen.getByText("Check this")).toBeInTheDocument()
+  })
+
+  it("shows a prompt sent mid-turn as the reader's bubble, labelled as sent", () => {
     const queuedTurn: Turn = {
       ...turn,
       id: "turn-queued",
@@ -435,7 +454,7 @@ describe("TurnSection prompts", () => {
 
     expect(screen.getByText("Sent while it was working")).toBeInTheDocument()
     const queued = bubblesOf(container).find((bubble) => bubble.dataset.readerPrompt === "1")
-    expect(queued).toHaveClass("ml-auto", "bg-muted")
+    expect(queued).toHaveClass("ml-auto", "bg-prompt-surface")
     expect(queued).toHaveTextContent("Also check mobile")
   })
 

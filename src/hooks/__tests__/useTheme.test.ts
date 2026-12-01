@@ -58,7 +58,7 @@ describe("useTheme outside a machine's pane (a shared session)", () => {
     expect(document.querySelector('meta[name="theme-color"]')).toHaveAttribute("content", "#ffffff")
     act(() => result.current.setPreview("layered"))
     expect(document.documentElement.style.colorScheme).toBe("dark")
-    expect(document.querySelector('meta[name="theme-color"]')).toHaveAttribute("content", "#000000")
+    expect(document.querySelector('meta[name="theme-color"]')).toHaveAttribute("content", "#171717")
     act(() => result.current.setPreview(null))
     expect(document.documentElement).not.toHaveClass("dark")
   })

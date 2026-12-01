@@ -258,6 +258,9 @@ describe("FloatingChrome", () => {
     expect(strip).toBeInTheDocument()
     expect(strip).toHaveClass("z-10")
     expect(titleRow).toHaveClass("z-30")
+    expect(titleRow).toHaveClass("electron-drag", "window-inset-end")
+    // Broad no-drag wrappers erase the empty space around actual controls.
+    expect(titleRow?.querySelector(".electron-no-drag")).toBeNull()
     expect(strip?.parentElement).toBe(titleRow?.parentElement)
     expect(strip?.compareDocumentPosition(titleRow as Node))
       .toBe(Node.DOCUMENT_POSITION_FOLLOWING)

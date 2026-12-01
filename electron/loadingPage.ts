@@ -16,7 +16,7 @@ export function loadingPageUrl(markSvg: string | null): string {
   html, body { height: 100%; margin: 0; }
   body {
     display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px;
-    background: #09090b; color: #a1a1aa;
+    background: #171717; color: #b3b3b3;
     font: 14px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
     -webkit-app-region: drag; user-select: none;
   }

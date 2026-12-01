@@ -6,6 +6,8 @@ import { getUserMessageText } from "../../shared/session/parser"
 import { descriptorFor } from "../../shared/session/agent-descriptors"
 import { conversationStateFor, EMPTY_CONVERSATION } from "@/lib/conversationState"
 import { UserMessage } from "@/components/timeline/UserMessage"
+import { nativePromptFraming } from "@/lib/agents/messagePresentation"
+import { NoticeLine } from "@/components/timeline/NoticeLine"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
 import { cn } from "@/lib/utils"
@@ -16,10 +18,6 @@ const NO_TURNS: Turn[] = []
 const NOT_STARTED = new Set<CommandReceipt["state"]>(["queued", "held", "dispatching", "delivered"])
 const CLOCK_SKEW_MS = 2000
 
-function isStartedAs(turn: Turn, command: CommandReceipt): boolean {
-  return getUserMessageText(turn.userMessage).trim() === (command.message ?? "").trim()
-}
-
 /**
  * Commands that have not yet appeared as turns. A delivered command stays
  * until the transcript shows its turn, which can arrive before the queue's
@@ -27,15 +25,27 @@ function isStartedAs(turn: Turn, command: CommandReceipt): boolean {
  * A held command always stays: it blocks the queue until someone resumes it.
  */
 export function waitingCommands(commands: CommandReceipt[], turns: Turn[]): CommandReceipt[] {
-  const shown = new Set<number>()
+  const shown = new Set<string>()
   return commands
     .filter((command) => NOT_STARTED.has(command.state) && command.delivery !== "steered" && (command.intent !== "steer" || command.state === "queued" || command.state === "held"))
     .sort((a, b) => a.position - b.position)
     .filter((command) => {
       if (command.state === "held") return true
+      const matches = (key: string, text: string, timestamp: string | undefined) => {
+        if (shown.has(key) || text.trim() !== (command.message ?? "").trim()) return false
+        const time = Date.parse(timestamp ?? "")
+        if (!Number.isFinite(time) || time < command.createdAt - CLOCK_SKEW_MS) return false
+        shown.add(key)
+        return true
+      }
       for (let i = turns.length - 1; i >= 0; i--) {
+        const turn = turns[i]!
+        for (let b = turn.contentBlocks.length - 1; b >= 0; b--) {
+          const block = turn.contentBlocks[b]!
+          if (block.kind === "queued_prompt" && matches(`${i}:${b}`, block.content, block.timestamp)) return false
+        }
+        if (matches(`${i}:prompt`, getUserMessageText(turn.userMessage), turn.timestamp)) return false
         if (Date.parse(turns[i]!.timestamp) < command.createdAt - CLOCK_SKEW_MS) break
-        if (!shown.has(i) && isStartedAs(turns[i]!, command)) { shown.add(i); return false }
       }
       return true
     })
@@ -52,13 +62,17 @@ function occurrenceKeys(messages: string[]): string[] {
 }
 
 function QueuedMessage({ message, actions, editor, error, label }: { message: string; actions?: ReactNode; editor?: ReactNode; error?: string; label?: string }) {
+  const source = nativePromptFraming(message)
+  if (!editor && source?.kind === "silent") return null
   return (
     <div className="group/queued rounded-lg border border-dashed border-border bg-prompt-surface p-3 transition-colors focus-within:border-ring">
       {label && <div className="mb-1 text-xs text-muted-foreground">{label}</div>}
       {editor ?? (
         <div className="flex items-start gap-3">
           <div className="min-w-0 flex-1">
-            <UserMessage content={message} timestamp="" />
+            {source?.kind === "system"
+              ? <NoticeLine content={`${source.title}\n${source.body}`} level="notice" />
+              : <UserMessage content={message} timestamp="" />}
           </div>
           {/* Delayed so a message the agent picks up right away never flashes its controls. */}
           {actions && (

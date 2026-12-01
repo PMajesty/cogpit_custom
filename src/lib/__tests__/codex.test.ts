@@ -1542,6 +1542,23 @@ describe("parseCodexSession", () => {
     ])
   })
 
+  it.each(["Look at this screenshot", ""])("keeps mid-turn input images with prompt text %j", (text) => {
+    const session = parseCodexSession([
+      sessionMeta(), turnContext(), userMessage("Start work"), assistantMessage("Working"),
+      JSON.stringify({ type: "response_item", timestamp: "2024-01-01T00:01:00.000Z", payload: {
+        type: "message", role: "user", content: [
+          { type: "input_text", text },
+          { type: "input_image", image_url: "data:image/webp;base64,d2VicA==" },
+        ],
+      } }),
+      assistantMessage("Received", "2024-01-01T00:01:01.000Z"),
+    ].join("\n"))
+    expect(session.turns).toHaveLength(1)
+    expect(session.turns[0].contentBlocks).toContainEqual({ kind: "queued_prompt", content: text,
+      images: [{ type: "image", source: { type: "base64", media_type: "image/webp", data: "d2VicA==" } }],
+      timestamp: "2024-01-01T00:01:00.000Z" })
+  })
+
   it("reads input_image blocks when a Codex response item is the only user record", () => {
     const text = [
       sessionMeta(),

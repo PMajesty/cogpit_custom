@@ -131,10 +131,10 @@ export const FloatingChrome = memo(function FloatingChrome({
         aria-hidden
         className="pointer-events-none absolute inset-x-0 top-0 z-20 h-16 bg-gradient-to-b from-background from-50% to-transparent"
       />
-      <div className="pointer-events-none absolute inset-x-0 top-0 z-30 flex items-start justify-between gap-3 px-2 pt-2">
+      <div className="electron-drag window-inset-end pointer-events-none absolute inset-x-0 top-0 z-30 flex items-start justify-between gap-3 px-2 pt-2">
         <div
           className={cn(
-            "electron-no-drag pointer-events-auto flex min-w-0 shrink-0 items-center gap-1 max-w-[70%]",
+            "pointer-events-auto flex min-w-0 shrink-0 items-center gap-1 max-w-[70%]",
             !sidebarRendered && "window-inset-start",
           )}
         >
@@ -197,10 +197,10 @@ export const FloatingChrome = memo(function FloatingChrome({
 
         <div
           ref={promptSlotRef}
-          className="electron-no-drag pointer-events-auto flex min-w-0 flex-1 justify-end overflow-hidden empty:pointer-events-none"
+          className="pointer-events-auto flex min-w-0 flex-1 justify-end overflow-hidden empty:pointer-events-none"
         />
 
-        <div className="electron-no-drag window-inset-end pointer-events-auto flex shrink-0 items-center gap-1 empty:hidden">
+        <div className="pointer-events-auto flex shrink-0 items-center gap-1 empty:hidden">
           {sessionId !== null && canShare && (
             <ShareButton sessionId={sessionId} open={shareOpen} onOpenChange={setShareOpen} />
           )}

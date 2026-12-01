@@ -27,6 +27,14 @@ beforeEach(() => {
 })
 
 describe("waitingCommands", () => {
+  it("drops a delivered message echoed inside a much older running turn, once per echo", () => {
+    const commands = [command({ id: "a", state: "delivered" }), command({ id: "b", position: 2, state: "delivered" })]
+    const running = makeTurn({ contentBlocks: [{ kind: "queued_prompt", content: "test", timestamp: new Date(turnStartedAt + 60_000).toISOString() }] })
+    expect(waitingCommands(commands, [running]).map(c => c.id)).toEqual(["b"])
+    running.contentBlocks.push({ kind: "queued_prompt", content: "test", timestamp: new Date(turnStartedAt + 61_000).toISOString() })
+    expect(waitingCommands(commands, [running])).toEqual([])
+  })
+
   it("keeps commands that have not started a turn, in queue order", () => {
     const commands = [command({ id: "b", position: 2, message: "second" }), command({ id: "a", position: 1, state: "held" }), command({ id: "done", state: "completed" }), command({ id: "gone", state: "cancelled" })]
     expect(waitingCommands(commands, []).map((c) => c.id)).toEqual(["a", "b"])

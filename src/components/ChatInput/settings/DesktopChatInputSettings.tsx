@@ -2,6 +2,7 @@ import type { ReactNode } from "react"
 import { GitBranch } from "lucide-react"
 import { McpPicker } from "./McpPicker"
 import { SpeedPicker } from "./SpeedPicker"
+import { ContextWindowControl } from "./ContextWindowControl"
 import { ModelPicker } from "./ModelPicker"
 import { PermissionPicker } from "./PermissionPicker"
 import { QUIET_CHIPS } from "./PickerShell"
@@ -63,7 +64,7 @@ export function DesktopChatInputSettings({
   const contextUsage = useOpenSession((session) => session ? sessionContextUsage(session, dirName) : null)
 
   return (
-    <div className="flex min-w-0 flex-1 items-center gap-1" role="group" aria-label="Session settings">
+    <div className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-1" role="group" aria-label="Session settings">
       <div
         data-quiet={isNewSession ? undefined : ""}
         className={cn(QUIET_CHIPS, "flex min-w-0 flex-1 flex-wrap items-center gap-1 data-quiet:gap-0 data-quiet:text-muted-foreground")}
@@ -111,6 +112,10 @@ export function DesktopChatInputSettings({
 
       <ContextMeter usage={contextUsage} />
 
+      {capabilitiesFor(agentKind).configurableContextWindow && onContextWindowTokensChange && (
+        <ContextWindowControl value={contextWindowTokens ?? null} onChange={onContextWindowTokensChange} isNewSession={isNewSession} />
+      )}
+
       {onServiceTierChange && !!serviceTiers?.length && (
         <SpeedPicker value={serviceTier ?? (fastModeEnabled ? fastTier?.value ?? "" : "")} options={serviceTiers}
           onChange={tier => changeAndApply(() => onServiceTierChange(tier))} isNewSession={isNewSession} />
@@ -126,8 +131,6 @@ export function DesktopChatInputSettings({
         selectedEffort={selectedEffort}
         effortOptions={effortOptions}
         onEffortChange={onEffortChange}
-        contextWindowTokens={contextWindowTokens}
-        onContextWindowTokensChange={onContextWindowTokensChange}
         fastTier={onServiceTierChange ? undefined : fastTier}
         hideFastMode={!!onServiceTierChange}
         fastModeEnabled={fastModeEnabled}

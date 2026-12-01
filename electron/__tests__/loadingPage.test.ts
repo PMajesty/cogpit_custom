@@ -14,7 +14,7 @@ describe("loadingPageUrl", () => {
 
     expect(html).toContain("<title>Cogpit</title>")
     expect(html).toContain("Starting Cogpit…")
-    expect(html).toContain("background: #09090b")
+    expect(html).toContain("background: #171717")
     expect(html).not.toMatch(/(src|href)="https?:/)
     expect(html).not.toContain("<img")
   })

@@ -1132,16 +1132,16 @@ function walkCodexRecords(
 
     if (payload.type === "message" && payload.role === "user") {
       const text = normalizePromptText(extractMessageText(payload, "input_text"))
+      const images = extractResponseMessageImages(payload)
       // Sent while the turn was running: Codex steers it into the same turn. A
       // window that opens mid-turn has no prompt yet but already has content.
       if (current.userMessage !== null || current.contentBlocks.length > 0) {
-        if (text) {
-          current.contentBlocks.push({ kind: "queued_prompt", content: text, timestamp })
+        if (text || images.length > 0) {
+          current.contentBlocks.push({ kind: "queued_prompt", content: text, ...(images.length ? { images } : {}), timestamp })
           queuedPromptEcho = true
         }
         continue
       }
-      const images = extractResponseMessageImages(payload)
       const audio = extractResponseMessageAudio(payload)
       if (text || images.length > 0 || audio.length > 0) {
         current.userMessage = buildCodexUserContent(text, images, audio)

@@ -1,5 +1,5 @@
 import { linkAsyncAnswers } from "../../shared/session/asyncAnswers"
-import { getUserMessageText } from "../../shared/session/parser"
+import { getUserMessageImages, getUserMessageText } from "../../shared/session/parser"
 import { pairAgentMessageReplies } from "../../shared/session/turnBuilder"
 import type { Turn } from "../../shared/session/types"
 import type { AgentKind } from "@/lib/agents"
@@ -137,11 +137,15 @@ export function prependTurns(
   if (fresh.length === 0) return existing
   const unique = dropSeamEcho(fresh, existing[0])
 
-  const head = existing[0]
+  let head = existing[0]
+  const seam = fresh[fresh.length - 1]?.contentBlocks.at(-1)
+  if (unique !== fresh && head && seam?.kind === "queued_prompt" && seam.images?.length && !getUserMessageImages(head.userMessage).length) {
+    head = { ...head, userMessage: [...seam.images, { type: "text", text: getUserMessageText(head.userMessage) }] }
+  }
   const lastOlder = unique[unique.length - 1]
   const merged = stitch && head && lastOlder && isCutFragment(head, agentKind)
     ? [...unique.slice(0, -1), mergeTurnFragments(lastOlder, head), ...existing.slice(1)]
-    : [...unique, ...existing]
+    : [...unique, ...(head ? [head, ...existing.slice(1)] : existing)]
 
   return linkAsyncAnswers(pairAgentMessageReplies(dedupeAgentMessages(merged)))
 }

@@ -14,7 +14,7 @@ import {
 import { callRendererHook } from "./rendererHooks.ts"
 import { startupFailureMessage, waitForServerReady } from "./serverStartup.ts"
 import { loginShellPath } from "./shellPath.ts"
-import { openStartupLog, type StartupLog } from "./startupLog.ts"
+import { openStartupLog, recordServerEvent, type StartupLog } from "./startupLog.ts"
 import { bundledCoreBinary } from "./bundledCore.ts"
 
 // Windows routes toasts through this ID; it must match the electron-builder
@@ -29,6 +29,11 @@ let serverProcess: Electron.UtilityProcess | null = null
 /** Known once the server is listening; until then windows show the loading page. */
 let appOrigin: string | null = null
 let quitting = false
+const SERVER_SERVICE = "Cogpit API server"
+const serverEvent = (event: string) => recordServerEvent(() => app.getPath("logs"), event)
+app.on("child-process-gone", (_event, details) => {
+  if (details.name === SERVER_SERVICE) serverEvent(`process gone reason=${details.reason} code=${details.exitCode} quitting=${quitting}`)
+})
 /** Aborted on quit so a slow login shell is not left running. */
 const shellPathProbe = new AbortController()
 /** Set once the worker exists; re-reports desktop presence to it. */
@@ -66,7 +71,7 @@ function titleBarOptions(): Electron.BrowserWindowConstructorOptions {
   if (process.platform === "win32") {
     return {
       titleBarStyle: "hidden",
-      titleBarOverlay: { color: "#09090b", symbolColor: "#a1a1aa", height: 32 },
+      titleBarOverlay: { color: "#1e1e1e", symbolColor: "#b3b3b3", height: 32 },
     }
   }
   return { titleBarStyle: "hiddenInset", trafficLightPosition: { x: 16, y: 14 } }
@@ -80,7 +85,7 @@ function createWindow(): BrowserWindow {
     minHeight: 600,
     title: "Cogpit",
     ...titleBarOptions(),
-    backgroundColor: "#09090b",
+    backgroundColor: "#171717",
     webPreferences: {
       preload: join(__dirname, "../preload/preload.cjs"),
       sandbox: true,
@@ -140,7 +145,7 @@ function openKeyboardShortcuts(): void {
  * main process event loop or freezes the renderer.
  */
 function startServerWorker(userDataDir: string, isDev: boolean, log: StartupLog): Promise<number> {
-  const worker = utilityProcess.fork(join(__dirname, "server-worker.js"), [], { stdio: "pipe" })
+  const worker = utilityProcess.fork(join(__dirname, "server-worker.js"), [], { stdio: "pipe", serviceName: SERVER_SERVICE })
   serverProcess = worker
 
   // Piped rather than inherited so startup output also reaches the log a
@@ -166,10 +171,23 @@ function startServerWorker(userDataDir: string, isDev: boolean, log: StartupLog)
   )
 
   worker.on("exit", (code) => {
+    serverEvent(`exit code=${code} ready=${appOrigin !== null} quitting=${quitting}`)
     if (code !== 0 && code !== null) {
       console.error(`[main] Server worker exited with code ${code}`)
     }
     if (serverProcess === worker) serverProcess = null
+    if (quitting || !appOrigin) return
+    appOrigin = null
+    const options: Electron.MessageBoxOptions = {
+      type: "error", title: "Cogpit server disconnected", message: "The local chat server stopped.",
+      detail: "Chat activity is unavailable. A running turn may have been interrupted. Restart Cogpit to reconnect.",
+      buttons: ["Restart Cogpit", "Dismiss"], defaultId: 0, cancelId: 1,
+    }
+    const prompt = mainWindow && !mainWindow.isDestroyed()
+      ? dialog.showMessageBox(mainWindow, options) : dialog.showMessageBox(options)
+    void prompt.then(({ response }) => {
+      if (response === 0 && !quitting) { app.relaunch(); app.quit() }
+    }).catch(() => serverEvent("recovery dialog unavailable"))
   })
 
   const ready = waitForServerReady(worker)
@@ -218,6 +236,7 @@ async function startApp(): Promise<void> {
 
   console.log(`Cogpit server ready on port ${port} (utility process)`)
   appOrigin = `http://127.0.0.1:${port}`
+  serverEvent(`ready pid=${serverProcess?.pid} port=${port}`)
   initUpdater()
   if (mainWindow) openApp(mainWindow, appOrigin)
 }

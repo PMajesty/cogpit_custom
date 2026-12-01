@@ -450,6 +450,11 @@ describe("useLiveSession", () => {
     expect(result.current.isLive).toBe(true)
 
     act(() => {
+      getLastEventSource().simulateMessage({ type: "lines", lines: [JSON.stringify({ type: "turn_context", payload: {} })], totalLines: 3 })
+    })
+    expect(result.current.isCompacting).toBe(true)
+
+    act(() => {
       getLastEventSource().simulateMessage({ type: "compacting", active: false })
     })
     expect(result.current.isCompacting).toBe(false)

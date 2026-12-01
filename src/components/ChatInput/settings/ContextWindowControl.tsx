@@ -1,9 +1,13 @@
+import { useState } from "react"
+import { Layers } from "lucide-react"
 import { formatTokenCount } from "@/lib/format"
-import { Button } from "@/components/ui/button"
+import { Popover, PopoverTrigger } from "@/components/ui/popover"
+import { PickerChip, PickerList, PickerOption, PickerPanel, PickerSectionLabel, pickerSideFor } from "./PickerShell"
 
 interface ContextWindowControlProps {
   value: number | null
   onChange: (tokens: number | null) => void
+  isNewSession?: boolean
 }
 
 const PRESET_TOKENS = [270000, 500000, 1000000]
@@ -14,21 +18,25 @@ function formatLimit(tokens: number): string {
     : tokens.toLocaleString("en-US")
 }
 
-export function ContextWindowControl({ value, onChange }: ContextWindowControlProps) {
+export function ContextWindowControl({ value, onChange, isNewSession = false }: ContextWindowControlProps) {
+  const [open, setOpen] = useState(false)
   const label = value === null ? "Default" : formatLimit(value)
-  const next = PRESET_TOKENS[(PRESET_TOKENS.indexOf(value ?? 0) + 1) % PRESET_TOKENS.length]
+  const options = value !== null && !PRESET_TOKENS.includes(value) ? [...PRESET_TOKENS, value] : PRESET_TOKENS
 
   return (
-    <Button
-      type="button"
-      variant="ghost"
-      size="xs"
-      className="h-6 shrink-0 tabular-nums"
-      aria-label={`Context window: ${label}`}
-      title={`Context window: ${label}. Click to use ${formatLimit(next)} next turn. Models with long-context pricing charge higher rates above 272k input tokens. This is not a hard billing cap.`}
-      onClick={() => onChange(next)}
-    >
-      {label}
-    </Button>
+    <Popover open={open} onOpenChange={setOpen} modal={false}>
+      <PopoverTrigger render={<PickerChip aria-label={`Context window: ${label}`} title="Change context window for the next turn" />}>
+        <Layers />
+        Context · {label}
+      </PopoverTrigger>
+      <PickerPanel side={pickerSideFor(isNewSession)} align="end" className="w-72 p-1.5" aria-label="Context window">
+        <PickerSectionLabel>Context window</PickerSectionLabel>
+        <PickerList value={value === null ? "" : String(value)} onValueChange={(next) => { onChange(next ? Number(next) : null); setOpen(false) }} aria-label="Context window">
+          <PickerOption value="" title="Default" description="Use the model's default context window" />
+          {options.map(tokens => <PickerOption key={tokens} value={String(tokens)} title={formatLimit(tokens)} />)}
+        </PickerList>
+        <p className="px-2 py-1 text-xs text-muted-foreground">Applies next turn, within the model's supported limits. Larger windows can increase usage.</p>
+      </PickerPanel>
+    </Popover>
   )
 }

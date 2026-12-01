@@ -49,6 +49,16 @@ describe("UserMessage — teammate-message rendering", () => {
 })
 
 describe("UserMessage — image attachments", () => {
+  it("shows one preview when native file framing also carries an embedded image", () => {
+    render(<UserMessage timestamp="" content={[
+      { type: "text", text: '# Files mentioned by the user:\n\n## shot.png: C:/Users/user/Temp/shot.png\nImage attachment: true\n\n## My request:\nCheck the screenshot.' },
+      { type: "image", source: { type: "base64", media_type: "image/png", data: "eA==" } },
+    ]} />)
+    expect(screen.getAllByRole("img")).toHaveLength(1)
+    expect(screen.getByRole("img", { name: "Attachment 1" })).toHaveAttribute("loading", "lazy")
+    expect(screen.getByText("Check the screenshot.")).toBeInTheDocument()
+  })
+
   it("uses lazy small previews for native file attachments and opens the original on demand", () => {
     render(<UserMessage content={'# Files mentioned by the user:\n\n## shot.png: C:/Users/user/Temp/shot.png\nImage attachment: true\n\n## My request:\nCheck the screenshot.'} timestamp="" />)
     const preview = screen.getByRole("img", { name: "Attached image 1" })

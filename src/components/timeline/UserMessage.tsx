@@ -176,7 +176,7 @@ export const UserMessage = memo(function UserMessage({ content, timestamp, onEdi
   return (
     <div className="group relative">
       <div className="flex-1 min-w-0">
-        {attachments.paths.length > 0 && <div data-message-attachments className="mb-3 flex flex-wrap gap-2">
+        {images.length === 0 && attachments.paths.length > 0 && <div data-message-attachments className="mb-3 flex flex-wrap gap-2">
           {attachments.paths.map((path, index) => {
             const url = nativeAttachmentUrl(path)
             return <div key={path} className="h-40 w-64 max-w-full overflow-hidden rounded-lg [&>button]:my-0 [&>button]:h-full [&>button]:w-full">

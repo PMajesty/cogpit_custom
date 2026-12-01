@@ -19,6 +19,13 @@ import { formatCrewChatDelivery } from "../../../shared/contracts/crewChat"
 import { renderComposerMessage } from "../../../shared/session/composerContext"
 
 describe("native Codex presentation", () => {
+  it.each([["paused", "Goal paused"], ["active", "Goal resumed"], ["complete", "Goal completed"]])("presents goal status %s as a session event", (status, title) => {
+    const source = promptSource(`<codex_internal_context source="user_goal">User set goal status: "${status}".</codex_internal_context>`)
+    expect(source).toMatchObject({ kind: "system", title })
+    expect(isReaderPrompt(source, 0)).toBe(false)
+    expect(promptSource(`Explain <codex_internal_context source="user_goal">User set goal status: "${status}".</codex_internal_context>`)).toEqual({ kind: "reader" })
+  })
+
   it("hides goal continuations without hiding ordinary text mentioning the tag", () => {
     expect(promptSource('<codex_internal_context source="goal">Continue working.</codex_internal_context>')).toEqual({ kind: "silent" })
     expect(promptSource('Explain <codex_internal_context source="goal">')).toEqual({ kind: "reader" })

@@ -65,6 +65,15 @@ This is a source snapshot, not an installer release. The upstream release/update
 
 ## Validation and known limits
 
+Dark themes use a lighter charcoal canvas and distinct sent-message surfaces.
+The desktop header reserves a continuous drag strip while keeping its buttons
+interactive. Native goal status sends render as session events; automatic goal
+continuations stay hidden. A persistent composer banner reports compaction until
+the native completion event. The context-window picker beside the model controls
+offers Default, 270k, 500k and 1M; these are requested overrides, subject to the
+model's actual limits. Mid-turn images use the existing lazy, size-reserving
+previews, and accepted mid-turn messages replace their temporary Sent cards.
+
 Native Codex chats now support temporary model handoffs from a live assistant
 `TASK_REFUSED` prefix to GPT-6.1 Sol. A compact two-arrow indicator beside the
 composer controls exposes status and the per-chat actions on demand. Confirmed

@@ -52,10 +52,14 @@
    no-drag element wins over any drag region it overlaps regardless of z-order. */
 .electron-drag {
   -webkit-app-region: drag;
+  user-select: none;
 }
 .electron-drag button,
 .electron-drag a,
 .electron-drag input,
+.electron-drag select,
+.electron-drag textarea,
+.electron-drag [contenteditable="true"],
 .electron-drag [role="button"],
 .electron-no-drag {
   -webkit-app-region: no-drag;

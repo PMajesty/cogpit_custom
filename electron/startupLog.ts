@@ -1,5 +1,16 @@
-import { closeSync, mkdirSync, openSync, writeFileSync } from "node:fs"
+import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, renameSync, statSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
+
+/** Lifecycle metadata only. Keep the previous launch's evidence after a restart. */
+export function recordServerEvent(logsDir: () => string, event: string): void {
+  try {
+    const dir = logsDir()
+    mkdirSync(dir, { recursive: true })
+    const path = join(dir, "server-events.log")
+    if (existsSync(path) && statSync(path).size >= 64 * 1024) renameSync(path, path + ".previous")
+    appendFileSync(path, `${new Date().toISOString()} ${event}\n`)
+  } catch { /* Diagnostics must not prevent startup or recovery. */ }
+}
 
 export interface StartupLog {
   /** Null when the file could not be created. */

@@ -3,7 +3,7 @@ import {
   prependTurns,
   shouldShowEmptyState,
 } from "@/lib/timelinePaging"
-import { parseSession } from "../../../shared/session/parser"
+import { getUserMessageImages, parseSession } from "../../../shared/session/parser"
 import {
   emptyTurn,
   peerAttachment,
@@ -18,6 +18,18 @@ import type { Turn, TurnContentBlock } from "../../../shared/session/types"
 
 const makeTurn = (id: string, overrides: Partial<Turn> = {}) =>
   emptyTurn({ id, userMessage: `msg-${id}`, timestamp: "2026-07-23T10:00:00Z", ...overrides })
+
+it("keeps embedded screenshots when a page boundary splits a steer from its text-only echo", () => {
+  const older = makeTurn("older", { contentBlocks: [{ kind: "queued_prompt", content: "Check this", images: [
+    { type: "image", source: { type: "base64", media_type: "image/png", data: "eA==" } },
+  ] }] })
+  const newer = makeTurn("newer", { userMessage: "Check this", opensOnPrompt: true })
+  const joined = prependTurns([newer], [older], "codex")
+  expect(getUserMessageImages(joined[1].userMessage)).toHaveLength(1)
+  expect(joined[0].contentBlocks).toEqual([])
+  expect(newer.userMessage).toBe("Check this")
+  expect(older.contentBlocks).toHaveLength(1)
+})
 
 describe("shouldShowEmptyState", () => {
   it("shows the empty state once history is exhausted", () => {

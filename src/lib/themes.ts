@@ -7,7 +7,7 @@ export const themes = [
     id: "layered",
     className: "dark theme-layered",
     name: "Layered Black",
-    swatches: ["#000000", "#080808", "#0f0f0f", "#161616", "#1d1d1d"],
+    swatches: ["#171717", "#1e1e1e", "#262626", "#303030", "#383838"],
   },
   {
     id: "layered-light",
@@ -20,11 +20,11 @@ export const themes = [
     className: "dark",
     name: "Default Dark",
     swatches: [
-      "oklch(0.105 0 0)",
-      "oklch(0.13 0 0)",
-      "oklch(0.16 0 0)",
-      "oklch(0.2 0 0)",
+      "oklch(0.205 0 0)",
       "oklch(0.24 0 0)",
+      "oklch(0.27 0 0)",
+      "oklch(0.29 0 0)",
+      "oklch(0.32 0 0)",
     ],
   },
   {

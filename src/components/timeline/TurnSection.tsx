@@ -33,7 +33,7 @@ import { useTimelineLiveStatus, useTimelineRowFacts } from "./TimelineRowsProvid
 import { newContextId } from "../../../shared/session/composerContext"
 import { useSkillMetadata } from "@/hooks/useSkillMetadata"
 import type { SkillMeta } from "@/hooks/useSkillMetadata"
-import type { ToolCall, Turn, TurnContentBlock, UserContent } from "../../../shared/session/types"
+import type { ImageBlock, ToolCall, Turn, TurnContentBlock, UserContent } from "../../../shared/session/types"
 import { hasEditToolCalls } from "../../../shared/session/edit-calls"
 import { cn } from "@/lib/utils"
 import { getTurnDuration } from "@/lib/format"
@@ -42,7 +42,7 @@ import { planTurnFold, turnFoldLabel } from "@/lib/turnFold"
 // ── Style constants ──────────────────────────────────────────────────────────
 
 /** What the reader sent: their side of the conversation, set apart on the right. */
-const READER_BUBBLE = "ml-auto w-fit max-w-[min(85%,44rem)] rounded-2xl rounded-tr-md border border-border/60 bg-muted px-4 py-2.5 text-foreground"
+const READER_BUBBLE = "ml-auto w-fit max-w-[min(85%,44rem)] rounded-2xl rounded-tr-md border border-border/60 bg-prompt-surface px-4 py-2.5 text-foreground"
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -405,6 +405,13 @@ function ReaderBubble({ messageKey, children }: { messageKey: string; children: 
 /** A prompt nobody typed: a session reporting back, a background task or a teammate. */
 function GeneratedPrompt({ source, content, timestamp }: { source: PromptSource; content: UserContent; timestamp: string }) {
   const { names } = useSessionNames()
+  if (source.kind === "system") return <div data-session-event className="my-2 rounded-lg border border-border/70 bg-card px-3 py-2">
+    <div className="mb-1 flex items-center justify-between gap-3 text-[10px] uppercase tracking-wide text-muted-foreground">
+      <span>Session event</span>
+      {timestamp && <time dateTime={timestamp}>{clockLabel(timestamp)}</time>}
+    </div>
+    <NoticeLine content={`${source.title}\n${source.body}`} level="notice" />
+  </div>
   if (source.kind === "agent") return <div data-cross-chat-message className="my-2 rounded-lg border border-sky-500/30 bg-sky-500/5 p-3">
     <div className="mb-2 text-xs font-semibold text-sky-400">Agent message · From {names[source.sender] ?? source.sender}</div>
     <UserMessage content={source.body} timestamp={timestamp} compact />
@@ -478,15 +485,16 @@ function TurnPrompt({
 }
 
 /** A prompt that arrived while the turn was running, which is the reader's only when they sent it. */
-const QueuedPrompt = memo(function QueuedPrompt({ content, timestamp, messageKey }: { content: string; timestamp: string; messageKey: string }) {
+const QueuedPrompt = memo(function QueuedPrompt({ content, images, timestamp, messageKey }: { content: string; images?: ImageBlock[]; timestamp: string; messageKey: string }) {
   const source = useMemo(() => promptSource(content), [content])
-  if (source.kind === "silent") return null
-  if (!isReaderPrompt(source, 0)) return <GeneratedPrompt source={source} content={content} timestamp={timestamp} />
+  const userContent = useMemo<UserContent>(() => images?.length ? [...images, { type: "text", text: content }] : content, [content, images])
+  if (source.kind === "silent" && !images?.length) return null
+  if (!isReaderPrompt(source, images?.length ?? 0)) return <GeneratedPrompt source={source} content={content} timestamp={timestamp} />
   return (
     <div className="flex flex-col gap-1">
       <span className="ml-auto text-xs text-muted-foreground">Sent while it was working</span>
       <ReaderBubble messageKey={messageKey}>
-        <UserMessage content={content} timestamp={timestamp} compact />
+        <UserMessage content={userContent} timestamp={timestamp} compact />
       </ReaderBubble>
     </div>
   )
@@ -729,6 +737,7 @@ function contentItems(blocks: TurnContentBlock[], keyFor: KeyFor, {
           <div data-scroll-anchor="">
             <QueuedPrompt
               content={block.content}
+              images={block.images}
               timestamp={block.timestamp ?? ""}
               messageKey={String(indexOf(block))}
             />

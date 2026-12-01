@@ -435,7 +435,6 @@ export function useLiveSession(
           }
           if (data.lines.length === 0) return
           setIsLive(true)
-          setIsCompacting(false)
           resetStaleTimer()
 
           pendingText += data.lines.join("\n") + "\n"

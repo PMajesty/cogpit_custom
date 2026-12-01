@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterEach, describe, expect, it } from "vitest"
-import { openStartupLog } from "../startupLog"
+import { openStartupLog, recordServerEvent } from "../startupLog"
 
 const dirs: string[] = []
 function tempDir(): string {
@@ -13,6 +13,16 @@ function tempDir(): string {
 }
 
 describe("openStartupLog", () => {
+  it("preserves worker exit evidence across launches and bounds the retained history", () => {
+    const dir = tempDir()
+    const path = join(dir, "server-events.log")
+    writeFileSync(path, "x".repeat(65536))
+    recordServerEvent(() => dir, "exit code=1")
+    recordServerEvent(() => dir, "ready pid=123")
+    expect(readFileSync(path, "utf8")).toMatch(/exit code=1\r?\n.*ready pid=123/)
+    expect(readFileSync(path + ".previous", "utf8")).toHaveLength(65536)
+  })
+
   afterEach(() => {
     for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true })
   })

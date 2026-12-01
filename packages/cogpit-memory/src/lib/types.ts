@@ -573,7 +573,7 @@ export type TurnContentBlock =
   | { kind: "thinking"; blocks: ThinkingBlock[]; timestamp?: string }
   | { kind: "text"; text: string[]; timestamp?: string }
   | { kind: "tool_calls"; toolCalls: ToolCall[]; timestamp?: string }
-  | { kind: "queued_prompt"; content: string; timestamp?: string }
+  | { kind: "queued_prompt"; content: string; images?: ImageBlock[]; timestamp?: string }
   /**
    * A message another agent sent this session mid-turn. Distinct from
    * `queued_prompt`, which is the reader's own text. `reply` is filled by the

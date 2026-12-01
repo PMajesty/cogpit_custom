@@ -22,8 +22,8 @@ describe("ChatInputSettings", () => {
       selectedEffort="high" onEffortChange={vi.fn()} isNewSession contextWindowTokens={500000}
       onContextWindowTokensChange={onChange} />)
     if (mobile) fireEvent.click(screen.getByRole("button", { name: "Session controls" }))
-    else openModelPicker(/^Codex/)
     fireEvent.click(await screen.findByRole("button", { name: "Context window: 500k" }))
+    fireEvent.click(await screen.findByRole("radio", { name: "1M" }))
     expect(onChange).toHaveBeenCalledWith(1000000)
   })
 
