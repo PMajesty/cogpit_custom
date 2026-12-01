@@ -11,6 +11,7 @@ import { SESSION_LIST_EVENTS_PATH } from "../../../shared/contracts/sessionList"
 import { handleActiveSessions } from "./activeSessionsRoute"
 import { listProjects } from "./projectList"
 import { handleSessionPage } from "./sessionPage"
+import { handleRecap } from "./recap"
 import { serveTranscript } from "./transcriptPages"
 
 /** GET /api/sessions/{dirName}/{sessionId}/subagents — a session's sub-agent transcripts the caller may see. */
@@ -52,6 +53,8 @@ async function handleTranscript(
 }
 
 export function registerProjectRoutes(use: UseFn) {
+  use("/api/session-recap", handleRecap)
+
   // GET /api/projects - list all projects
   use("/api/projects", async (req, res, next) => {
     if (req.method !== "GET") return next()

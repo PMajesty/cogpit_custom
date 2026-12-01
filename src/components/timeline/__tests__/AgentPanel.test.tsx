@@ -176,9 +176,10 @@ describe("AgentPanel terminal states", () => {
     expect(screen.getByText("Rate limited by the provider")).toBeInTheDocument()
   })
 
-  it("still shows an agent without a final status as working", () => {
+  it("keeps an old launch static after leaving the live session", () => {
     renderPanel([ended("running")])
-    expect(screen.getByText("Working — no return yet")).toBeInTheDocument()
+    expect(screen.queryByText("Working — no return yet")).toBeNull()
+    expect(screen.queryByText("Working")).toBeNull()
     expect(screen.queryByText(/before returning anything/)).toBeNull()
   })
 })

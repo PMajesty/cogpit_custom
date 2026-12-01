@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button"
 import { Collapsible, CollapsibleContent } from "@/components/ui/collapsible"
 import { useDisclosureKey, useRevealTarget, useTimelineState } from "./disclosure"
 import { WindowedItems, type WindowItem } from "./WindowedItems"
-import { activitySentence, summarizeToolActivity, toolActivityEntries, visibleToolActivity, type ToolActivityEntry } from "@/lib/toolActivity"
+import { commandCaption, activitySentence, summarizeToolActivity, toolActivityEntries, visibleToolActivity, type ToolActivityEntry } from "@/lib/toolActivity"
 
 const NO_PINS: readonly string[] = []
 
@@ -84,7 +84,8 @@ export const CollapsibleToolCalls = memo(function CollapsibleToolCalls({
   }
 
   const title = toolCalls.length > 0 ? `${toolCalls.length} tool ${toolCalls.length === 1 ? "call" : "calls"}` : "Thinking"
-  const sentence = activitySentence(summary, thoughtForMs, thinkingCount)
+  const activeCall = hasInProgressCall ? toolCalls.findLast(call => call.result === null && !call.awaitingReview && !call.isError) : undefined
+  const sentence = (activeCall && commandCaption(activeCall, true)) || activitySentence(summary, thoughtForMs, thinkingCount)
   const Icon = toolCalls.length > 0 ? ListTree : Brain
 
   return (

@@ -8,15 +8,22 @@ export async function runManagedCommand(options: {
   args: string[]
   timeoutMs: number
   signal: AbortSignal
+  input?: string
+  windowsVerbatimArguments?: boolean
   output: (text: string) => void
   env?: NodeJS.ProcessEnv
 }): Promise<number | null> {
   options.signal.throwIfAborted()
   const windows = process.platform === "win32"
   const child = spawn(options.file, options.args, {
-    cwd: options.cwd, stdio: ["ignore", "pipe", "pipe"], detached: !windows, windowsHide: true,
+    cwd: options.cwd, windowsVerbatimArguments: options.windowsVerbatimArguments,
+    stdio: [options.input === undefined ? "ignore" : "pipe", "pipe", "pipe"], detached: !windows, windowsHide: true,
     env: { ...process.env, CI: "1", GIT_TERMINAL_PROMPT: "0", ...options.env },
   })
+  if (options.input !== undefined) {
+    child.stdin?.on("error", () => { /* An early CLI exit is reported by close. */ })
+    child.stdin?.end(options.input)
+  }
   const killTree = () => {
     if (!child.pid) return
     if (windows) {
@@ -32,8 +39,8 @@ export async function runManagedCommand(options: {
   if (options.signal.aborted) killTree()
   const stdout = new StringDecoder("utf8")
   const stderr = new StringDecoder("utf8")
-  child.stdout.on("data", (chunk: Buffer) => options.output(stdout.write(chunk)))
-  child.stderr.on("data", (chunk: Buffer) => options.output(stderr.write(chunk)))
+  child.stdout!.on("data", (chunk: Buffer) => options.output(stdout.write(chunk)))
+  child.stderr!.on("data", (chunk: Buffer) => options.output(stderr.write(chunk)))
   try {
     const code = await new Promise<number | null>((resolve, reject) => {
       child.once("error", reject)

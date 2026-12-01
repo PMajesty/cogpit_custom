@@ -1,5 +1,7 @@
 import { memo, useMemo, useRef, useState, useEffect } from "react"
-import { Bot, Brain, CheckCircle2, ChevronDown, CircleDashed, CircleEllipsis, ChevronsDownUp, CircleHelp, TerminalSquare } from "lucide-react"
+import { Bot, Brain, CheckCircle2, ChevronDown, Loader2, CircleEllipsis, ChevronsDownUp, CircleHelp, TerminalSquare } from "lucide-react"
+import { commandCaption } from "@/lib/toolActivity"
+import { workingAgents } from "./agent-utils"
 import { cn } from "@/lib/utils"
 import { getStatusLabel, getTerminalReasonLabel } from "../../../shared/session/sessionStatus"
 import { formatDuration, getTurnDuration } from "@/lib/format"
@@ -82,8 +84,6 @@ function AgentStatusLine({
  * The turn ended and the session is waiting on background agents: one row per
  * agent in the current batch, with how far along the batch is.
  *
- * Running rows are deliberately static — this card can sit off-screen for the
- * whole wait, and the ticking timers already show the agents are alive.
  */
 function AwaitingAgentsStatus({
   status,
@@ -107,7 +107,7 @@ function AwaitingAgentsStatus({
       data-testid="awaiting-agents"
     >
       <CollapsibleTrigger className="flex w-full min-w-0 items-center gap-2.5 px-3 py-2 text-left">
-        <Bot className="size-3.5 shrink-0 text-info" />
+        {running > 0 ? <Loader2 aria-hidden="true" className="size-3.5 shrink-0 text-info motion-safe:animate-spin" /> : <Bot className="size-3.5 shrink-0 text-info" />}
         <span className="truncate text-xs text-foreground">
           {running < agents.length
             ? `Waiting on ${running} of ${agents.length} agents`
@@ -154,7 +154,7 @@ function BackgroundAgentRow({ agent }: { agent: BackgroundAgent }) {
     <li className="flex min-w-0 items-start gap-2.5 px-3 py-1.5" data-agent-done={agent.done || undefined}>
       {agent.done
         ? <CheckCircle2 className="mt-px size-3.5 shrink-0 text-success" />
-        : <CircleDashed className="mt-px size-3.5 shrink-0 text-info" />}
+        : <Loader2 aria-label="Working" className="mt-px size-3.5 shrink-0 text-info motion-safe:animate-spin" />}
       <span className="flex min-w-0 flex-1 flex-col">
         <span
           className={cn("truncate text-xs", agent.done ? "text-muted-foreground" : "text-foreground")}
@@ -299,9 +299,9 @@ export const AgentStatusIndicator = memo(function AgentStatusIndicator() {
       return derivedStatus
     }
 
-    if (!isLive || derivedStatus.status === "idle") return null
+    if ((!isLive && !runtimeRunning) || derivedStatus.status === "idle") return null
     return derivedStatus
-  }, [derivedStatus, isLive, suppressCompleted, readyLatched])
+  }, [derivedStatus, isLive, runtimeRunning, suppressCompleted, readyLatched])
 
   const isCompleted = agentStatus?.status === "completed"
   const lastTurn = session?.turns[session.turns.length - 1] ?? null
@@ -350,11 +350,18 @@ export const AgentStatusIndicator = memo(function AgentStatusIndicator() {
     return <AwaitingAgentsStatus status={agentStatus} startTimestamp={lastTurn?.timestamp} />
   }
 
-  const label = getStatusLabel(agentStatus.status, agentStatus.toolName, agentStatus.terminalReason)
+  const children = [...workingAgents(lastTurn?.subAgentActivity ?? []).values()]
+  const childNames = children.map(child => child.agentName || child.subagentType).filter(Boolean).join(", ").replaceAll("_", " ")
+  const activeCall = agentStatus.status === "tool_use" && lastTurn?.toolCalls.findLast(call => call.result === null && !call.awaitingReview && !call.isError)
+  const label = (activeCall && commandCaption(activeCall, true)) || getStatusLabel(agentStatus.status, agentStatus.toolName, agentStatus.terminalReason)
   if (!label) return null
 
   return (
     <div className="flex items-center gap-2.5 py-3 px-4">
+      {children.length > 0 && <span className="inline-flex min-w-0 items-center gap-1.5 text-xs font-medium text-info" title={childNames || undefined}>
+        <Loader2 aria-hidden="true" className="size-3.5 shrink-0 motion-safe:animate-spin" />
+        <span className="truncate">{children.length} subagent{children.length === 1 ? "" : "s"} working{childNames && ` · ${childNames}`}</span>
+      </span>}
       <AgentStatusLine
         status={agentStatus}
         label={label}

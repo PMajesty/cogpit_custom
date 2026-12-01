@@ -45,7 +45,7 @@ export function AgentCard({
       ? `${durationMs}ms`
       : `${(durationMs / 1000).toFixed(durationMs >= 10_000 ? 0 : 1)}s`
   const statusIcon = status === "running"
-    ? <Loader2 className="size-3 shrink-0 animate-spin text-success" data-icon="inline-start" />
+    ? <Loader2 className="size-3 shrink-0 motion-safe:animate-spin text-success" data-icon="inline-start" />
     : status === "done"
       ? <CheckCircle2 className="size-3 shrink-0 text-success" data-icon="inline-start" />
       : status === "failed"

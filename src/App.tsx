@@ -15,6 +15,7 @@ import { AppStatusToasts } from "@/components/AppStatusToasts"
 import { ChatInputSettings } from "@/components/ChatInput/ChatInputSettings"
 import { TeamMembersBar } from "@/components/TeamMembersBar"
 import { ChatInput, type ChatInputHandle } from "@/components/ChatInput"
+import { RecapButton } from "@/components/RecapButton"
 import { GoalProvider, GoalSection, GoalTrigger } from "@/components/goal"
 import { DelegatedRequests } from "@/components/DelegatedRequests"
 import { cn } from "@/lib/utils"
@@ -1152,6 +1153,9 @@ export default function App() {
     </Suspense>
   )
 
+  const source = state.sessionSource
+  const recapControl = source && hostFilesEnabled && sessionAccess.level === "own"
+    ? <RecapButton key={source.dirName + "/" + source.fileName} dirName={source.dirName} fileName={source.fileName} /> : null
   const goalSessionId = agentCapabilities.goals ? sessionId : null
   const handoffControl = agentCapabilities.modelHandoff && sessionId
     ? <ModelHandoffControl key={sessionId} sessionId={sessionId} canInteract={!isReadOnlySession && sessionPermissions.canInteract} /> : null
@@ -1187,8 +1191,8 @@ export default function App() {
       onMcpAuth={mcpEnabled ? handleMcpAuth : undefined}
       permissionMode={perms.config.mode}
       onPermissionModeChange={perms.setMode}
-      mobileExtra={includeGoal ? <>{goalSessionId && <GoalTrigger />}{handoffControl}</> : undefined}
-      trailingExtra={includeGoal ? <>{goalSessionId && <GoalTrigger />}{handoffControl}</> : undefined}
+      mobileExtra={includeGoal ? <>{goalSessionId && <GoalTrigger />}{handoffControl}{recapControl}</> : undefined}
+      trailingExtra={includeGoal ? <>{goalSessionId && <GoalTrigger />}{handoffControl}{recapControl}</> : undefined}
     />
   )
   const chatInputSettingsNode = buildChatInputSettings(true)

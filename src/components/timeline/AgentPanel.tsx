@@ -4,12 +4,13 @@ import { cn } from "@/lib/utils"
 import { formatDuration, parseSubAgentPath, shortenModel } from "@/lib/format"
 import type { SubAgentMessage } from "../../../shared/session/types"
 import { LiveSubagentTranscript } from "./LiveSubagentTranscript"
-import { buildAgentLabelMap, buildParentToolByAgent, orderAgentsByParent } from "./agent-utils"
+import { buildAgentLabelMap, buildParentToolByAgent, orderAgentsByParent, workingAgents } from "./agent-utils"
 import { useSubagentContent } from "@/hooks/useSubagentContent"
 import { useSessionContext } from "@/contexts/SessionContext"
 import ReactMarkdown from "react-markdown"
 import { markdownComponents, markdownPlugins, preprocessMediaPaths } from "./markdown-components"
 import { Button } from "@/components/ui/button"
+import { WORKING_STATUSES } from "../../../shared/sessionActivity"
 import { capabilitiesForDirName } from "@/lib/agents"
 
 interface AgentPanelProps {
@@ -53,7 +54,10 @@ export const AgentPanel = memo(function AgentPanel({
   const [open, setOpen] = useState(false)
   const isOpen = expandAll || open
 
-  const { sessionSource, actions } = useSessionContext()
+  const { session, sessionSource, actions, isLive, runtimeRunning, sseState } = useSessionContext()
+  const latestTurn = session?.turns.at(-1)
+  const observing = sseState === "connected" && (runtimeRunning || (isLive && WORKING_STATUSES.has(session?.digest?.status.status ?? "")))
+  const working = useMemo(() => workingAgents(observing ? latestTurn?.subAgentActivity ?? [] : []), [observing, latestTurn])
   const hasSubagentTranscripts = capabilitiesForDirName(sessionSource?.dirName).subagentTranscripts
   const { enrichedMessages: displayMessages, isLoading, unavailable } =
     useSubagentContent(messages, isOpen && hasSubagentTranscripts)
@@ -140,6 +144,7 @@ export const AgentPanel = memo(function AgentPanel({
   }, [messages])
   const agentNames = agentIds.map((id) => agentLabelMap.get(id)).filter(Boolean).join(", ")
 
+  const runningCount = agentIds.filter(id => working.has(id)).length
   if (messages.length === 0) return null
 
   return (
@@ -151,7 +156,9 @@ export const AgentPanel = memo(function AgentPanel({
         className="group/tool flex min-h-8 pointer-fine:min-h-7 w-full min-w-0 items-center gap-2 rounded-md px-2 py-0.5 text-left text-[13px] leading-5 transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         <span className={cn("flex size-4 shrink-0 items-center justify-center text-muted-foreground", summaryStats?.unfinished && "text-destructive")}>
-          <Users className="size-3.5" aria-hidden="true" />
+          {runningCount > 0
+            ? <Loader2 className="size-3.5 text-info motion-safe:animate-spin" aria-hidden="true" />
+            : <Users className="size-3.5" aria-hidden="true" />}
         </span>
         <span className="flex min-w-0 flex-1 items-baseline gap-1.5">
           <span className="shrink-0 font-medium text-foreground/90">
@@ -159,6 +166,7 @@ export const AgentPanel = memo(function AgentPanel({
           </span>
           <span className="min-w-0 truncate text-muted-foreground" title={agentNames}>{agentNames}</span>
         </span>
+        {runningCount > 0 && <span className="shrink-0 text-xs font-medium text-info">{agentIds.length === 1 ? "Working" : `${runningCount} working`}</span>}
         {summaryStats && (
           <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
             {summaryStats.unfinished && <span className="text-destructive">Did not finish · </span>}
@@ -206,6 +214,7 @@ export const AgentPanel = memo(function AgentPanel({
                 agentLabel={agentLabelMap.get(id) ?? id}
                 message={msg}
                 stats={stats}
+                isRunning={working.has(id)}
                 run={runByAgent.get(id)}
                 depth={depth}
                 liveToolUseId={liveToolUseId(id)}
@@ -230,6 +239,7 @@ export const AgentPanel = memo(function AgentPanel({
 
 interface AgentReturnItemProps {
   agentLabel: string
+  isRunning: boolean
   message: SubAgentMessage | undefined
   stats: { durationMs?: number; toolUseCount?: number; status?: string } | undefined
   run: { model?: string; effort?: string } | undefined
@@ -243,6 +253,7 @@ interface AgentReturnItemProps {
 
 function AgentReturnItem({
   agentLabel,
+  isRunning,
   message,
   stats,
   run,
@@ -258,9 +269,7 @@ function AgentReturnItem({
   const markdownText = useMemo(() => preprocessMediaPaths((text ?? []).join("\n\n")), [text])
   const hasText = (text?.length ?? 0) > 0
   const status = stats?.status
-  const isCompleted = status === "completed"
   const ending = status ? UNFINISHED_ENDINGS.get(status) : undefined
-  const isRunning = status != null && !isCompleted && !ending && status !== "async_launched"
 
   return (
     <div className={cn("border-l pl-3", depth === 1 && "ml-4", depth >= 2 && "ml-8")}>
@@ -301,7 +310,7 @@ function AgentReturnItem({
             <div className="inline-flex items-center gap-1.5 text-xs italic text-muted-foreground">
               {isRunning ? (
                 <>
-                  <Loader2 className="size-3 animate-spin" />
+                  <Loader2 className="size-3 motion-safe:animate-spin" aria-hidden="true" />
                   Working — no return yet
                 </>
               ) : ending ? (

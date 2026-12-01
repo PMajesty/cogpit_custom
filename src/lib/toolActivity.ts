@@ -1,6 +1,8 @@
+import { checkCommandCaption } from "../../shared/commandCaption"
 import type { ThinkingBlock, ToolCall } from "../../shared/session/types"
 import { getCommandText, getToolPresentation } from "../../shared/session/toolSummary"
 import { embeddedShellCommand } from "./agents/toolActivity"
+import { classifySection } from "./sectionedCommand"
 import { describeCrewCall } from "./crewCommands"
 import type { ActivityItem } from "./timelineHelpers"
 
@@ -197,6 +199,23 @@ const PRESENT_VERBS: Readonly<Record<string, string>> = {
   "Wait for agents": "Waiting for agents",
   "Wait for tools": "Waiting",
   "Run workflow": "Running workflow",
+}
+
+/** A plain-language purpose for the activity line. Verbs describe attempts, including failed ones. */
+export function commandCaption(call: ToolCall, running: boolean, command?: string): string | null {
+  const operation = getToolPresentation(call).label
+  if (operation === "Continue command") return running ? "Waiting for a program to respond" : "Checked on a running program"
+  if (operation !== "Run command") return null
+  const description = call.input.description
+  if (typeof description === "string" && description.trim()) return description.trim()
+  const shell = (command ?? (getCommandText(call.input) || embeddedShellCommand(call))).trim()
+  const check = checkCommandCaption(shell, running)
+  if (check) return check
+  const kind = classifySection(shell)
+  if (/^Get-Content\b/i.test(shell) || kind === "read") return running ? "Reading project files" : "Read project files"
+  if (/^(?:Select-String|git\s+grep)\b/i.test(shell) || kind === "search") return running ? "Searching for matching text" : "Searched for matching text"
+  if (/^Get-ChildItem\b/i.test(shell) || kind === "list") return running ? "Looking through files and folders" : "Looked through files and folders"
+  return running ? "Running a project command" : "Ran a project command"
 }
 
 /** The verb a tool row opens with, in the tense its state calls for; other tools keep their own label. */

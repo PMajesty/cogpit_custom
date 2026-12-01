@@ -1,5 +1,16 @@
 import type { SubAgentMessage } from "../../../shared/session/types"
 
+/** Last reported child states in the live turn, in launch order. */
+export function workingAgents(messages: readonly SubAgentMessage[]): Map<string, SubAgentMessage> {
+  const working = new Map<string, SubAgentMessage>()
+  for (const message of messages) {
+    if (!message.status) continue
+    if (message.status === "running" || message.status === "async_launched") working.set(message.agentId, message)
+    else working.delete(message.agentId)
+  }
+  return working
+}
+
 function shortId(id: string): string {
   return id.length > 8 ? id.slice(0, 8) : id
 }

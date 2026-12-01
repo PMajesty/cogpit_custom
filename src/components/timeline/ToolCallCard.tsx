@@ -31,7 +31,7 @@ import { Button } from "@/components/ui/button"
 import { Collapsible, CollapsibleContent } from "@/components/ui/collapsible"
 import { ToolCallStatus, ToolOperationIcon } from "./ToolCallStatus"
 import { ToolFileDiffs } from "./ToolFileDiffs"
-import { toolCallFailed, toolVerb } from "@/lib/toolActivity"
+import { commandCaption, toolCallFailed, toolVerb } from "@/lib/toolActivity"
 import { computeDiff } from "@/lib/rendering/diff"
 import { crewCallSentence, describeCrewCall, type CrewCall } from "@/lib/crewCommands"
 import { revealSessionById } from "@/lib/revealSession"
@@ -256,6 +256,7 @@ function ToolCallCardBody({
   const commandIsSummary = hasCommand && !crewCall && !described && !multiSection
   const commandText = commandIsSummary ? getCommandText(toolCall.input) : ""
   const withoutCd = commandIsSummary ? withoutOwnCd(commandText, facts?.cwd) : commandText
+  const caption = !crewCall && !multiSection && !described ? commandCaption(toolCall, running, commandText ? withoutCd : undefined) : null
   const target = !summary || summary === verb
     ? ""
     : withoutCd === commandText
@@ -271,7 +272,7 @@ function ToolCallCardBody({
           showPanel && "bg-muted/40",
         )}
         title={timeLabel ? `${nameTitle} · ${timeLabel}` : nameTitle}
-        aria-label={`Toggle ${displayName} details${summary ? `: ${summary}` : ""}`}
+        aria-label={`Toggle ${displayName} details${caption || summary ? `: ${caption || summary}` : ""}`}
         aria-expanded={showPanel}
         aria-controls={panelId}
         aria-describedby={statusId}
@@ -289,8 +290,8 @@ function ToolCallCardBody({
             <CrewCallHeadline call={crewCall} />
           ) : (
             <>
-              <span className={cn("shrink-0 font-medium", failed ? "text-destructive" : "text-foreground/90")}>{verb}</span>
-              {target && (
+              <span title={caption && target ? target : undefined} className={cn(caption ? "min-w-0 truncate font-medium" : "shrink-0 font-medium", failed ? "text-destructive" : "text-foreground/90")}>{caption || verb}</span>
+              {!caption && target && (
                 <ToolTarget
                   summary={target}
                   filePath={isPathTarget}

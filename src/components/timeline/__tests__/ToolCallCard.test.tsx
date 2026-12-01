@@ -161,7 +161,7 @@ describe("ToolCallCard status", () => {
 
     const { container } = render(<ToolCallCard toolCall={toolCall} isAgentActive />)
 
-    expect(screen.getByText("Running", { ignore: "[data-tool-status]" })).toBeInTheDocument()
+    expect(screen.getByText("Running automated tests", { ignore: "[data-tool-status]" })).toBeInTheDocument()
     expect(spinners(container)).toHaveLength(1)
     expect(toolStatus(container)).toHaveAttribute("data-tool-status", "running")
     expect(toolStatus(container)).toHaveClass("sr-only")
@@ -726,7 +726,7 @@ describe("ToolCallCard desktop disclosure", () => {
     }
 
     render(<ToolCallCard toolCall={toolCall} />)
-    const disclosure = screen.getByRole("button", { name: /Run command details: bun test/ })
+    const disclosure = screen.getByRole("button", { name: /Run command details: Ran automated tests/ })
     fireEvent.click(disclosure)
     fireEvent.click(screen.getByRole("button", { name: "Copy command" }))
 
@@ -1484,7 +1484,7 @@ describe("CollapsibleToolCalls", () => {
     for (const [target, verb] of [
       [/Read file details: src\/pending.ts/, "Reading"],
       [/Search files details: pending-symbol/, "Searching"],
-      [/Run command details: bun test/, "Running"],
+      [/Run command details: Running automated tests/, "Running automated tests"],
     ] as const) {
       const disclosure = screen.getByRole("button", { name: target })
       expect(within(disclosure).getByText(verb, { ignore: "[data-tool-status]" })).toBeInTheDocument()

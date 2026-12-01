@@ -27,6 +27,7 @@ vi.mock("@/contexts/SessionContext", () => ({
     session: { sessionId: "session-1", turns: mocks.turns, digest: { ...EMPTY_SESSION_DIGEST, status: { status: "thinking" } }, cwd: "/workspace" },
     sessionSource: null,
     isLive: true,
+    sseState: "connected",
     isSubAgentView: false,
     pendingInteraction: null,
     permissions: { send: false, answer: false },
@@ -89,7 +90,9 @@ describe("a sub-agent's live output", () => {
     expect(panes[0]).toHaveTextContent("Reading the router")
     expect(panes[0].closest("[data-tool-call-id]")).toHaveAttribute("data-tool-call-id", "task-1")
 
-    fireEvent.click(screen.getByRole("button", { name: /^Sub-agent/ }))
+    const header = screen.getByRole("button", { name: /^Sub-agent/ })
+    expect(header).toHaveTextContent("Working")
+    fireEvent.click(header)
     expect(screen.getByText("Working — no return yet")).toBeInTheDocument()
     expect(screen.getAllByTestId("live-subagent-transcript")).toHaveLength(1)
   })
