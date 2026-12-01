@@ -27,3 +27,20 @@ it("only generates a chosen period, keeps paragraphs and caches responses that f
   expect(screen.getByText("Hour summary.")).toBeInTheDocument()
   expect(jsonFetch).toHaveBeenCalledTimes(2)
 })
+
+it("shows a live input request independently of a cached recap", async () => {
+  vi.mocked(jsonFetch).mockReset().mockResolvedValue(Response.json({ text: "The test passed." }))
+  const props = { dirName: "project", fileName: "calendar.jsonl" }
+  const user = userEvent.setup()
+  const { rerender } = render(<RecapButton {...props} />)
+  await user.click(screen.getByRole("button", { name: "Catch me up" }))
+  await user.click(screen.getByRole("button", { name: "past hour" }))
+  expect(await screen.findByText("The test passed.")).toBeVisible()
+  expect(screen.queryByText("This chat is waiting for your input.")).toBeNull()
+
+  rerender(<RecapButton {...props} waitingForYou />)
+  expect(screen.getByText("This chat is waiting for your input.")).toBeVisible()
+  rerender(<RecapButton {...props} />)
+  expect(screen.queryByText("This chat is waiting for your input.")).toBeNull()
+  expect(jsonFetch).toHaveBeenCalledTimes(1)
+})

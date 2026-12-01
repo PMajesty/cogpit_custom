@@ -8,7 +8,7 @@ import { recapPeriods, type RecapMinutes } from "../../shared/contracts/activity
 interface Recap { text: string; partial?: boolean; asOf: string }
 interface PeriodState { recap?: Recap; error?: string; loading: boolean }
 
-export function RecapButton({ dirName, fileName }: { dirName: string; fileName: string }) {
+export function RecapButton({ dirName, fileName, waitingForYou = false }: { dirName: string; fileName: string; waitingForYou?: boolean }) {
   const [minutes, setMinutes] = useState<RecapMinutes | null>(null)
   const [records, setRecords] = useState<Partial<Record<RecapMinutes, PeriodState>>>({})
   const pending = useRef(new Set<RecapMinutes>())
@@ -42,6 +42,7 @@ export function RecapButton({ dirName, fileName }: { dirName: string; fileName: 
           {period.label}
         </Button>)}
       </div>
+      {waitingForYou && <p className="rounded-md bg-warning/10 px-2.5 py-1.5 text-xs text-warning">This chat is waiting for your input.</p>}
       <div aria-live="polite" className="space-y-2 leading-relaxed">
         {minutes === null && <p className="text-muted-foreground">Choose how far back to summarize.</p>}
         {loading && <p className="text-muted-foreground">{recap ? "Updating…" : "Reading recent activity…"}</p>}

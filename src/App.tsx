@@ -1158,7 +1158,8 @@ export default function App() {
 
   const source = state.sessionSource
   const recapControl = source && hostFilesEnabled && sessionAccess.level === "own"
-    ? <RecapButton key={source.dirName + "/" + source.fileName} dirName={source.dirName} fileName={source.fileName} /> : null
+    ? <RecapButton key={source.dirName + "/" + source.fileName} dirName={source.dirName} fileName={source.fileName}
+        waitingForYou={pendingInteraction !== null || permReqs.requests.length > 0} /> : null
   const goalSessionId = agentCapabilities.goals ? sessionId : null
   const handoffControl = agentCapabilities.modelHandoff && sessionId
     ? <ModelHandoffControl key={sessionId} sessionId={sessionId} canInteract={!isReadOnlySession && sessionPermissions.canInteract} /> : null
