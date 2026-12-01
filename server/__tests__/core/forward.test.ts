@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
+import { once } from "node:events"
 import express from "express"
 import { createServer, globalAgent, request, type Server } from "node:http"
 import { connect, type AddressInfo } from "node:net"
@@ -155,14 +156,20 @@ describe("forwardToCore", () => {
       socket.on("end", () => resolve(Buffer.concat(parts)))
       socket.on("error", reject)
     })
-    socket.write("POST /api/echo HTTP/1.1\r\nHost: test\r\nTransfer-Encoding: chunked\r\n\r\n")
-    for (let sent = 0; sent < count; sent++) {
-      socket.write(`${chunk.length.toString(16)}\r\n`)
+    void received.catch(() => {})
+    try {
+      const started = once(socket, "data")
+      socket.write(`POST /api/echo HTTP/1.1\r\nHost: test\r\nTransfer-Encoding: chunked\r\n\r\n${chunk.length.toString(16)}\r\n`)
       socket.write(chunk)
       socket.write("\r\n")
-    }
-    socket.write("0\r\n\r\n")
-    try {
+      // Exercise a cut response, not the separate pre-response 413 path.
+      await started
+      for (let sent = 1; sent < count; sent++) {
+        socket.write(`${chunk.length.toString(16)}\r\n`)
+        socket.write(chunk)
+        socket.write("\r\n")
+      }
+      socket.write("0\r\n\r\n")
       const response = await received
       expect(response.subarray(0, 15).toString()).toBe("HTTP/1.1 200 OK")
       // Cut short, not passed off as a whole answer.
