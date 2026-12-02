@@ -35,6 +35,8 @@ export interface AgentCapabilities {
   readonly mcp: boolean
   /** `/slash` command discovery and expansion. */
   readonly slashCommands: boolean
+  /** Enabled skills can be discovered and mentioned with `$`. */
+  readonly skillMentions?: true
   /** The Workflow tool writes run state Cogpit can read back. */
   readonly workflows: boolean
   /** Agent teams (multi-session teammates). */
@@ -957,6 +959,7 @@ const codex: AgentDescriptor = {
     subagentTranscripts: true,
     nestedSubagents: true,
     modelHandoff: true,
+    skillMentions: true,
     sharing: true,
     goals: "thread-api",
     undo: true,

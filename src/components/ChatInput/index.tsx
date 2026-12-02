@@ -31,6 +31,8 @@ import { signInTargetFor, startAgentSignIn } from "@/lib/agents/signIn"
 import { AgentInstallHelp, AgentSignInCard, AgentSignInEndingNotice } from "@/components/AgentSetupHelp"
 import { findFileMention, replaceFileMention } from "@/lib/fileMentions"
 import { useProjectFileSuggestions } from "@/hooks/useProjectFileSuggestions"
+import { useSkillAutocomplete } from "@/hooks/useSkillAutocomplete"
+import { splitInstanceDirName } from "../../../shared/session/instances"
 import { submitUserQuestionAnswers } from "@/lib/askUserApi"
 import { submitCopilotPlanResponse } from "@/lib/copilotPlanApi"
 import { useCapability } from "@/hooks/useCapability"
@@ -213,6 +215,17 @@ const ScopedChatInput = forwardRef<ChatInputHandle, ChatInputProps & { scope: st
   textRef.current = text
 
   const updateMultiline = useCallback((v: boolean) => { isMultilineRef.current = v; setIsMultiline(v) }, [])
+  const applySkill = (value: string) => {
+    textRef.current = value
+    setText(value)
+    requestAnimationFrame(() => updateMultiline(autoResize(textareaRef.current, isMultilineRef.current)))
+  }
+  const skills = useSkillAutocomplete(
+    Boolean(capabilitiesFor(agentKind ?? DEFAULT_AGENT_KIND).skillMentions),
+    sessionCwd || projectCwd,
+    splitInstanceDirName(sessionSource?.dirName ?? composerIdentity).instanceId,
+    text, applySkill, textareaRef,
+  )
 
   const { images, isDragOver, imageError, hasUnsupportedAttachments, uploading, dismissImageError, removeImage, clearImages, restoreImages, attachImages, removeContextImages, handleDragOver, handleDragLeave, handleDrop, handlePaste: handleImagePaste } = useImageUpload(allowImages, initial.attachments)
   const imagesRef = useRef(images)
@@ -315,7 +328,7 @@ const ScopedChatInput = forwardRef<ChatInputHandle, ChatInputProps & { scope: st
   const [slashSelectedIndex, setSlashSelectedIndex] = useState(0)
   const [fileSelectedIndex, setFileSelectedIndex] = useState(0)
   const [fileSuggestionsDismissed, setFileSuggestionsDismissed] = useState(false)
-  const showSlash = text.startsWith("/") && !text.includes(" ")
+  const showSlash = !skills.open && text.startsWith("/") && !text.includes(" ")
   const slashFilter = showSlash ? text.slice(1) : ""
   const filteredSlashList = useMemo(() => {
     if (!showSlash) return []
@@ -538,8 +551,10 @@ const ScopedChatInput = forwardRef<ChatInputHandle, ChatInputProps & { scope: st
     handleImagePaste(event)
   }, [draftNow, recovery, handleImagePaste, composer])
 
+  const handleSkillKeyDown = skills.handleKeyDown
   const handleKeyDown = useCallback((e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return
+    if (handleSkillKeyDown(e)) return
     if (dispatchComposerKey(composer, { key: e.key, shiftKey: e.shiftKey, ctrlKey: e.ctrlKey, metaKey: e.metaKey, altKey: e.altKey, isComposing: e.nativeEvent.isComposing, selectionStart: e.currentTarget.selectionStart, selectionEnd: e.currentTarget.selectionEnd, suggestionsOpen: showSlash || showFiles })) { e.preventDefault(); return }
     if (showFiles && e.key === "Escape") {
       e.preventDefault()
@@ -562,7 +577,7 @@ const ScopedChatInput = forwardRef<ChatInputHandle, ChatInputProps & { scope: st
     if (recording && e.key === "Enter" && !e.shiftKey) { e.preventDefault(); dictation?.finish(true); return }
     if (e.key === "Escape" && canInterrupt && onInterrupt) { e.preventDefault(); onInterrupt(); return }
     if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); if (!dictating) void handleSubmit() }
-  }, [handleSubmit, canInterrupt, onInterrupt, showFiles, fileSuggestions.files, fileSelectedIndex, handleFileSelect, showSlash, filteredSlashList, slashSelectedIndex, handleSlashSelect, composer, dictationStatus, dictating, recording, dictation, offeredSuggestion, applySuggestion])
+  }, [handleSubmit, canInterrupt, onInterrupt, showFiles, fileSuggestions.files, fileSelectedIndex, handleFileSelect, showSlash, filteredSlashList, slashSelectedIndex, handleSlashSelect, composer, dictationStatus, dictating, recording, dictation, offeredSuggestion, applySuggestion, handleSkillKeyDown])
 
   const handleInput = useCallback((e: React.ChangeEvent<HTMLTextAreaElement>) => { textRef.current = e.target.value; setText(e.target.value); setFileSuggestionsDismissed(false); updateMultiline(autoResize(e.target, isMultilineRef.current)) }, [updateMultiline])
 
@@ -591,8 +606,8 @@ const ScopedChatInput = forwardRef<ChatInputHandle, ChatInputProps & { scope: st
   const queueEnabled = useComposerQueue()
   const isQueuing = queueEnabled && canInterrupt
   const isSteering = !queueEnabled && capabilitiesFor(agentKind ?? DEFAULT_AGENT_KIND).midTurnSteering && canInterrupt
-  const suggestionListId = showFiles ? "file-suggestions" : showSlash ? "slash-suggestions" : undefined
-  const activeSuggestionId = showFiles && fileSuggestions.files[fileSelectedIndex]
+  const suggestionListId = skills.listId ?? (showFiles ? "file-suggestions" : showSlash ? "slash-suggestions" : undefined)
+  const activeSuggestionId = skills.open ? skills.activeId : showFiles && fileSuggestions.files[fileSelectedIndex]
     ? `file-suggestion-${fileSelectedIndex}`
     : showSlash && filteredSlashList[slashSelectedIndex]
       ? `slash-suggestion-${slashSelectedIndex}`
@@ -611,11 +626,13 @@ const ScopedChatInput = forwardRef<ChatInputHandle, ChatInputProps & { scope: st
     >
       {isDragOver && <ImageDropOverlay />}
 
+      {skills.open && <SlashSuggestions prefix="$" {...skills.picker} />}
+
       {showSlash && (
         <SlashSuggestions suggestions={filteredSlashList} filter={slashFilter} loading={slashSuggestionsLoading} selectedIndex={slashSelectedIndex} onSelect={handleSlashSelect} onHover={setSlashSelectedIndex} onEdit={onEditConfig} />
       )}
 
-      {showFiles && (
+      {showFiles && !skills.open && (
         <FileSuggestions
           files={fileSuggestions.files}
           query={fileMention?.query ?? ""}
@@ -703,10 +720,13 @@ const ScopedChatInput = forwardRef<ChatInputHandle, ChatInputProps & { scope: st
             <Textarea
               ref={textareaRef}
               value={text}
-              onChange={handleInput}
+              onChange={(event) => { skills.handleChange(event); handleInput(event) }}
+              onSelect={skills.trackCaret}
+              onBlur={skills.handleBlur}
               onKeyDown={handleKeyDown}
               onPaste={handlePaste}
-              onFocus={() => {
+              onFocus={(event) => {
+                skills.trackCaret(event)
                 // On mobile, scroll textarea into view after virtual keyboard opens
                 setTimeout(() => textareaRef.current?.scrollIntoView({ behavior: "smooth", block: "center" }), 300)
               }}

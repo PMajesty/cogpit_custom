@@ -1,5 +1,5 @@
 // Generated from OpenAI Codex 0.172.0; run bun scripts/generate-codex-protocol.ts --refresh.
-// Apache-2.0; see codex-LICENSE. Schema SHA-256: 59b528d3e380e8b4dc2c97c7dd72ebceeb2dabd1fa46c9f317717488f8ee3d6b
+// Apache-2.0; see codex-LICENSE. Schema SHA-256: b84a4952c29b48e0e54959c27aebe52679d2f2f4d3541d688abd2a8696d8392a
 
 export type AbsolutePathBuf = string
 export type ActivePermissionProfile = { "extends"?: string | null; "id": string }
@@ -83,6 +83,15 @@ export type SandboxPolicy = ({ "type": "dangerFullAccess" }) | ({ "networkAccess
 export type SelectedCapabilityRoot = { "id": string; "location": (CapabilityRootLocation) }
 export type SessionSource = ("cli" | "vscode" | "exec" | "appServer" | "unknown") | ({ "custom": string }) | ({ "subAgent": SubAgentSource })
 export type Settings = { "developer_instructions"?: string | null; "model": string; "reasoning_effort"?: (ReasoningEffort) | (null) }
+export type SkillDependencies = { "tools": Array<SkillToolDependency> }
+export type SkillErrorInfo = { "message": string; "path": string }
+export type SkillInterface = { "brandColor"?: string | null; "defaultPrompt"?: string | null; "displayName"?: string | null; "iconLarge"?: (AbsolutePathBuf) | (null); "iconLargeUrl"?: string | null; "iconSmall"?: (AbsolutePathBuf) | (null); "iconSmallUrl"?: string | null; "shortDescription"?: string | null }
+export type SkillMetadata = { "dependencies"?: (SkillDependencies) | (null); "description": string; "enabled": boolean; "interface"?: (SkillInterface) | (null); "name": string; "path": LegacyAppPathString; "pluginId"?: string | null; "scope": SkillScope; "shortDescription"?: string | null }
+export type SkillScope = "user" | "repo" | "system" | "admin"
+export type SkillToolDependency = { "command"?: string | null; "description"?: string | null; "transport"?: string | null; "type": string; "url"?: string | null; "value": string }
+export type SkillsListEntry = { "cwd": string; "errors": Array<SkillErrorInfo>; "skills": Array<SkillMetadata> }
+export type SkillsListParams = { "cwds"?: Array<string>; "forceReload"?: boolean }
+export type SkillsListResponse = { "data": Array<SkillsListEntry> }
 export type SortDirection = "asc" | "desc"
 export type SubAgentActivityKind = "started" | "interacted" | "interrupted" | "completed"
 export type SubAgentSource = ("review" | "compact" | "memory_consolidation") | ({ "thread_spawn": { "agent_nickname"?: string | null; "agent_path"?: (AgentPath) | (null); "agent_role"?: string | null; "depth": number; "parent_thread_id": ThreadId } }) | ({ "other": string })
@@ -134,6 +143,7 @@ export type WebSearchAction = ({ "queries"?: Array<string> | null; "query"?: str
 export interface CodexRequestParams {
   "account/rateLimitResetCredit/consume": ConsumeAccountRateLimitResetCreditParams
   "initialize": InitializeParams
+  "skills/list": SkillsListParams
   "thread/decrement_elicitation": ThreadDecrementElicitationParams
   "thread/goal/clear": ThreadGoalClearParams
   "thread/goal/get": ThreadGoalGetParams

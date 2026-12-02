@@ -10,6 +10,7 @@ import { isValidServiceTier } from "../../shared/contracts/sessionSettings"
 import type { ChildProcess } from "node:child_process"
 import { descriptorFor } from "../../shared/session/agent-descriptors"
 import { asRecord } from "../../shared/objects"
+import { listCodexSkills } from "./codexSkills"
 import {
   CODEX_CLIENT_CAPABILITIES,
   codexAppServer,
@@ -915,6 +916,7 @@ async function describeCodexRuntime(): Promise<unknown> {
 export const codexRuntime: AgentRuntime = {
   kind: "codex",
   descriptor,
+  listSkills: listCodexSkills,
 
   async start(req) {
     if (!isValidServiceTier(req.serviceTier)) throw new AgentRuntimeError(400, "INVALID_REQUEST", "Invalid service tier")

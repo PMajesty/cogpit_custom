@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 
 const mocks = vi.hoisted(() => ({
   sendMessage: vi.fn(),
+  fetchSkillMentions: vi.fn(),
   source: null as { dirName: string; fileName: string; rawText: string } | null,
 }))
 
@@ -28,6 +29,7 @@ vi.mock("@/contexts/SessionContext", async () => (await import("@/__tests__/sess
 }))
 vi.mock("@/hooks/useCapability", () => ({ useCapability: () => true }))
 vi.mock("@/hooks/useProjectFileSuggestions", () => ({ useProjectFileSuggestions: () => ({ files: [], loading: false }) }))
+vi.mock("@/lib/agents/skillMentions", () => ({ fetchSkillMentions: mocks.fetchSkillMentions }))
 vi.mock("@/components/SlashSuggestions", () => ({ SlashSuggestions: () => null }))
 vi.mock("@/components/FileSuggestions", () => ({ FileSuggestions: () => null }))
 vi.mock("@/plugins/RuntimePluginActions", () => ({ RuntimePluginActions: () => null, useComposerPlugins: () => null }))
@@ -53,6 +55,19 @@ beforeEach(() => {
 })
 
 describe("ChatInput context", () => {
+  it("completes a skill in a new Codex draft and sends the selected mention", async () => {
+    mocks.fetchSkillMentions.mockResolvedValueOnce([{ name: "ponytail", type: "skill", description: "", source: "user", filePath: "/skills/ponytail/SKILL.md" }])
+    mount({ agentKind: "codex", projectCwd: "/repo", composerIdentity: "instance__test-profile__codex-project" })
+    const composer = screen.getByRole("combobox", { name: "Message" })
+    await act(async () => { fireEvent.change(composer, { target: { value: "$pony" } }) })
+    expect(mocks.fetchSkillMentions).toHaveBeenLastCalledWith("/repo", "test-profile", expect.anything())
+    fireEvent.keyDown(composer, { key: "Enter" })
+    expect(composer).toHaveValue("$ponytail ")
+    expect(mocks.sendMessage).not.toHaveBeenCalled()
+    await act(async () => { fireEvent.keyDown(composer, { key: "Enter" }) })
+    expect(mocks.sendMessage).toHaveBeenCalledWith("$ponytail", undefined)
+  })
+
   it("shows added context as chips and sends the readable message with the capture's image", async () => {
     const { ref } = mount()
     act(() => {

@@ -15,10 +15,16 @@ interface SlashSuggestionsProps {
   suggestions: SlashSuggestion[]
   filter: string // text after "/" to filter by
   loading: boolean
+  prefix?: "/" | "$"
+  failed?: boolean
   selectedIndex: number
   onSelect: (suggestion: SlashSuggestion) => void
   onHover: (index: number) => void
   onEdit?: (filePath: string) => void
+}
+
+function suggestionKey(suggestion: SlashSuggestion, prefix: "/" | "$") {
+  return prefix === "$" ? `${suggestion.name}:${suggestion.filePath}` : `${suggestion.type}-${suggestion.name}`
 }
 
 function getSourceBadge(suggestion: SlashSuggestion) {
@@ -33,12 +39,15 @@ export const SlashSuggestions = memo(function SlashSuggestions({
   suggestions,
   filter,
   loading,
+  prefix = "/",
+  failed,
   selectedIndex,
   onSelect,
   onHover,
   onEdit,
 }: SlashSuggestionsProps) {
   const itemRefs = useRef<Map<number, HTMLElement>>(new Map())
+  const namespace = prefix === "$" ? "skill" : "slash"
 
   // Scroll selected item into view
   useEffect(() => {
@@ -51,9 +60,9 @@ export const SlashSuggestions = memo(function SlashSuggestions({
   if (loading) {
     return (
       <div className="motion-popover-in absolute bottom-full left-0 right-0 z-50 mx-auto mb-2 max-w-[var(--chat-width)]">
-        <div className="flex items-center gap-2 rounded-lg border bg-popover p-3 text-popover-foreground shadow-sm">
+        <div id={`${namespace}-suggestions`} className="flex items-center gap-2 rounded-lg border bg-popover p-3 text-popover-foreground shadow-sm">
           <Loader2 className="size-3.5 animate-spin text-muted-foreground" />
-          <span className="text-xs text-muted-foreground">Loading suggestions...</span>
+          <span className="text-xs text-muted-foreground">{prefix === "$" ? "Loading skills…" : "Loading suggestions..."}</span>
         </div>
       </div>
     )
@@ -62,9 +71,9 @@ export const SlashSuggestions = memo(function SlashSuggestions({
   if (suggestions.length === 0) {
     return (
       <div className="motion-popover-in absolute bottom-full left-0 right-0 z-50 mx-auto mb-2 max-w-[var(--chat-width)]">
-        <div className="rounded-lg border bg-popover p-3 text-popover-foreground shadow-sm">
+        <div id={`${namespace}-suggestions`} className="rounded-lg border bg-popover p-3 text-popover-foreground shadow-sm">
           <span className="text-xs text-muted-foreground">
-            {filter ? `No commands or skills matching "${filter}"` : "No commands or skills found"}
+            {failed ? "Couldn’t load skills" : prefix === "$" ? "No matching skills" : filter ? `No commands or skills matching "${filter}"` : "No commands or skills found"}
           </span>
         </div>
       </div>
@@ -84,10 +93,10 @@ export const SlashSuggestions = memo(function SlashSuggestions({
   return (
     <div className="motion-popover-in absolute bottom-full left-0 right-0 z-50 mx-auto mb-2 max-w-[var(--chat-width)]">
       <Command
-        id="slash-suggestions"
-        value={suggestions[selectedIndex] ? `${suggestions[selectedIndex].type}-${suggestions[selectedIndex].name}` : undefined}
+        id={`${namespace}-suggestions`}
+        value={suggestions[selectedIndex] ? suggestionKey(suggestions[selectedIndex], prefix) : undefined}
         onValueChange={(value) => {
-          const index = suggestions.findIndex((suggestion) => `${suggestion.type}-${suggestion.name}` === value)
+          const index = suggestions.findIndex((suggestion) => suggestionKey(suggestion, prefix) === value)
           if (index >= 0) onHover(index)
         }}
         shouldFilter={false}
@@ -100,8 +109,10 @@ export const SlashSuggestions = memo(function SlashSuggestions({
                 const globalIndex = group.offset + index
                 return (
                   <SuggestionItem
-                    key={`${suggestion.type}-${suggestion.name}`}
+                    key={suggestionKey(suggestion, prefix)}
                     suggestion={suggestion}
+                    prefix={prefix}
+                    namespace={namespace}
                     index={globalIndex}
                     isSelected={globalIndex === selectedIndex}
                     onSelect={onSelect}
@@ -121,6 +132,8 @@ export const SlashSuggestions = memo(function SlashSuggestions({
 
 function SuggestionItem({
   suggestion,
+  prefix,
+  namespace,
   index,
   isSelected,
   onSelect,
@@ -129,6 +142,8 @@ function SuggestionItem({
   itemRefs,
 }: {
   suggestion: SlashSuggestion
+  prefix: "/" | "$"
+  namespace: string
   index: number
   isSelected: boolean
   onSelect: (s: SlashSuggestion) => void
@@ -139,20 +154,21 @@ function SuggestionItem({
   const setRef = useCallback(
     (el: HTMLElement | null) => {
       if (el) {
-        el.id = `slash-suggestion-${index}`
+        el.id = `${namespace}-suggestion-${index}`
         itemRefs.current.set(index, el)
       } else {
         itemRefs.current.delete(index)
       }
     },
-    [index, itemRefs],
+    [index, itemRefs, namespace],
   )
 
   return (
     <div className="group/suggestion relative">
       <CommandItem
         ref={setRef}
-        value={`${suggestion.type}-${suggestion.name}`}
+        value={suggestionKey(suggestion, prefix)}
+        title={prefix === "$" ? suggestion.filePath : undefined}
         className="items-start gap-2.5 px-2 py-2 pr-10"
         onMouseEnter={() => onHover(index)}
         onSelect={() => onSelect(suggestion)}
@@ -170,7 +186,7 @@ function SuggestionItem({
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
             <span className="font-mono text-sm font-medium text-foreground">
-              /{suggestion.name}
+              {prefix}{suggestion.name}
             </span>
             {getSourceBadge(suggestion)}
           </div>

@@ -9,7 +9,9 @@ import { Button } from "@/components/ui/button"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Textarea } from "@/components/ui/textarea"
 import { useModelCapabilities } from "@/hooks/useModelCapabilities"
-import { agentKindForDirName, projectDirNameFor, type AgentKind } from "@/lib/agents"
+import { useSkillAutocomplete } from "@/hooks/useSkillAutocomplete"
+import { SlashSuggestions } from "@/components/SlashSuggestions"
+import { agentKindForDirName, capabilitiesFor, projectDirNameFor, type AgentKind } from "@/lib/agents"
 import { isAgentInstalled, useAgentAvailability } from "@/lib/agents/availability"
 import { AgentInstallHelp } from "@/components/AgentSetupHelp"
 import { projectName } from "@/lib/format"
@@ -80,6 +82,7 @@ export function HomeComposer({
   const chips = (picked && !recent.some((candidate) => sameFolder(candidate, picked)) ? [picked, ...recent] : [...recent]).slice(0, MAX_CHIPS)
   const message = text.trim()
   const agentKind = project ? agentKindForDirName(project.dirName) : start.defaultAgentKind
+  const skills = useSkillAutocomplete(Boolean(capabilitiesFor(agentKind).skillMentions), project?.cwd, splitInstanceDirName(project?.dirName).instanceId, text, setText, fieldRef)
   const agentInstalled = isAgentInstalled(useAgentAvailability(), agentKind)
   const { imageInput } = useModelCapabilities(agentKind, start.model.selectedModel, splitInstanceDirName(project?.dirName).instanceId)
   const { images, uploading, isDragOver, imageError, hasUnsupportedAttachments, dismissImageError, removeImage, clearImages, handleDragOver, handleDragLeave, handleDrop, handlePaste } = useImageUpload(imageInput)
@@ -114,6 +117,7 @@ export function HomeComposer({
     fieldRef.current?.focus()
   }
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (skills.handleKeyDown(event)) return
     if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
       event.preventDefault()
       void submit()
@@ -168,14 +172,24 @@ export function HomeComposer({
         className="relative min-w-0"
       >
         {isDragOver && <ImageDropOverlay />}
+        {skills.open && <SlashSuggestions prefix="$" {...skills.picker} />}
         <ImageThumbnails images={images} onRemove={(_, index) => removeImage(index)} />
         <ImageNotice message={imageError} onDismiss={hasUnsupportedAttachments ? undefined : dismissImageError} />
         <div className="flex items-end gap-2 rounded-xl border bg-popover py-2 pl-4 pr-2 shadow-lg shadow-black/5 transition-[border-color,box-shadow] duration-150 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50">
           <Textarea
             ref={fieldRef}
             aria-label="First message"
+            role={skills.open ? "combobox" : undefined}
+            aria-autocomplete={skills.open ? "list" : undefined}
+            aria-expanded={skills.open || undefined}
+            aria-controls={skills.listId}
+            aria-activedescendant={skills.activeId}
+            onFocus={skills.trackCaret}
+            onSelect={skills.trackCaret}
+            onBlur={skills.handleBlur}
             value={text}
             onChange={(event) => {
+              skills.handleChange(event)
               holdProject()
               setText(event.target.value)
             }}

@@ -1,4 +1,5 @@
 import type { PermissionRequest } from "../../shared/contracts/permissions"
+import type { SlashSuggestion } from "../../shared/contracts/projectTools"
 import { isRecord } from "../../shared/objects"
 import type { MissionControlQuestion } from "../../shared/contracts/missionControl"
 import type { UsageCostTokenTotals } from "../../shared/contracts/usageCost"
@@ -259,6 +260,7 @@ export interface AgentRuntime {
   activity(sessionId: string): RuntimeActivity
   /** Whether a goal still owns the session after this turn has ended. */
   goalIsOpen?(sessionId: string): Promise<boolean>
+  listSkills?(cwd?: string): Promise<SlashSuggestion[]>
   /** True when this runtime holds any state for the id. */
   hasSession(sessionId: string): boolean
   /** Sessions with work in flight. */

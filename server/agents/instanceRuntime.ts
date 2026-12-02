@@ -12,6 +12,7 @@ import { noteBrowserProfiles } from "../browser/owners"
 import { descriptorFor } from "../../shared/session/agent-descriptors"
 import { instanceDirName, instanceSessionId, splitInstanceSessionId, splitInstanceDirName } from "../../shared/session/instances"
 import type { ProviderInstance } from "../../shared/contracts/orchestration"
+import type { SlashSuggestion } from "../../shared/contracts/projectTools"
 import { isRecord } from "../../shared/objects"
 import { orchestrationStore } from "../orchestration/storage"
 import { pluginSkillContext } from "../plugins/skillContext"
@@ -168,6 +169,7 @@ export function createInstanceRuntime(instance: ProviderInstance, dataRoot: stri
     deleteSession: (id, path) => rpc("deleteSession", [native(id), path]),
     activity: (id) => splitInstanceSessionId(id).instanceId === instance.id ? activity[native(id)] ?? NO_ACTIVITY : NO_ACTIVITY,
     ...(descriptor.capabilities.goals === "thread-api" && { goalIsOpen: (id: string) => rpc<boolean>("goalIsOpen", [native(id)]) }),
+    ...(descriptor.capabilities.skillMentions && { listSkills: (cwd?: string) => rpc<SlashSuggestion[]>("listSkills", [cwd]) }),
     hasSession: (id) => { const parts = splitInstanceSessionId(id); return parts.instanceId === instance.id && Boolean(activity[parts.nativeId]?.live || activity[parts.nativeId]?.running || [...approvals, ...questions, ...plans].some((request) => request.sessionId === parts.nativeId)) },
     listActive: () => active.map((s) => ({ ...s, sessionId: qualified(s.sessionId) })),
     listPendingApprovals: (id) => id && splitInstanceSessionId(id).instanceId !== instance.id ? [] : approvals.filter((q) => !id || q.sessionId === native(id)).map((q) => ({ ...q, sessionId: qualified(q.sessionId) })),

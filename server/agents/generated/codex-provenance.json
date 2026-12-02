@@ -3,7 +3,7 @@
   "ref": "rust-v0.172.0",
   "cliVersion": "0.172.0",
   "generator": "codex app-server generate-json-schema --experimental",
-  "schemaSha256": "59b528d3e380e8b4dc2c97c7dd72ebceeb2dabd1fa46c9f317717488f8ee3d6b",
+  "schemaSha256": "b84a4952c29b48e0e54959c27aebe52679d2f2f4d3541d688abd2a8696d8392a",
   "license": "Apache-2.0",
   "compatibility": "Outgoing known request fields use generated contracts. Unknown incoming fields are retained by existing decoders; native RPC IDs remain unchanged."
 }

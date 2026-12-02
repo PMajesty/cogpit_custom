@@ -5,6 +5,7 @@ import { parseThreadId, pathParts, sendRouteError, type CodexThreadClient } from
 import { handleThreadAction } from "./turns"
 import { registerCodexSidebarRoutes } from "./sidebar"
 import { registerCodexAttachmentRoutes } from "./attachments"
+import { registerCodexSkillRoutes } from "./skills"
 
 export const NATIVE_NAVIGATION_ROUTES = [
   { id: "codex-sidebar", register: (use: UseFn) => registerCodexSidebarRoutes(use) },
@@ -22,6 +23,7 @@ export function registerCodexThreadRoutes(
   use: UseFn,
   client: CodexThreadClient = codexAppServer,
 ): void {
+  registerCodexSkillRoutes(use)
   use("/api/codex/goals", (req, res, next) => {
     const parts = pathParts(req.url)
     if (
