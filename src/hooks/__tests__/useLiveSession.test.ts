@@ -1,7 +1,7 @@
 import { __resetStreamsForTest } from "@/lib/sessionStream"
 import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from "vitest"
 import { render, renderHook, act } from "@testing-library/react"
-import { Activity, createElement } from "react"
+import { Activity, createElement, useLayoutEffect } from "react"
 import { RESYNC_COOLDOWN_MS, useLiveSession } from "../useLiveSession"
 import type { SessionSource } from "@/lib/sessionSource"
 import { SESSION_ACCESS_LOST_EVENT } from "@/lib/sessionAccessEvents"
@@ -471,6 +471,37 @@ describe("useLiveSession", () => {
       getLastEventSource().simulateMessage({ type: "compacting", active: false })
     })
     expect(result.current.isCompacting).toBe(false)
+  })
+
+  it("never renders the previous chat's compaction in the new chat", () => {
+    const source: SessionSource = { dirName: "project", fileName: "a.jsonl", watchOffset: 2, loadId: 1 }
+    const destination = { ...source, fileName: "b.jsonl" }
+    const painted: boolean[] = []
+    const { result, rerender } = renderHook(({ src }) => {
+      const state = useLiveSession(src, onUpdate, workerParse, workerAppend, undefined, () => mockParsedSession)
+      useLayoutEffect(() => {
+        if (src === destination) painted.push(state.isCompacting)
+      }, [src, state.isCompacting])
+      return state
+    }, { initialProps: { src: source } })
+
+    const originalStream = getLastEventSource()
+    act(() => { originalStream.simulateMessage({ type: "compacting", active: true }) })
+    expect(result.current.isCompacting).toBe(true)
+
+    rerender({ src: destination })
+    expect(painted).toEqual([false])
+    act(() => {
+      getLastEventSource().simulateMessage({ type: "init", recentlyActive: true })
+      originalStream.simulateMessage({ type: "compacting", active: true })
+    })
+    expect(result.current.isCompacting).toBe(false)
+
+    // Returning to A only shows the banner if A's watcher still reports it.
+    rerender({ src: source })
+    expect(result.current.isCompacting).toBe(false)
+    act(() => { getLastEventSource().simulateMessage({ type: "compacting", active: true }) })
+    expect(result.current.isCompacting).toBe(true)
   })
 
   it("clears the compacting flag when the stream goes stale", () => {

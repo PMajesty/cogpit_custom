@@ -46,7 +46,7 @@ export function useLiveSession(
   listedLiveRef.current = listedAsLive
   const [runtimeRunning, setRuntimeRunning] = useState(false)
   const [sseState, setSseState] = useState<SseConnectionState>("disconnected")
-  const [isCompacting, setIsCompacting] = useState(false)
+  const [compactingLoad, setCompactingLoad] = useState<string | null>(null)
   // A turn that failed with no HTTP response waiting on it (see
   // streamBus.publishError). Cleared as soon as a new turn produces tokens.
   const [turnError, setTurnError] = useState<string | null>(null)
@@ -67,6 +67,8 @@ export function useLiveSession(
   const dirName = source?.dirName ?? null
   const fileName = source?.fileName ?? null
   const loadId = source?.loadId ?? 0
+  const watchOffset = source?.watchOffset ?? 0
+  const load = useMemo(() => JSON.stringify([dirName, fileName, loadId, watchOffset]), [dirName, fileName, loadId, watchOffset])
   const [statusLoad, setStatusLoad] = useState<number | null>(null)
   const streamingOverlayStore = useMemo(createStreamingOverlayStore, [dirName, fileName])
   const sessionRef = useRef<SessionView | null>(null)
@@ -102,8 +104,6 @@ export function useLiveSession(
     streamingOverlayStore.publish(next)
   }, [streamingOverlayStore])
 
-  const watchOffset = source?.watchOffset ?? 0
-
   // The load the stream last served and the end of the lines in its newest
   // view. A machine's pane shown again reconnects from there: replaying from
   // the load's offset would append lines the session already holds. `view` is
@@ -129,7 +129,9 @@ export function useLiveSession(
   useEffect(() => {
     const setIsLive = (live: boolean) => { setStatusLoad(loadId); setLive(live) }
     const run = ++runsRef.current
-    const load = JSON.stringify([dirName, fileName, loadId, watchOffset])
+    // The watcher replays active compaction on connect. Don't keep an old
+    // announcement if its completion arrived while this pane was hidden.
+    setCompactingLoad(null)
     const previous = streamedRef.current
     const shownAgain = previous?.load === load
     const unshownView = shownAgain ? previous.view : undefined
@@ -182,7 +184,7 @@ export function useLiveSession(
         setRuntimeRunning(false)
         // A dropped stream never delivers the end of the compaction, so clear
         // the flag here — otherwise "Compressing context…" is pinned forever.
-        setIsCompacting(false)
+        setCompactingLoad(null)
       }, ms)
     }
 
@@ -351,6 +353,7 @@ export function useLiveSession(
     }
 
     const receive = (event: MessageEvent) => {
+      if (closed) return
       try {
         if (sseStateRef.current !== "connected") {
           sseStateRef.current = "connected"
@@ -374,7 +377,7 @@ export function useLiveSession(
             clearOverlay()
             resetStaleTimer()
           }
-          setIsCompacting(data.active === true)
+          setCompactingLoad(data.active === true ? load : null)
         } else if (data.type === "subagent_activity") {
           // The server's word that agents the session started are still
           // working; the parent stream goes quiet while they run.
@@ -423,7 +426,7 @@ export function useLiveSession(
             resetStaleTimer()
           }
           clearOverlay()
-          setIsCompacting(false)
+          setCompactingLoad(null)
         } else if (data.type === "reset") {
           // The stream cannot resume from here, so load the session again. The
           // server ends the stream and repeats this on every reconnect until the
@@ -455,7 +458,7 @@ export function useLiveSession(
     const onError = () => {
       setIsLive(false)
       setRuntimeRunning(false)
-      setIsCompacting(false)
+      setCompactingLoad(null)
       sseStateRef.current = "disconnected"
       setSseState("disconnected")
       // EventSource auto-reconnects; a fresh stream_snapshot will rebuild the
@@ -507,9 +510,10 @@ export function useLiveSession(
       landingRef.current = []
       streamingOverlayStore.publish(EMPTY_OVERLAY)
     }
-  }, [dirName, fileName, loadId, watchOffset, streamingOverlayStore])
+  }, [dirName, fileName, loadId, watchOffset, load, streamingOverlayStore])
 
   // The sidebar already knows which chat is running while its own stream reconnects.
   const awaitingStatus = statusLoad !== loadId
+  const isCompacting = compactingLoad === load
   return { isLive: source != null && (awaitingStatus ? listedAsLive : isLive), runtimeRunning: !awaitingStatus && runtimeRunning, sseState, isCompacting, streamingOverlayStore, sessionShown, turnError, agentProgress, promptSuggestion, rateLimit, signInEndsAt }
 }
