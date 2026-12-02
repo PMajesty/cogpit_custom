@@ -23,8 +23,12 @@ import { __resetSessionAccessForTest, knownSessionAccess, publishListsStale } fr
 import { __resetEditionUiForTest } from "@/edition/registry"
 import { installStubListFilter } from "@/__tests__/listFilter"
 import { onFolderBrowserRequest } from "@/lib/folders"
+import type { CodexSidebarData } from "../../../../shared/session/codex-sidebar"
 
-vi.mock("@/lib/agents/nativeNavigation", async (original) => ({ ...await original<Record<string, unknown>>(), useNativeSidebar: () => null }))
+vi.mock("@/lib/agents/nativeNavigation", async (original) => ({
+  ...await original<Record<string, unknown>>(),
+  useNativeSidebar: () => mocks.nativeSidebar,
+}))
 
 /**
  * The inventory (fetching, aborting, caching) moved to SessionInventoryProvider
@@ -45,6 +49,7 @@ const mocks = vi.hoisted(() => ({
   renameProject: vi.fn(),
   renameSession: vi.fn(),
   setCollapsedGroups: vi.fn(),
+  nativeSidebar: null as CodexSidebarData | null,
   projectScope: null as string | null,
   setProjectScope: vi.fn(),
   showArchived: false,
@@ -87,6 +92,7 @@ vi.mock("@/hooks/useLocalStorage", () => ({
   useLocalStorage: (key: string) => {
     if (key.includes("show-archived")) return [mocks.showArchived, mocks.setShowArchived]
     if (key.includes("project-scope")) return [mocks.projectScope, mocks.setProjectScope]
+    if (key.includes("codex-collapsed-projects")) return [[], mocks.setCollapsedGroups]
     return [{}, mocks.setCollapsedGroups]
   },
 }))
@@ -251,6 +257,7 @@ beforeEach(() => {
   __resetDeviceRevisionsForTest()
   mocks.showArchived = false
   mocks.projectScope = null
+  mocks.nativeSidebar = null
   localStorage.clear()
   clearSessionListCache()
   vi.clearAllMocks()
@@ -266,6 +273,25 @@ afterEach(() => {
 })
 
 describe("LiveSessions committed-state synchronization", () => {
+  it("keeps a standalone chat under Chats when an old project scope is stored", () => {
+    const id = "00000000-0000-4000-8000-000000000001"
+    const fileName = `rollout-${id}.jsonl`
+    mocks.projectScope = "old-project"
+    mocks.nativeSidebar = {
+      projects: [{ label: "Work", path: "C:\\Work" }],
+      pinned: [], names: { [id]: "Weekend plans" }, archived: {}, kept: {},
+      threads: {
+        [id]: {
+          id, name: "Weekend plans", fileName, archived: false, archivedAt: 0, worker: false,
+          cwd: "C:\\AppData\\Cogpit\\general-chats", projectPath: null, relativeFileName: `2026/12/02/${fileName}`,
+        },
+      },
+    }
+
+    renderLive(<LiveSessions activeSessionKey={null} onSelectSession={vi.fn()} />)
+    expect(screen.getByRole("region", { name: "Other chats" })).toContainElement(screen.getByTestId(`card-${id}`))
+  })
+
   it("does not expose or send a PTY resume action for a member", () => {
     setMe({
       authenticated: true,

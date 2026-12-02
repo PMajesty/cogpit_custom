@@ -1,9 +1,10 @@
-import { Loader2, Plus } from "lucide-react"
+import { FolderOpen, Loader2, MessageSquare, Plus } from "lucide-react"
 
 import { ProjectSwitcherList, useProjectList } from "@/components/ProjectSwitcherList"
 import { Button } from "@/components/ui/button"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import type { AgentKind } from "@/lib/agents"
+import { openFolderBrowser } from "@/lib/folders"
 import { shortcutLabel } from "@/lib/keybindings"
 
 /** The project the sidebar is focused on, which New session starts in at once. */
@@ -14,8 +15,9 @@ export interface NewSessionProject {
 }
 
 interface NewSessionButtonProps {
-  /** Null when the sidebar lists every project: the button then asks which one. */
   onGeneralChat?: () => void
+  recentChats?: readonly { key: string; title: string; open: () => void }[]
+  /** Null when the sidebar is not focused on a project. */
   project: NewSessionProject | null
   onNewSession: (dirName: string, cwd?: string) => void
   onNewFolder: (cwd: string) => void
@@ -34,13 +36,13 @@ function NewIcon({ creatingSession }: { creatingSession?: boolean }) {
 
 /**
  * The sidebar's New session control. Focused on a project, it starts there;
- * the list's options reach any other folder. Across every project it opens
- * the same project picker as the new-session shortcut, newest project first,
- * with the folder browser at its foot.
+ * the list's options reach any other folder. The chat sidebar offers a new
+ * chat and recent conversations, while the project sidebar offers projects.
  */
 export function NewSessionButton({
   project,
   onGeneralChat,
+  recentChats,
   onNewSession,
   onNewFolder,
   defaultAgentKind,
@@ -48,7 +50,7 @@ export function NewSessionButton({
   pickerOpen,
   onPickerOpenChange,
 }: NewSessionButtonProps) {
-  const projects = useProjectList(pickerOpen)
+  const projects = useProjectList(pickerOpen && !recentChats)
 
   if (project) {
     const label = `New session in ${project.label}`
@@ -77,21 +79,38 @@ export function NewSessionButton({
       <PopoverTrigger
         render={<Button type="button" variant="ghost" size="icon-sm" className="shrink-0" />}
         disabled={creatingSession}
-        aria-label="New session"
-        title={`Start a new session (${shortcutLabel("newSession")})`}
+        aria-label={recentChats ? "New chat menu" : "New session"}
+        title={recentChats ? "New chat" : `Start a new session (${shortcutLabel("newSession")})`}
       >
         <NewIcon creatingSession={creatingSession} />
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-96 max-w-[calc(100vw-2rem)] p-0">
+      <PopoverContent align="start" className={recentChats ? "w-72 max-w-[calc(100vw-2rem)] overflow-y-auto p-1" : "w-96 max-w-[calc(100vw-2rem)] p-0"}>
         {onGeneralChat && <Button variant="ghost" className="w-full justify-start" onClick={() => choose(onGeneralChat)}>
-          <Plus />New chat outside a project
+          <Plus />{recentChats ? "New chat" : "New chat outside a project"}
         </Button>}
-        <ProjectSwitcherList
-          projects={projects}
-          defaultAgentKind={defaultAgentKind}
-          onNewSession={(dirName, cwd) => choose(() => onNewSession(dirName, cwd))}
-          onNewFolder={(cwd) => choose(() => onNewFolder(cwd))}
-        />
+        {recentChats ? (
+          <>
+            <Button variant="ghost" className="w-full justify-start" onClick={() => choose(openFolderBrowser)}>
+              <FolderOpen />New chat in folder…
+            </Button>
+            {recentChats.length > 0 && <div role="group" aria-label="Recent chats" className="mt-1 border-t pt-1">
+              <div className="px-2 py-1 text-xs text-muted-foreground">Recent chats</div>
+              {recentChats.map((chat) => (
+                <Button key={chat.key} variant="ghost" className="w-full min-w-0 justify-start" title={chat.title} onClick={() => choose(chat.open)}>
+                  <MessageSquare className="shrink-0 text-muted-foreground" />
+                  <span className="truncate">{chat.title}</span>
+                </Button>
+              ))}
+            </div>}
+          </>
+        ) : (
+          <ProjectSwitcherList
+            projects={projects}
+            defaultAgentKind={defaultAgentKind}
+            onNewSession={(dirName, cwd) => choose(() => onNewSession(dirName, cwd))}
+            onNewFolder={(cwd) => choose(() => onNewFolder(cwd))}
+          />
+        )}
       </PopoverContent>
     </Popover>
   )

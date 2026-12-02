@@ -1,12 +1,11 @@
 import { mkdir } from "node:fs/promises"
-import { join } from "node:path"
 import type { IncomingMessage, ServerResponse } from "node:http"
 import type { CreatedFolder } from "../../shared/contracts/folders"
 import { isRecord } from "../../shared/objects"
-import { getDataRoot, getProjectsRoot } from "../config"
+import { getProjectsRoot } from "../config"
 import { mayActHostWide, reportAuthEvent } from "../edition"
 import { sendJson, withJsonBody, type UseFn } from "../http"
-import { absoluteFolderPath, createFolder, listFolder } from "../lib/folders"
+import { absoluteFolderPath, createFolder, generalChatsPath, listFolder } from "../lib/folders"
 import { ErrorCodes, RouteError, sendError } from "../lib/routeError"
 
 function sendFailure(res: ServerResponse, error: unknown): void {
@@ -57,7 +56,7 @@ export function registerFolderRoutes(use: UseFn) {
     const rest = (req.url || "/").split("?")[0]
     if (rest === "/general-chat" && req.method === "POST") {
       if (!mayActHostWide(req)) return sendJson(res, 403, { error: "Host access required" })
-      const path = join(getDataRoot(), "general-chats")
+      const path = generalChatsPath()
       return mkdir(path, { recursive: true }).then(() => sendJson(res, 200, { path }), () => sendJson(res, 500, { error: "Could not open the general chat folder" }))
     }
     if (rest !== "/" && rest !== "") return next()

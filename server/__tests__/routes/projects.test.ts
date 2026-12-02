@@ -173,6 +173,7 @@ import {
   makeSessionMeta,
 } from "../http-fixtures"
 import { registerProjectRoutes } from "../../routes/projects"
+import { generalChatsPath } from "../../lib/folders"
 import { __resetEditionForTest, PERSONAL_EDITION, type VisibleSession } from "../../edition"
 import { installFakeEdition } from "../edition/fakeEdition"
 import { descriptorFor } from "../../../shared/session/agent-descriptors"
@@ -247,6 +248,7 @@ describe("project routes", () => {
       ])
       mocks.listProjects.codex.mockResolvedValue([
         { dirName: codexDirName("/code/codex-only"), path: "/code/codex-only", sessionCount: 1, lastModified: new Date(3000).toISOString() },
+        { dirName: codexDirName(generalChatsPath()), path: generalChatsPath(), sessionCount: 1, lastModified: new Date(4000).toISOString() },
       ])
       mockedProjectDirToReadableName.mockImplementation((dirName: string) => ({
         path: `/${dirName}`,

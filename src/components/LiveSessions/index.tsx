@@ -31,7 +31,7 @@ import { useSessionListFilter } from "@/lib/sessionListFilter"
 import { matchesSessionSearch } from "../../../shared/session/sessionSearch"
 import { agentKindForDirName, getResumeSpawn, type AgentKind } from "@/lib/agents"
 import { useSessionArchive } from "@/hooks/useSessionArchive"
-import { isSessionLive, listedSessions, projectGroupKey, sessionTitle } from "./sessionListView"
+import { isSessionLive, listedSessions, projectGroupKey, sessionHeadline, sessionTitle } from "./sessionListView"
 import { classifyAttention, rollUpCrews } from "./attentionGroups"
 import { foldCrewRows, memberStatus, type CrewPendingInput } from "./crew"
 import { AttentionStrip } from "./AttentionStrip"
@@ -111,13 +111,15 @@ export const LiveSessions = memo(function LiveSessions({ activeSessionKey, onSel
   const [searchOpen, setSearchOpen] = useState(false)
   const searchToggleRef = useRef<HTMLButtonElement>(null)
   const [newSessionPickerOpen, setNewSessionPickerOpen] = useState(false)
+  const nativeSidebar = useNativeSidebar()
   // Which project the sidebar is focused on; null lists every project. Kept
   // per device, since projects differ between devices and DeviceRoot remounts
   // on a device change.
-  const [projectScope, setProjectScope] = useLocalStorage<string | null>(
+  const [storedProjectScope, setProjectScope] = useLocalStorage<string | null>(
     useDeviceScopedKey("live-sessions-project-scope"),
     null,
   )
+  const projectScope = nativeSidebar ? null : storedProjectScope
   // Sessions another session started through Cogpit fold under it; a search lists every match on its own.
   const [groupCrewsSetting, setGroupCrews] = useLocalStorage<boolean>(
     useDeviceScopedKey("live-sessions-group-crews"),
@@ -374,7 +376,6 @@ export const LiveSessions = memo(function LiveSessions({ activeSessionKey, onSel
     ? { onNewSession, onNewFolder, defaultAgentKind }
     : null
 
-  const nativeSidebar = useNativeSidebar()
   const pins = useChatPins(nativeSidebar)
   const sessionListProps: SessionListSharedProps = {
     activeSessionKey,
@@ -405,6 +406,15 @@ export const LiveSessions = memo(function LiveSessions({ activeSessionKey, onSel
     } catch { toast.error("Could not start a chat outside a project.") }
   }
   const nativeSessions = nativeSidebar ? nativeSidebarSessions(filteredSessions, nativeSidebar, showArchived || searching, projectScope === null && !searching) : filteredSessions
+  const recentChats = nativeSidebar && newSessionPickerOpen
+    ? sortSessionsByRecency(nativeSidebarSessions(visibleSessions, nativeSidebar, false, true))
+      .slice(0, 8)
+      .map((chat) => ({
+        key: `${chat.dirName}/${chat.fileName}`,
+        title: sessionHeadline(chat, sessionNames[chat.sessionId]),
+        open: () => { closeSearch(); onSelectSession(chat.dirName, chat.fileName) },
+      }))
+    : []
 
   return (
     <div className="flex h-full min-h-0 flex-col" onKeyDown={searching ? handleSearchKeyDown : undefined}>
@@ -450,6 +460,7 @@ export const LiveSessions = memo(function LiveSessions({ activeSessionKey, onSel
           <NewSessionButton
             {...sessionStarts}
             onGeneralChat={canStartGeneralChat ? startGeneralChat : undefined}
+            recentChats={nativeSidebar ? recentChats : undefined}
             project={focusedProject && {
               dirName: focusedProject.dirName,
               cwd: focusedProject.cwd,
@@ -479,7 +490,7 @@ export const LiveSessions = memo(function LiveSessions({ activeSessionKey, onSel
         <div className="flex flex-col gap-4 p-2">
           <LiveSessionsFeedback
             fetchError={pullRequestResults.error ?? fetchError}
-            showEmpty={!conversationSearch.response?.results.length && filteredSessions.length === 0 && !(pendingSession && showPendingSession)
+            showEmpty={!conversationSearch.response?.results.length && nativeSessions.length === 0 && !(pendingSession && showPendingSession)
               && !loading && !pullRequestResults.loading && !fetchError && !pullRequestResults.error}
             searching={searching}
             loading={loading || pullRequestResults.loading}

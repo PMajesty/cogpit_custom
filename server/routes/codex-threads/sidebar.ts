@@ -3,6 +3,7 @@ import { join, basename, relative, isAbsolute } from "node:path"
 import { DatabaseSync } from "node:sqlite"
 import { agentHomeDir, getDataRoot } from "../../config"
 import { readArchive } from "../../lib/sessionArchive"
+import { isGeneralChatsPath } from "../../lib/folders"
 import { sendJson, type UseFn } from "../../http"
 import type { CodexSidebarData } from "../../../shared/session/codex-sidebar"
 import { runtimeFor } from "../../agents/runtimes"
@@ -16,29 +17,32 @@ export function registerCodexSidebarRoutes(use: UseFn): void {
     try {
       const prefs = JSON.parse(readFileSync(join(getDataRoot(), "codex-sidebar.json"), "utf8"))
       db = new DatabaseSync(join(agentHomeDir("codex"), "state_5.sqlite"), { readOnly: true })
-      const rows = db.prepare("SELECT id, name, title, rollout_path, archived, archived_at, thread_source, attached_thread_parent_id, cwd, project_id, updated_at FROM threads").all()
+      const rows = db.prepare("SELECT id, name, title, rollout_path, archived, archived_at, source, thread_source, attached_thread_parent_id, cwd, project_id, updated_at FROM threads").all()
       const roots = new Map(db.prepare("SELECT project_id, path FROM project_roots WHERE position=0").all().map(row => [String(row.project_id), String(row.path)]))
       const archive = await readArchive()
+      const projects: CodexSidebarData["projects"] = prefs.projects.filter((project: { path: string }) => !isGeneralChatsPath(project.path))
       const result: CodexSidebarData = {
-        projects: prefs.projects, pinned: prefs.pinned, threads: {}, names: {},
+        projects, pinned: prefs.pinned, threads: {}, names: {},
         archived: Object.fromEntries(archive.archived), kept: Object.fromEntries(archive.kept),
       }
+      const projectRoots = [...projects].sort((a, b) => b.path.length - a.path.length)
+      const runtime = runtimeFor("codex")
       for (const row of rows) {
         const id = String(row.id)
-        const runtime = runtimeFor("codex")
         const name = String(row.name || row.title || "Untitled chat")
         const rawPath = String(row.rollout_path)
         const cleanPath = rawPath.startsWith("\\\\?\\") ? rawPath.slice(4) : rawPath
         const rawCwd = String(row.cwd)
         const cwd = rawCwd.startsWith("\\\\?\\") ? rawCwd.slice(4) : rawCwd
-        const projectPath = cwd === join(getDataRoot(), "general-chats") ? null : roots.get(String(row.project_id)) ?? [...prefs.projects].sort((a, b) => b.path.length - a.path.length).find(project => cwd.toLowerCase() === project.path.toLowerCase() || cwd.toLowerCase().startsWith(project.path.toLowerCase() + "\\"))?.path ?? null
+        const projectPath = isGeneralChatsPath(cwd) ? null : roots.get(String(row.project_id)) ?? projectRoots.find(project => cwd.toLowerCase() === project.path.toLowerCase() || cwd.toLowerCase().startsWith(project.path.toLowerCase() + "\\"))?.path ?? null
         const relativeFileName = relative(join(agentHomeDir("codex"), "sessions"), cleanPath).replaceAll("\\", "/")
         const fileName = basename(String(row.rollout_path).replaceAll("\\", "/")).replace(/\.zst$/, "")
         result.threads[id] = {
           running: runtime.activity(id).running,
           waitingForInput: !!(runtime.listPendingQuestions(id).length || runtime.listPendingApprovals(id).length || runtime.listPendingPlans?.(id).length),
           id, name, fileName, archived: Boolean(row.archived), archivedAt: Number(row.archived_at || (row.archived ? 0.001 : 0)) * 1000,
-          worker: row.thread_source !== "user" || Boolean(row.attached_thread_parent_id),
+          // App-server user chats can lack thread_source and use the extension source.
+          worker: Boolean(row.attached_thread_parent_id) || (row.thread_source == null ? row.source !== "vscode" : row.thread_source !== "user"),
           cwd, projectPath,
           updatedAt: new Date(Number(row.updated_at) * 1000).toISOString(),
           ...(!relativeFileName.startsWith("../") && !isAbsolute(relativeFileName) && /\.jsonl(?:\.zst)?$/.test(relativeFileName) ? { relativeFileName: relativeFileName.replace(/\.zst$/, "") } : {}),

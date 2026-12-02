@@ -2,6 +2,7 @@ import { allStores, allTopLevelSessions } from "../../agents"
 import type { AgentProjectEntry } from "../../agents/types"
 import { allVisible, type VisibilityCheck } from "../../edition"
 import { listedSession } from "../../agents/listedSession"
+import { isGeneralChatsPath } from "../../lib/folders"
 import { projectLabel } from "./projectLabel"
 
 interface ProjectListing extends AgentProjectEntry {
@@ -29,6 +30,7 @@ async function allProjects(): Promise<ProjectListing[]> {
   const projects: ProjectListing[] = []
   for (const store of allStores()) {
     for (const project of await store.listProjects()) {
+      if (isGeneralChatsPath(project.path)) continue
       projects.push({ ...project, shortName: projectLabel(project.dirName, project.path) })
     }
   }

@@ -95,6 +95,24 @@ describe("NewSessionButton across every project", () => {
     expect(props.onNewSession).not.toHaveBeenCalled()
   })
 
+  it("shows chat titles in the chat sidebar and keeps folder creation separate", () => {
+    const open = vi.fn()
+    const onGeneralChat = vi.fn()
+    const props = renderButton({
+      pickerOpen: true,
+      onGeneralChat,
+      recentChats: [{ key: "chat-1", title: "Weekend plans", open }],
+    })
+    expect(screen.queryByTestId("project-list")).not.toBeInTheDocument()
+    expect(mocks.useProjectList).toHaveBeenLastCalledWith(false)
+    expect(screen.getByRole("button", { name: "New chat in folder…" })).toBeVisible()
+    fireEvent.click(screen.getByRole("button", { name: "Weekend plans" }))
+    expect(open).toHaveBeenCalledOnce()
+    expect(props.onPickerOpenChange).toHaveBeenCalledWith(false)
+    fireEvent.click(screen.getByRole("button", { name: "New chat" }))
+    expect(onGeneralChat).toHaveBeenCalledOnce()
+  })
+
   it("closes the picker and starts in a chosen folder", () => {
     const props = renderButton({ pickerOpen: true })
 

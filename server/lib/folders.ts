@@ -1,14 +1,14 @@
 import type { Dirent } from "node:fs"
 import { mkdir, readdir, realpath, stat } from "node:fs/promises"
 import { homedir } from "node:os"
-import { dirname, isAbsolute, join, resolve } from "node:path"
+import { dirname, isAbsolute, join, relative, resolve } from "node:path"
 import {
   FOLDER_LISTING_LIMIT,
   folderNameProblem,
   type FolderEntry,
   type FolderListing,
 } from "../../shared/contracts/folders"
-import { expandHome, getProjectsRoot } from "../config"
+import { expandHome, getDataRoot, getProjectsRoot } from "../config"
 import { isWithinDir } from "../pathSafety"
 import { ErrorCodes, RouteError } from "./routeError"
 
@@ -59,6 +59,15 @@ export function absoluteFolderPath(value: unknown, field: string): string {
     throw new RouteError(400, ErrorCodes.INVALID_REQUEST, `${field} must be an absolute path`)
   }
   return resolve(path)
+}
+
+export function generalChatsPath(): string {
+  return join(getDataRoot(), "general-chats")
+}
+
+export function isGeneralChatsPath(path: string): boolean {
+  const normalPath = process.platform === "win32" && path.startsWith("\\\\?\\") ? path.slice(4) : path
+  return relative(generalChatsPath(), normalPath) === ""
 }
 
 /** What choosing `path` hands an agent beyond one project: the whole home folder, or the whole disk. */
