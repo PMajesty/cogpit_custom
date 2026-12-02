@@ -1,5 +1,6 @@
 import { useState, useCallback, useRef, useEffect, useMemo } from "react"
 import type { UndoState, Branch, Turn } from "../../shared/session/types"
+import { UNDO_TRANSACTION_PATH } from "../../shared/contracts/undo"
 import type { SessionSource } from "@/lib/sessionSource"
 import { useSessionSelector, type SessionStore } from "@/hooks/useSessionState"
 import { parseSession } from "../../shared/session/parser"
@@ -120,7 +121,7 @@ export function useUndoRedo(
 
   const commitUndoTransaction = useCallback(async (transaction: UndoTransaction) => {
     try {
-      const response = await authFetch("/api/undo/transaction", {
+      const response = await authFetch(UNDO_TRANSACTION_PATH, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

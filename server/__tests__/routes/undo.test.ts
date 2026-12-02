@@ -116,6 +116,7 @@ function createMockReqRes(method: string, url: string, body?: string) {
 
 // Import and register routes
 import { registerUndoRoutes } from "../../routes/undo"
+import { bodySizeLimit } from "../../security"
 import {
   commitFileOperations,
   prepareFileOperations,
@@ -206,6 +207,34 @@ describe("undo routes", () => {
         activeBranchId: null,
       }
     }
+
+    it("commits an undo with an archive larger than the normal request ceiling", async () => {
+      const handler = getRouteHandler(handlers, "/api/undo/transaction")
+      const archivedLine = JSON.stringify({ text: "x".repeat(6 * 1024 * 1024) })
+      const body = JSON.stringify({
+        operations: [],
+        session: {
+          dirName: "proj", fileName: "sess.jsonl",
+          mutation: { type: "truncate", keepLines: 1, expectedLineCount: 2 },
+        },
+        state: { ...makeTransactionState(), branches: [{ id: "archive", jsonlLines: [archivedLine] }] },
+      })
+      const { req, res, next, sendBody } = createMockReqRes("POST", "/api/undo/transaction", body)
+      req.headers["content-length"] = String(Buffer.byteLength(body))
+      mockedReadFile
+        .mockResolvedValueOnce(`first-line\n${archivedLine}\n` as unknown as Buffer)
+        .mockRejectedValueOnce(Object.assign(new Error("ENOENT"), { code: "ENOENT" }))
+
+      let pending: ReturnType<Middleware> = undefined
+      bodySizeLimit(req, res, () => { pending = handler(req, res, next) })
+      sendBody()
+      await pending
+
+      expect(res._getStatus()).toBe(200)
+      expect(atomicFiles.writeOwnerOnlyText).toHaveBeenCalledWith("/tmp/test-projects/proj/sess.jsonl", "first-line\n")
+      const persisted = atomicFiles.writeOwnerOnlyJson.mock.calls[0]?.[1]
+      expect(persisted?.branches[0].jsonlLines[0].length).toBe(archivedLine.length)
+    })
 
     it("commits file, JSONL, and undo-state changes as one mutation", async () => {
       const handler = getRouteHandler(handlers, "/api/undo/transaction")

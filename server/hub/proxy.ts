@@ -266,7 +266,7 @@ export function createHubProxyHandler(): (req: IncomingMessage, res: ServerRespo
     }
 
     // Buffer the request body fully so it can be replayed once after a token
-    // re-mint. bodySizeLimit (5MB) already runs upstream of this handler.
+    // re-mint. bodySizeLimit already runs upstream of this handler.
     const chunks: Buffer[] = []
     let requestFailed = false
     req.on("data", (chunk: Buffer | string) => {

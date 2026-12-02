@@ -3,6 +3,7 @@ import type { Duplex } from "node:stream"
 import { timingSafeEqual, randomBytes } from "node:crypto"
 import { getConfig } from "./config"
 import { closeInStages, requestTargetPath, sendJson, MAX_REQUEST_BODY_BYTES, type NextFn } from "./http"
+import { UNDO_TRANSACTION_MAX_BYTES, UNDO_TRANSACTION_PATH } from "../shared/contracts/undo"
 import {
   SESSION_ABSOLUTE_TTL_MS,
   SESSION_IDLE_TTL_MS,
@@ -310,15 +311,15 @@ export function onSessionRevoked(listener: SessionRevocationListener): () => voi
 const HTTP_STREAM_AUTHORIZATION_RECHECK_MS = 5_000
 
 /**
- * The API path a stream request names, with the `/hub/:deviceId` prefix of a
- * proxied one removed.
+ * The API path a request names, with the `/hub/:deviceId` prefix of a proxied
+ * one removed.
  *
  * Read from the path exactly as sent, for the same reason isPublicPath is:
  * resolving `/api/watch/a/../../..` to "/" would classify a request the router
  * still dispatches to the watch handler as "not a stream", and it would then
  * outlive the revocation of the token that opened it.
  */
-function authenticatedStreamApiPath(rawUrl: string): string | null {
+function requestApiPath(rawUrl: string): string | null {
   const target = requestTargetPath(rawUrl)
   if (target === null) return null
   const path = target.toLowerCase()
@@ -329,7 +330,7 @@ function authenticatedStreamApiPath(rawUrl: string): string | null {
 /** Only endpoints whose successful GET response is intentionally long-lived. */
 export function isAuthenticatedHttpStreamRequest(req: IncomingMessage): boolean {
   if ((req.method || "GET").toUpperCase() !== "GET") return false
-  const path = authenticatedStreamApiPath(req.url || "/")
+  const path = requestApiPath(req.url || "/")
   return path === "/api/task-output"
     || path === "/api/watch"
     || path?.startsWith("/api/watch/") === true
@@ -865,10 +866,14 @@ export function bodySizeLimit(req: IncomingMessage, res: ServerResponse, next: N
   // Any method may carry a body, and a core forward passes every one through.
   const hasBody = req.headers["transfer-encoding"] !== undefined || Number(req.headers["content-length"] ?? 0) > 0
   if (!hasBody) return next()
+  const apiPath = req.method === "POST" ? requestApiPath(req.url || "/") : null
+  const maxBytes = apiPath === UNDO_TRANSACTION_PATH || apiPath === UNDO_TRANSACTION_PATH + "/"
+    ? UNDO_TRANSACTION_MAX_BYTES
+    : MAX_REQUEST_BODY_BYTES
 
   let size = 0
   const contentLength = parseInt(req.headers["content-length"] || "", 10)
-  if (contentLength > MAX_REQUEST_BODY_BYTES) {
+  if (contentLength > maxBytes) {
     res.statusCode = 413
     res.setHeader("Content-Type", "application/json")
     res.end(JSON.stringify({ error: "Request body too large" }))
@@ -880,7 +885,7 @@ export function bodySizeLimit(req: IncomingMessage, res: ServerResponse, next: N
     if (event === "data") {
       const wrapped = (chunk: Buffer | string) => {
         size += typeof chunk === "string" ? Buffer.byteLength(chunk) : chunk.length
-        if (size > MAX_REQUEST_BODY_BYTES) {
+        if (size > maxBytes) {
           if (res.headersSent) {
             // A handler that streams its answer (a core forward) has started
             // it already. The only refusal left is cutting it short, and the

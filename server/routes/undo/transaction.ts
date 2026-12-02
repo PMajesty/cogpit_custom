@@ -11,9 +11,7 @@ import {
 import { enqueueUndoMutation } from "./mutationQueue"
 import { resolveUndoSessionPath, resolveUndoStatePath } from "./paths"
 import { isCompressedTranscript, readTranscriptText, uncompressedTranscriptName } from "../../agents/transcriptFile"
-import type { UndoSessionMutation } from "../../../shared/contracts/undo"
-
-const MAX_TRANSACTION_BODY_BYTES = 64 * 1024 * 1024
+import { UNDO_TRANSACTION_MAX_BYTES, UNDO_TRANSACTION_PATH, type UndoSessionMutation } from "../../../shared/contracts/undo"
 
 interface TransactionCheckpoint {
   sessionId: string
@@ -224,12 +222,12 @@ async function executeTransaction(request: UndoTransactionRequest): Promise<numb
 }
 
 export function registerUndoTransactionRoute(use: UseFn): void {
-  use("/api/undo/transaction", async (req, res, next) => {
+  use(UNDO_TRANSACTION_PATH, async (req, res, next) => {
     if (req.method !== "POST") return next()
     try {
       let body: unknown
       try {
-        body = await readJsonBody(req, { maxBytes: MAX_TRANSACTION_BODY_BYTES })
+        body = await readJsonBody(req, { maxBytes: UNDO_TRANSACTION_MAX_BYTES })
       } catch (error) {
         throw error instanceof HttpBodyError
           ? new UndoOperationError(error.statusCode, error.message)

@@ -506,6 +506,41 @@ describe("bodySizeLimit", () => {
     expect(mock.statusCode).toBe(413)
   })
 
+  it.each(["/api/undo/transaction", "/hub/desktop/api/undo/transaction?tab=history"])(
+    "admits an undo request above the normal limit on %s, including when streamed",
+    (url) => {
+      const req = mockReq("POST", "chunked")
+      req.url = url
+      const mock = mockRes()
+      const next = vi.fn()
+      bodySizeLimit(req, mock.res, next)
+      expect(next).toHaveBeenCalledOnce()
+
+      const onData = vi.fn()
+      req.on("data", onData)
+      const chunk = Buffer.alloc(3 * 1024 * 1024)
+      req.emit("data", chunk)
+      req.emit("data", chunk)
+      expect(onData).toHaveBeenCalledTimes(2)
+      expect(mock.statusCode).toBe(200)
+    },
+  )
+
+  it.each([
+    ["POST", "/api/undo/transaction/another-route", 6],
+    ["PUT", "/api/undo/transaction", 6],
+    ["POST", "/api/undo/transaction", 65],
+    ["POST", "/hub/desktop/api/undo/transaction", 65],
+  ])("rejects %s %s with a %i MiB body", (method, url, mib) => {
+    const req = mockReq(method, mib * 1024 * 1024)
+    req.url = url
+    const mock = mockRes()
+    const next = vi.fn()
+    bodySizeLimit(req, mock.res, next)
+    expect(next).not.toHaveBeenCalled()
+    expect(mock.statusCode).toBe(413)
+  })
+
   it("rejects PUT with content-length exceeding 5MB", () => {
     const req = mockReq("PUT", 6 * 1024 * 1024)
     const mock = mockRes()
