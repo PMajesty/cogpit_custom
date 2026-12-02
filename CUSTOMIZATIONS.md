@@ -87,11 +87,13 @@ The implementation needs Codex 0.172.0's experimental turn-settings API and
 enables its `step_model_switching` feature for the controlled thread. Unsupported
 or rejected requests are shown as errors rather than silently retried.
 
-The prefix matcher does not scan history, tool output or other chats. No model
+Managed crew chats support the same automatic handoff as standalone chats, with
+their own preferred model, enable switch and recovery receipt. A worker's switch
+does not change its parent's model. The prefix matcher does not scan history, tool output or other chats. No model
 classifier runs, no transcript or workspace rollback occurs, and no safety or
 permission instructions are removed. A handoff receipt prevents blind retries
 after uncertain submission. Three consecutive automatic handoffs stop routing
-until user input. Child-agent, named-account and legacy `codex exec` sessions
+until user input. Native attached subagents, named-account and legacy `codex exec` sessions
 are excluded. A model-picker change updates future native goal turns and the
 restoration target without interrupting the current temporary segment.
 

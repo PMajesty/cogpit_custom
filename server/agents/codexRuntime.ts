@@ -2,7 +2,6 @@ import { isSessionStarting } from "./runtimeTypes"
 import { CodexHandoff, HANDOFF_MODEL, HANDOFF_PROMPT } from "./codexHandoff"
 import { notifyModelHandoff } from "./codexHandoffNotifications"
 import { readSessionConfig, sessionConfigKey, updateSessionConfig, setAutomaticHandoff } from "../lib/sessionConfigStore"
-import { sessionOrigin } from "../lib/sessionOrigins"
 import { beforeFirstTurn, isStartupFailure } from "./startup"
 import { prepareManagedWorktree } from "./managedWorktree"
 import { isValidContextWindowTokens } from "../../shared/session/contextWindowSettings"
@@ -163,14 +162,13 @@ const handoff = new CodexHandoff({
 let handoffUnsubscribe: (() => void) | undefined
 const handoffAvailable = !process.env.COGPIT_AGENT_INSTANCE_ID || process.env.COGPIT_AGENT_INSTANCE_ID === "default"
 
-function prepareHandoff(options: CodexExecutionOptions, receipt?: unknown, allowed = true): CodexExecutionOptions {
-  allowed &&= handoffAvailable
+function prepareHandoff(options: CodexExecutionOptions, receipt?: unknown): CodexExecutionOptions {
   handoffUnsubscribe ??= codexAppServer.subscribe((notification) => handoff.observe(notification))
   return {
     ...options,
-    automaticHandoff: allowed && options.automaticHandoff !== false,
+    automaticHandoff: handoffAvailable && options.automaticHandoff !== false,
     onThreadReady: async (response) => {
-      if (!allowed || response.thread.parentThreadId || (await sessionOrigin(response.thread.id))?.parentSessionId) return
+      if (!handoffAvailable || response.thread.parentThreadId) return
       const model = options.model || (typeof response.model === "string" ? response.model : "")
       if (!model) return
       const tier = options.serviceTier !== undefined ? options.serviceTier || null : options.fastMode === undefined ? response.serviceTier : options.fastMode ? descriptor.serviceTier?.appServerValue : null
@@ -199,7 +197,7 @@ async function prepareExistingHandoff(sessionId: string): Promise<boolean> {
     const file = await storeFor("codex").findSessionFile(sessionId)
     if (!file) return false
     const identity = await readCodexSessionIdentity(file)
-    if (!identity || identity.isSubagent || identity.parentSessionId || (await sessionOrigin(sessionId))?.parentSessionId) return false
+    if (!identity || identity.isSubagent || identity.parentSessionId) return false
     const config = await readSessionConfig(sessionConfigKey(sessionId))
     const options = prepareHandoff({
       cwd: identity.cwd,
@@ -312,9 +310,8 @@ async function continueThread(sessionId: string, requested: CodexExecutionOption
   const named = namedModelOptions(requested)
   const restored = !named.model && !waiting?.model && refusedModelThreads.has(sessionId) ? await modelToRestore(sessionId) : undefined
   const config = await readSessionConfig(sessionConfigKey(sessionId))
-  const allowed = !(await sessionOrigin(sessionId))?.parentSessionId
-  const options = prepareHandoff({ ...requested, ...restored, ...waiting, ...named, automaticHandoff: config.automaticHandoff !== false }, config.modelHandoffReceipt, allowed)
-  options.reloadContextWindow ||= allowed && handoffAvailable && handoff.needsInstall(sessionId)
+  const options = prepareHandoff({ ...requested, ...restored, ...waiting, ...named, automaticHandoff: config.automaticHandoff !== false }, config.modelHandoffReceipt)
+  options.reloadContextWindow ||= handoffAvailable && handoff.needsInstall(sessionId)
   const result = await continueCodexExecution(codexAppServer, sessionId, options)
   if (result.action === "started") {
     rememberThreadSettings(sessionId, options)
@@ -962,7 +959,7 @@ export const codexRuntime: AgentRuntime = {
     if (req.worktreeName) return startLegacy(req, knownPaths)
     let threadStarted = false
     try {
-      const options = prepareHandoff({ ...executionOptions(req), beforeFirstTurn: (identity: { sessionId?: string; cwd: string }) => beforeFirstTurn(req, identity) }, undefined, !req.parentSessionId)
+      const options = prepareHandoff({ ...executionOptions(req), beforeFirstTurn: (identity: { sessionId?: string; cwd: string }) => beforeFirstTurn(req, identity) })
       const started = await startCodexExecution(codexAppServer, options, (threadId) => {
         threadStarted = true
         reportSessionId(req, threadId)

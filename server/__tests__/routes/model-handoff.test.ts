@@ -51,13 +51,17 @@ describe("model handoff authority", () => {
     await post({ enabled: false })
     expect(f.configure).not.toHaveBeenCalled()
   })
-  it("rejects controls for delegated children and named accounts", async () => {
+  it("allows a delegated crew chat to control its own handoff", async () => {
     f.origin = { parentSessionId: "parent" }
     await post({ enabled: false })
-    expect(f.configure).not.toHaveBeenCalled()
-    expect(f.sendJson).toHaveBeenLastCalledWith(expect.anything(), 409, expect.objectContaining({ supported: false }))
+    expect(f.configure).toHaveBeenCalledWith("chat", false)
+    expect(f.configure).not.toHaveBeenCalledWith("parent", expect.anything())
+    expect(f.sendJson).toHaveBeenLastCalledWith(expect.anything(), 200, expect.objectContaining({ phase: "ready" }))
+  })
+  it("still rejects controls for named accounts", async () => {
     f.origin = null
     await post({ enabled: false }, "i-work__Y2hhdA")
     expect(f.configure).not.toHaveBeenCalled()
+    expect(f.sendJson).toHaveBeenLastCalledWith(expect.anything(), 409, expect.objectContaining({ supported: false }))
   })
 })

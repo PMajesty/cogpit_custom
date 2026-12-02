@@ -33,6 +33,8 @@ Crew workers appear under the chat that started them. The Crew panel names its
 lead chat, and each worker has a Reports to link to its parent, including when
 filters hide that parent. Agent status summary is an agent-maintained snapshot
 of a crew's work; it names its owner and update time and does not control execution.
+Managed crew chats on the default account support automatic model handoff with
+independent settings and restoration; switching a worker does not switch its parent.
 Restore only reverts captured file changes; edits inside dynamic scripts may
 remain. Paths and errors wrap or scroll within the restore confirmation.
 Automatic goal-continuation prompts are hidden; goal pause/resume sends appear as labeled

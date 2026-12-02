@@ -93,6 +93,19 @@ const cliSessionMeta = {
 }
 
 describe("native worktree launch", () => {
+  it("arms automatic handoff for a newly created managed crew chat", async () => {
+    mocks.startThread.mockImplementation(async (_client, options) => {
+      const response = { thread: { id: "crew-thread", path: mocks.filePath, cwd: "/project" }, model: "primary" }
+      await options.onThreadReady(response)
+      return { ...response, turnId: "crew-turn", turnModel: { model: "primary" } }
+    })
+    const result = await codexRuntime.start({ dirName: "project", cwd: "/project", message: "Check the fixture", parentSessionId: "parent" })
+    expect(result.sessionId).toBe("crew-thread")
+    expect(mocks.startThread.mock.calls[0][1].automaticHandoff).toBe(true)
+    expect(codexRuntime.modelHandoff!.status("crew-thread")).toMatchObject({ phase: "ready", preferredModel: "primary" })
+    expect(codexRuntime.modelHandoff!.status("parent").preferredModel).toBeUndefined()
+  })
+
   it.each([0, -1, 1.5, "1000000", Number.MAX_SAFE_INTEGER + 1])("rejects invalid context limits before launch: %s", async (value) => {
     await expect(codexRuntime.start({ dirName: "project", cwd: "/project", contextWindowTokens: value as number }))
       .rejects.toMatchObject({ status: 400 })

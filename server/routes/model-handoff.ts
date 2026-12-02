@@ -3,7 +3,6 @@ import { handoffModelChanges, type HandoffReceipt } from "../agents/codexHandoff
 import { authorizeSession, handPrompt } from "../edition"
 import { readJsonBody, sendJson, type UseFn } from "../http"
 import { readSessionConfig, sessionConfigKey, setAutomaticHandoff } from "../lib/sessionConfigStore"
-import { sessionOrigin } from "../lib/sessionOrigins"
 import { splitInstanceSessionId } from "../../shared/session/instances"
 
 export function registerModelHandoffRoutes(use: UseFn): void {
@@ -13,8 +12,8 @@ export function registerModelHandoffRoutes(use: UseFn): void {
     if (req.method !== "GET" && req.method !== "POST") return next()
     if (!await authorizeSession(req, res, { sessionId: id }, req.method === "GET" ? "view" : "interact")) return
     try {
-      if (splitInstanceSessionId(id).instanceId !== "default" || (await sessionOrigin(id))?.parentSessionId) {
-        return sendJson(res, req.method === "GET" ? 200 : 409, { supported: false, enabled: false, phase: "pending", temporaryModel: "", message: "Automatic handoff supports default-account root chats only." })
+      if (splitInstanceSessionId(id).instanceId !== "default") {
+        return sendJson(res, req.method === "GET" ? 200 : 409, { supported: false, enabled: false, phase: "pending", temporaryModel: "", message: "Automatic handoff supports the default account only." })
       }
       const body = req.method === "POST" ? await readJsonBody(req) : null
       if (req.method === "POST" && (!body || typeof body !== "object" || Array.isArray(body))) return sendJson(res, 400, { error: "Expected a model handoff settings object." })

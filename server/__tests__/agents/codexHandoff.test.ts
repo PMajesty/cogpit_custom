@@ -46,6 +46,22 @@ describe("refusal marker contract", () => {
 })
 
 describe("temporary model handoff", () => {
+  it("switches and restores a crew worker without changing its parent", async () => {
+    const f = fixture()
+    f.controller.attach("parent", { model: "parent-model", effort: "high", serviceTier: null })
+    f.controller.installed("parent")
+    f.delta("TASK_REFUSED. Synthetic crew check.")
+    await f.controller.settled("thread")
+    expect(f.controller.status("thread").phase).toBe("temporary")
+    expect(f.controller.status("parent")).toMatchObject({ phase: "ready", preferredModel: "parent-model" })
+    expect(f.controller.status("parent").modelChanges).toBeUndefined()
+    f.complete()
+    await f.controller.settled("thread")
+    expect(f.controller.status("thread")).toMatchObject({ phase: "ready", preferredModel: "primary" })
+    expect(f.calls.every(call => call.params.threadId === "thread")).toBe(true)
+    expect(f.persist.mock.calls.every(([id]) => id === "thread")).toBe(true)
+  })
+
   it("records the acknowledged model change for response badges and its restoration", async () => {
     const f = fixture()
     await f.controller.request("thread", "first")

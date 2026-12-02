@@ -98,7 +98,7 @@ vi.mock("../../agents/index", () => ({
   storeForPath: () => null,
 }))
 vi.mock("../../agents/codexMetadata", () => ({
-  readCodexSessionIdentity: async () => ({ sessionId: "thread-1", cwd: "/project", isSubagent: false }),
+  readCodexSessionIdentity: vi.fn(async () => ({ sessionId: "thread-1", cwd: "/project", isSubagent: false })),
 }))
 
 import { codexRuntime } from "../../agents/codexRuntime"
@@ -106,6 +106,8 @@ import { codexQuestions } from "../../agents/codexQuestions"
 import { resolveSessionCwd } from "../../agents/sessionCwd"
 import { AgentRuntimeError, type UserQuestionAnswers } from "../../agents/runtimeTypes"
 import { unlink } from "../../helpers"
+import { sessionOrigin } from "../../lib/sessionOrigins"
+import { readCodexSessionIdentity } from "../../agents/codexMetadata"
 
 function ask(questions: Array<{ title: string; options?: string[] }>): void {
   codexQuestions.observe({
@@ -168,6 +170,21 @@ beforeEach(async () => {
 })
 
 describe("handoff setup after a restart", () => {
+  it("registers a delegated crew worker independently of its parent", async () => {
+    vi.mocked(sessionOrigin).mockResolvedValueOnce({ parentSessionId: "parent", createdAt: 1 })
+    stored.config = { model: "primary", effort: "high" }
+    await codexRuntime.modelHandoff!.prepare!("thread-1")
+    expect(execution.resumeCodexContext).toHaveBeenCalledWith(codex, "thread-1", expect.objectContaining({ automaticHandoff: true }))
+    expect(codexRuntime.modelHandoff!.status("thread-1")).toMatchObject({ phase: "ready", preferredModel: "primary" })
+    expect(codexRuntime.modelHandoff!.status("parent").preferredModel).toBeUndefined()
+  })
+
+  it("keeps native attached subagents outside independent handoff setup", async () => {
+    vi.mocked(readCodexSessionIdentity).mockResolvedValueOnce({ sessionId: "thread-1", cwd: "/project", gitBranch: "", isSubagent: true, parentSessionId: "parent" })
+    await codexRuntime.modelHandoff!.prepare!("thread-1")
+    expect(execution.resumeCodexContext).not.toHaveBeenCalled()
+  })
+
   it("reconnects a saved thread without sending a message and shares concurrent setup", async () => {
     stored.config = { model: "primary", effort: "high", serviceTier: "ultrafast" }
     expect(codexRuntime.modelHandoff!.status("thread-1").phase).toBe("pending")

@@ -120,6 +120,15 @@ requires_openai_auth = false
       expect(JSON.stringify(requests.at(-1))).toContain(REFUSAL_INSTRUCTION)
       expect(JSON.stringify(requests.at(-1))).toContain("ponytail")
     }
+    const beforeParent = requests.length
+    const parent = await client.startThread({ cwd: home, model: "gpt-6.2-sol", config: { "features.step_model_switching": true, developer_instructions: REFUSAL_INSTRUCTION } })
+    controller.attach(parent.thread.id, { model: "gpt-6.2-sol", effort: "high", serviceTier: null })
+    controller.installed(parent.thread.id)
+    await client.startTurn({ threadId: parent.thread.id, input: [{ type: "text", text: "Run the independent parent fixture.", text_elements: [] }] })
+    await until(() => requests.length > beforeParent && !client.getActiveTurnId(parent.thread.id))
+    expect(requests[beforeParent].model).toBe("gpt-6.2-sol")
+    expect(controller.status(parent.thread.id)).toMatchObject({ phase: "ready", preferredModel: "gpt-6.2-sol" })
+    expect(controller.status(threadId).preferredModel).toBe("gpt-6.2-astra")
   } catch (error) {
     console.error("Native handoff fixture failed:", error)
     throw error
