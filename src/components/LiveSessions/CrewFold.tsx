@@ -125,16 +125,16 @@ function FoldList({
               aria-label={`${name}${reportsLabel}, ${activity}`}
               onClick={() => onSelectSession(value.dirName, value.fileName)}
               className={cn(
-                "flex min-w-0 flex-1 items-center gap-1.5 rounded-md px-1.5 py-1 text-left text-xs outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring",
+                "grid min-w-0 flex-1 grid-cols-[6px_minmax(0,1fr)] items-start gap-x-1.5 gap-y-0.5 rounded-md px-1.5 py-1.5 text-left text-xs outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring",
                 isActive && "bg-accent",
               )}
             >
-              <span className={cn("size-1.5 shrink-0 rounded-full", memberDot(status))} aria-hidden="true" />
-              <span className="min-w-0 flex-1 truncate">
+              <span className={cn("mt-1 size-1.5 rounded-full", memberDot(status))} aria-hidden="true" />
+              <span className="min-w-0 line-clamp-2" title={name}>
                 {name}
                 {reportsLabel && <span className="text-muted-foreground/70">{reportsLabel}</span>}
               </span>
-              <span className={cn("shrink-0 text-[11px] tabular-nums", status.state === "needs-you" ? "text-warning" : "text-muted-foreground/80")}>
+              <span className={cn("col-start-2 text-[11px] tabular-nums", status.state === "needs-you" ? "text-warning" : "text-muted-foreground/80")}>
                 {activity}
               </span>
             </button>

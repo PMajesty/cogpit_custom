@@ -5,8 +5,8 @@ import { useSessionNames } from "@/hooks/useSessionNames"
 
 /**
  * Names a listed session the way the session list and its crews do: the
- * user's name, the name it was started with, its title. Undefined for a
- * session the list does not carry.
+ * user's name, the name it was started with, its title. Known names also work
+ * for sessions outside the currently loaded list.
  */
 export function useSessionNamer(): (sessionId: string) => string | undefined {
   const inventory = useSessionInventoryOptional()

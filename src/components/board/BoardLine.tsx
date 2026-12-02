@@ -47,6 +47,11 @@ export function BoardLine({ boardSessionId }: { boardSessionId: string | null })
 
   return (
     <section aria-label="Board" data-board className="mx-3 overflow-hidden rounded-xl border border-border bg-card/80">
+      <div className="flex min-w-0 items-center gap-2 px-3 pt-2 text-[10.5px] text-muted-foreground">
+        <span className="shrink-0 font-medium">Agent status summary</span>
+        {keeper && <span className="truncate" title={`Maintained by ${keeper}`}>· {keeper}</span>}
+        <span className="ml-auto shrink-0">Updated {describeUpdated(board.updatedAt)}</span>
+      </div>
       <div className="flex h-9 min-w-0 items-center gap-2 pl-3 pr-1">
         {board.title && <span className="min-w-0 max-w-[40%] shrink truncate text-[12.5px] font-medium text-foreground" title={board.title}>{board.title}</span>}
         {board.progress && (
@@ -85,9 +90,6 @@ export function BoardLine({ boardSessionId }: { boardSessionId: string | null })
             )
           })}
         </div>
-        <span className="hidden shrink-0 text-[11px] text-muted-foreground/80 sm:inline" title={keeper ? `Kept by ${keeper}` : undefined}>
-          Updated {describeUpdated(board.updatedAt)}
-        </span>
         {filled.length > 0 && (
           <button
             type="button"
@@ -113,6 +115,7 @@ export function BoardLine({ boardSessionId }: { boardSessionId: string | null })
               </li>
             ))}
           </ul>
+          <p className="border-t px-3 py-1.5 text-[10.5px] text-muted-foreground">Updated by the agent. This summary does not control execution.</p>
         </div>
       )}
     </section>

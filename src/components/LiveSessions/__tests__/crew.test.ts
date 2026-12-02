@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 import {
   countCrew,
   crewActivityAt,
+  crewSessionTitle,
   reportCounts,
   foldCrewRows,
   memberName,
@@ -12,6 +13,11 @@ import type { ActiveSessionInfo, RunningProcess } from "../types"
 
 const NOW = Date.parse("2026-10-07T16:00:00Z")
 const minutesAgo = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString()
+
+it("keeps a known owner's name when its row is outside the loaded list", () => {
+  expect(crewSessionTitle("lead", new Map(), { lead: "porter" })).toBe("porter")
+  expect(crewSessionTitle("missing", new Map(), { lead: "porter" })).toBeUndefined()
+})
 
 function row(sessionId: string, overrides: Partial<ActiveSessionInfo> = {}): ActiveSessionInfo {
   return {

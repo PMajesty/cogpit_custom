@@ -174,6 +174,7 @@ export const SessionCard = memo(function SessionCard({
         !compact && "motion-list-item list-row-lazy",
         isActiveSession ? "bg-accent" : "hover:bg-accent/60",
         isArchived && "opacity-60 hover:opacity-100 focus-within:opacity-100",
+        lineage && "ml-2 border-l-2 border-primary/30",
       )}
     >
       {lineage && (
@@ -185,7 +186,8 @@ export const SessionCard = memo(function SessionCard({
           className="flex min-w-0 items-center gap-1.5 rounded-t-lg px-2.5 pl-6 pt-2 text-left text-[11px] leading-tight outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
         >
           <ArrowUp className="size-3 shrink-0 text-muted-foreground" aria-hidden="true" />
-          <span className="truncate text-foreground/90">{lineage.parentTitle}</span>
+          <span className="shrink-0 text-muted-foreground">Reports to</span>
+          <span className="truncate font-medium text-foreground/90">{lineage.parentTitle}</span>
           {lineage.rootTitle && (
             <span className="truncate text-muted-foreground">· {lineage.rootTitle}</span>
           )}

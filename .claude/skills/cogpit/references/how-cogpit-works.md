@@ -29,6 +29,10 @@ With `COGPIT_CODEX_SIDEBAR=1`, the local custom build uses native Codex
 projects/pins, muted sent bubbles and labeled cross-chat deliveries.
 Projects → Add project opens a folder picker and saves the chosen folder in the
 sidebar without starting a chat. The picker can also create a new folder.
+Crew workers appear under the chat that started them. The Crew panel names its
+lead chat, and each worker has a Reports to link to its parent, including when
+filters hide that parent. Agent status summary is an agent-maintained snapshot
+of a crew's work; it names its owner and update time and does not control execution.
 Restore only reverts captured file changes; edits inside dynamic scripts may
 remain. Paths and errors wrap or scroll within the restore confirmation.
 Automatic goal-continuation prompts are hidden; goal pause/resume sends appear as labeled

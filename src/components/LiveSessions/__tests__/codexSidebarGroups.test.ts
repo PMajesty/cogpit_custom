@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 import { codexProjectFor, codexSidebarSessions } from "@/lib/agents/codexSidebarGroups"
 import type { CodexSidebarData } from "../../../../shared/session/codex-sidebar"
 import type { ActiveSessionInfo } from "../types"
+import { foldCrewRows } from "../crew"
 
 const root = "00000000-0000-4000-8000-000000000001"
 const alias = "00000000-0000-4000-8000-000000000002"
@@ -14,6 +15,22 @@ const data: CodexSidebarData = {
 const session: ActiveSessionInfo = { sessionId: alias, dirName: "codex__project", fileName: `2026/11/30/${file}`, projectShortName: "app", cwd: "C:\\Work\\app\\src", size: 5, lastModified: "2026-11-30T12:00:00Z" }
 
 describe("Codex sidebar navigation", () => {
+  it("keeps a worker attached to its parent's current continuation and names that parent", () => {
+    const worker: ActiveSessionInfo = { ...session, sessionId: "helper", dirName: "other-project", fileName: "helper.jsonl", crew: { rootId: root, parentId: root, startedAt: 1 } }
+    const named = { ...data, names: { [root]: "Porter" } }
+    const rows = codexSidebarSessions([session, worker], named, false)
+    expect(rows[1].crew).toMatchObject({ rootId: alias, parentId: alias, parentTitle: "Porter", rootTitle: "Porter" })
+    expect(foldCrewRows(rows).crewOf.get(alias)?.map(row => row.sessionId)).toEqual(["helper"])
+    expect(worker.crew?.parentId).toBe(root)
+  })
+
+  it("does not redirect a worker to an archived continuation when the current parent is visible", () => {
+    const old = { ...session, fileName: `rollout-${root}.jsonl`, sessionId: root }
+    const worker: ActiveSessionInfo = { ...session, sessionId: "helper", dirName: "other-project", fileName: "helper.jsonl", crew: { rootId: root, parentId: root, startedAt: 1 } }
+    const rows = codexSidebarSessions([session, old, worker], data, true)
+    expect(rows[2].crew?.parentId).toBe(alias)
+  })
+
   it("uses current runtime state for a continuation instead of its last recorded thought", () => {
     const paused = { ...data, threads: { [root]: { ...data.threads[root], running: false } } }
     expect(codexSidebarSessions([{ ...session, agentStatus: "thinking", isActive: true }], paused, false)[0]).toMatchObject({ isActive: false, agentStatus: "idle" })

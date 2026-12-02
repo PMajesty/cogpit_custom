@@ -8,20 +8,23 @@ import { SessionCardList, type SessionListSharedProps } from "../../components/L
 import type { ActiveSessionInfo } from "../../components/LiveSessions/types"
 import { codexProjectFor } from "./codexSidebarGroups"
 import { CodexAddProjectDialog } from "./CodexAddProjectDialog"
+import type { MemberStatus } from "../../components/LiveSessions/crew"
 
-export function CodexProjectList({ data, sessions, onNewFolder, onGeneralChat, canAddProjects = false, ...props }: SessionListSharedProps & {
+export function CodexProjectList({ data, sessions, onNewFolder, onGeneralChat, canAddProjects = false, groupCrews = true, memberStatusOf, ...props }: SessionListSharedProps & {
   data: CodexSidebarData
   sessions: ActiveSessionInfo[]
   onGeneralChat?: () => void
   onNewFolder?: (cwd: string) => void
   canAddProjects?: boolean
+  groupCrews?: boolean
+  memberStatusOf?: (member: ActiveSessionInfo) => MemberStatus
 }) {
   const [addingProject, setAddingProject] = useState(false)
   const [closed, setClosed] = useLocalStorage<string[]>(useDeviceScopedKey("codex-collapsed-projects"), [])
   const pinned = sessions.filter((s) => !s.archived && props.isPinned?.(s))
   const pinnedIds = new Set(pinned.map((s) => s.sessionId))
   const unpinned = sessions.filter((s) => !pinnedIds.has(s.sessionId))
-  const list = (items: ActiveSessionInfo[]) => <SessionCardList {...props} sessions={items} showProject={false} hideRecency compact groupCrews older={{ canLoad: false, loading: false, load: () => {} }} />
+  const list = (items: ActiveSessionInfo[]) => <SessionCardList {...props} sessions={items} lineageSessions={sessions} memberStatusOf={memberStatusOf} showProject={false} hideRecency compact groupCrews={groupCrews} older={{ canLoad: false, loading: false, load: () => {} }} />
   return <div className="flex flex-col gap-3" aria-label="Projects and chats">
     {pinned.length > 0 && <section aria-label="Pinned chats">
       <div className="mb-1 flex items-center gap-2 px-2 text-xs text-muted-foreground"><Pin className="size-3" />Pinned</div>

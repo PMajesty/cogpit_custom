@@ -39,12 +39,14 @@ describe("BoardLine", () => {
     expect(board).toHaveTextContent("35/99")
     expect(board).toHaveTextContent("Updated 2m ago")
     expect(board).not.toHaveTextContent("Later")
-    expect(screen.getByTitle("Kept by Wave 3 coordinator")).toBeInTheDocument()
+    expect(screen.getByTitle("Maintained by Wave 3 coordinator")).toBeInTheDocument()
+    expect(board).toHaveTextContent("Agent status summary")
     const sections = screen.getByRole("group", { name: "Board sections" })
     expect([...sections.querySelectorAll("button")].map((button) => button.textContent)).toEqual(["Needs you 1", "Now 2"])
     expect(screen.queryByText("sentry-cli login")).not.toBeInTheDocument()
 
     fireEvent.click(expand)
+    expect(board).toHaveTextContent("Updated by the agent. This summary does not control execution.")
     expect(screen.getByRole("button", { name: "Needs you 1" })).toHaveAttribute("aria-pressed", "true")
     expect(screen.getByRole("region", { name: "Needs you" })).toHaveTextContent("sentry-cli login")
 

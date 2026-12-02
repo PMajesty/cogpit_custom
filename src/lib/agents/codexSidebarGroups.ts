@@ -43,7 +43,25 @@ export function codexSidebarSessions(sessions: readonly ActiveSessionInfo[], dat
         isActive: thread.running, agentStatus: thread.waitingForInput ? "deferred" : thread.running ? "thinking" : "idle" })
     }
   }
-  return listed
+  const visibleId = new Map<string, string>()
+  for (const row of listed) {
+    if (!row.archived || !visibleId.has(row.sessionId)) visibleId.set(row.sessionId, row.sessionId)
+    if (!row.dirName.startsWith("codex__")) continue
+    for (const id of row.fileName.match(/[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}/g) ?? []) {
+      if (!row.archived || !visibleId.has(id)) visibleId.set(id, row.sessionId)
+    }
+  }
+  return listed.map(row => {
+    const crew = row.crew
+    if (!crew) return row
+    return { ...row, crew: { ...crew,
+      rootId: visibleId.get(crew.rootId) ?? crew.rootId,
+      parentId: visibleId.get(crew.parentId) ?? crew.parentId,
+      ...(crew.hostId && { hostId: visibleId.get(crew.hostId) ?? crew.hostId }),
+      parentTitle: data.names[crew.parentId] ?? crew.parentTitle,
+      rootTitle: data.names[crew.rootId] ?? crew.rootTitle,
+    } }
+  })
 }
 export function codexProjectFor(session: ActiveSessionInfo, data: CodexSidebarData): string | null {
   const id = canonicalThreadId(session.fileName, data)

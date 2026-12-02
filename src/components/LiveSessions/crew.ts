@@ -190,7 +190,7 @@ export function reportCounts(members: readonly ActiveSessionInfo[]): Map<string,
 
 /**
  * What a listed session is called where another names it, such as in a
- * member's lineage; undefined when the list does not carry it.
+ * member's lineage; a known name still works when the row is outside the list.
  */
 export function crewSessionTitle(
   sessionId: string,
@@ -198,8 +198,8 @@ export function crewSessionTitle(
   sessionNames: Record<string, string>,
 ): string | undefined {
   const known = knownById.get(sessionId)
-  if (!known) return undefined
   const customName = sessionNames[sessionId]
+  if (!known) return customName
   if (!known.crew) return sessionTitle(known, customName)
   return memberName(known, { customName, parent: knownById.get(known.crew.parentId) })
 }

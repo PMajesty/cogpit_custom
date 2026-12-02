@@ -1,5 +1,5 @@
 import { memo, useCallback, useMemo, useRef, useState } from "react"
-import { ChevronLeft, ChevronRight, MailCheck, Network, Square, X } from "lucide-react"
+import { ArrowUpRight, ChevronLeft, ChevronRight, MailCheck, Network, Square, X } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { ScrollArea } from "@/components/ui/scroll-area"
@@ -55,6 +55,7 @@ export function CrewPanel({ context, closePanel }: WorkspacePanelProps) {
   const kinds = useMemo(() => new Map((crew?.members ?? []).flatMap((member) => member.address ? [[member.sessionId, agentKindForDirName(member.address.dirName)] as const] : [])), [crew])
   const memberNames = useMemo(() => (crew ? crewMemberNames(crew, names) : new Map<string, string>()), [crew, names])
   const nameOf = useCallback((member: CrewMember) => memberNames.get(member.sessionId) ?? member.sessionId, [memberNames])
+  const lead = crew?.members.find(member => member.sessionId === crew.rootId)
   const openSession = context.openSession
   const open = useCallback((member: CrewMember) => {
     if (member.address && member.device) revealSessionPath(sessionPath(member.address.dirName, member.address.fileName, member.device.id))
@@ -70,7 +71,9 @@ export function CrewPanel({ context, closePanel }: WorkspacePanelProps) {
     <aside aria-label="Crew" className="flex size-full min-h-0 flex-col bg-canvas">
       <div className="flex h-10 shrink-0 items-center gap-2 px-3">
         <Network aria-hidden="true" className="size-4 text-muted-foreground" />
-        <h2 className="text-sm font-medium">Crew</h2>
+        <h2 className="min-w-0 truncate text-sm font-medium" aria-label={lead ? `Crew for ${nameOf(lead)}` : "Crew"} title={lead ? `Crew for ${nameOf(lead)}` : "Crew"}>
+          Crew{lead && <><span className="font-normal text-muted-foreground"> for </span>{nameOf(lead)}</>}
+        </h2>
         <div className="flex-1" />
         <Button variant="ghost" size="icon-sm" onClick={closePanel} aria-label="Close crew">
           <X data-icon="inline-start" />
@@ -126,7 +129,8 @@ function CrewRoll({ crew, hereId, nameOf, onOpen }: CrewSectionProps & { hereId:
   const tally = crewTally(crew)
   const since = crew.members.find((member) => member.parentId !== null)?.startedAt
   return (
-    <section aria-label="Crew summary" className="border-b px-3 pb-3 pt-1">
+    <section aria-label="Crew summary" className="mx-2 mb-1 rounded-lg border bg-muted/20 px-3 py-2.5">
+      <p className="mb-1 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">Lead chat</p>
       <div className="flex items-baseline gap-2">
         {root && (
           <button
@@ -139,7 +143,7 @@ function CrewRoll({ crew, hereId, nameOf, onOpen }: CrewSectionProps & { hereId:
           </button>
         )}
         <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
-          {tally.size} {tally.size === 1 ? "session" : "sessions"}
+          {tally.size} {tally.size === 1 ? "worker" : "workers"}
           {since ? ` · since ${startedLabel(since)}` : ""}
         </span>
       </div>
@@ -254,6 +258,7 @@ function CrewSessions({
 }) {
   const [filter, setFilter] = useState<Filter>("working")
   const tree = useMemo(() => crewTree(crew), [crew])
+  const byId = useMemo(() => new Map(crew.members.map(member => [member.sessionId, member])), [crew])
   const rows = useMemo(() => visibleRows(tree, filter, collapsed), [tree, filter, collapsed])
   const list = useRef<HTMLUListElement>(null)
   const range = useRowWindow(list, rows.length)
@@ -289,20 +294,24 @@ function CrewSessions({
         </div>
       ) : (
         <ul ref={list} className="flex flex-col" style={{ paddingTop: range.before, paddingBottom: range.after }}>
-          {rows.slice(range.start, range.end).map((row) => (
-            <CrewRow
+          {rows.slice(range.start, range.end).map((row) => {
+            const parent = byId.get(row.member.parentId ?? "")
+            const owner = parent ?? byId.get(crew.rootId)
+            return <CrewRow
               key={row.member.sessionId}
               row={row}
               here={row.member.sessionId === hereId}
               busy={busy}
               name={nameOf(row.member)}
+              parent={parent}
+              parentName={owner ? nameOf(owner) : undefined}
               onOpen={onOpen}
               onMarkRead={onMarkRead}
               onStop={onStop}
               collapsed={filter === "all" ? collapsed.has(row.member.sessionId) : undefined}
               onToggle={onToggle}
             />
-          ))}
+          })}
         </ul>
       )}
     </section>
@@ -330,6 +339,8 @@ const CrewRow = memo(function CrewRow({
   here,
   busy,
   name,
+  parent,
+  parentName,
   onOpen,
   onMarkRead,
   onStop,
@@ -340,6 +351,8 @@ const CrewRow = memo(function CrewRow({
   here: boolean
   busy: ReadonlySet<string>
   name: string
+  parent?: CrewMember
+  parentName?: string
   onOpen: (member: CrewMember) => void
   onMarkRead: (parentId: string, taskId: string) => Promise<void>
   onStop: (member: CrewMember) => Promise<void>
@@ -355,7 +368,7 @@ const CrewRow = memo(function CrewRow({
   return (
     <li
       data-crew-row={member.sessionId}
-      className={cn("group/crew relative flex items-start rounded-md", here ? "bg-accent" : "hover:bg-accent/60", depth > 0 && "border-l border-border/70")}
+      className={cn("group/crew relative mb-1 flex flex-wrap items-start rounded-lg border border-border/50", here ? "bg-accent" : "bg-muted/10 hover:bg-accent/60", depth > 0 && "border-l-2 border-l-primary/30")}
       style={{ marginLeft: depth > 0 ? 6 + (depth - 1) * 14 : 0 }}
     >
       <span className="mt-1.5 flex w-6 shrink-0 justify-center">
@@ -380,7 +393,7 @@ const CrewRow = memo(function CrewRow({
       >
         <span className={cn("size-1.5 justify-self-center rounded-full", CREW_DOT[state])} aria-hidden="true" />
         <span className="flex min-w-0 items-center gap-1.5 text-[12.5px] font-medium">
-          <span className="truncate">{name}</span>
+          <span className="line-clamp-2" title={name}>{name}</span>
           {here && <span className="shrink-0 rounded-full border px-1.5 text-[10.5px] font-normal text-muted-foreground">you are here</span>}
         </span>
         <span className="text-[11px] tabular-nums text-muted-foreground/80">
@@ -401,6 +414,20 @@ const CrewRow = memo(function CrewRow({
           {member.model && <span className="shrink-0 text-muted-foreground/70">{shortenModel(member.model)}</span>}
         </span>
       </button>
+      {parentName && (
+        <button
+          type="button"
+          onClick={() => parent && onOpen(parent)}
+          disabled={!parent}
+          aria-label={parent ? `Open parent chat ${parentName}` : "Parent chat unavailable"}
+          title={parent ? `Reports to ${parentName}` : `Crew led by ${parentName}; parent chat unavailable`}
+          className="mb-2 ml-6 flex w-[calc(100%-1.5rem)] min-w-0 items-center gap-1 px-2 text-left text-[11px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default"
+        >
+          <ArrowUpRight className="size-3 shrink-0" aria-hidden="true" />
+          <span className="shrink-0">{parent ? "Reports to" : "Crew led by"}</span>
+          <span className="truncate font-medium">{parentName}</span>
+        </button>
+      )}
       {(unread || canStop) && (
         <div className="absolute right-1.5 top-1 hidden gap-1 group-focus-within/crew:flex group-hover/crew:flex">
           {unread && member.result && member.parentId && (

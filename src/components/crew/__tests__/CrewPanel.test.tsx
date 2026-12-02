@@ -72,7 +72,8 @@ describe("CrewPanel", () => {
     expect(mocks.fetch.mock.calls.map(([url]) => url)).toContain("/api/session-crew/lane?brief=1")
 
     const summary = screen.getByRole("region", { name: "Crew summary" })
-    expect(summary).toHaveTextContent("3 sessions")
+    expect(summary).toHaveTextContent("3 workers")
+    expect(summary).toHaveTextContent("Lead chat")
     expect(summary).toHaveTextContent("1 working")
     expect(summary).toHaveTextContent("1 needs you")
     expect(summary).toHaveTextContent("1 result unread")
@@ -86,6 +87,17 @@ describe("CrewPanel", () => {
 
     fireEvent.click(within(queue).getByRole("button", { name: "Allow" }))
     await waitFor(() => expect(mocks.json).toHaveBeenCalledWith("/api/session-respond", { sessionId: "rooftop", requestId: "perm-1", decision: "allow" }))
+  })
+
+  it("names the crew's owner and opens a member's parent even when filters hide the parent row", async () => {
+    mocks.crew = { ...crew, members: [...crew.members, member("helper", { parentId: "lane", outcome: "running" })] }
+    const { openSession } = renderPanel()
+    expect(await screen.findByRole("heading", { name: "Crew for Wave 3 coordinator" })).toBeInTheDocument()
+    const sessions = await screen.findByRole("region", { name: "Sessions" })
+    const helper = sessions.querySelector('[data-crew-row="helper"]')!
+    fireEvent.click(within(helper as HTMLElement).getByRole("button", { name: "Open parent chat lane" }))
+    expect(openSession).toHaveBeenCalledWith("-lane", "lane.jsonl")
+    expect(within(helper as HTMLElement).getByText("Reports to")).toBeInTheDocument()
   })
 
   it("lists every member, marks where the user is, and opens one", async () => {
