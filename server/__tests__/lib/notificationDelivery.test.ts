@@ -16,6 +16,7 @@ vi.mock("../../lib/notificationHistory", () => ({
 
 import { deliverNotification } from "../../lib/notificationDelivery"
 import { setDesktopAttention } from "../../lib/desktopAttention"
+import { recordNotification } from "../../lib/notificationHistory"
 import { computeDesktopAttention } from "../../../shared/notifications"
 
 const NOTIFICATION = { title: "Claude Code — proj", body: "Done", nav: { sessionId: "s1", dirName: "-d" } }
@@ -24,6 +25,7 @@ const PRESENT = { hasWindow: true, locked: false, idleSeconds: 0 }
 
 beforeEach(() => {
   mockShowNotification.mockReset()
+  vi.mocked(recordNotification).mockClear()
   mockSendPush.mockReset().mockResolvedValue(true)
   setDesktopAttention(false)
   vi.spyOn(console, "error").mockImplementation(() => {})
@@ -40,8 +42,11 @@ describe("deliverNotification", () => {
     deliverNotification(NOTIFICATION, "turnComplete")
     expect(mockShowNotification).not.toHaveBeenCalled()
     expect(mockSendPush).not.toHaveBeenCalled()
+    expect(recordNotification).not.toHaveBeenCalled()
     deliverNotification(NOTIFICATION, "permission")
     expect(mockShowNotification).toHaveBeenCalledOnce()
+    deliverNotification({ ...NOTIFICATION, body: "Ready for your input", foregroundToast: true }, "userReady")
+    expect(mockShowNotification).toHaveBeenLastCalledWith(NOTIFICATION.title, "Ready for your input", NOTIFICATION.nav, "history-1", true)
   })
   it("pushes to the phone when nobody is at the desktop", () => {
     deliverNotification(NOTIFICATION)

@@ -34,8 +34,9 @@ Tool work stays folded until opened;
 the latest answer and unanswered questions remain visible. Native screenshot
 attachments, including images sent during a running turn, use lazy previews
 and open their originals on click.
-Turn-completion events remain in history without a popup; actual pending
-interactions keep their attention behavior. See `CUSTOMIZATIONS.md` in the
+Cogpit sends a "Ready for your input" notification after a final reply when the
+chat is ready for you. Agent-to-agent turns and automatic continuations stay
+quiet. Questions and approvals still notify you. See `CUSTOMIZATIONS.md` in the
 source checkout for the local setup and its limits.
 
 - Your replies render as Markdown. Your tool calls, command output and diffs

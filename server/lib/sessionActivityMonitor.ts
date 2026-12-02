@@ -16,6 +16,7 @@ import { SessionAlertTracker, type TrackedSessionSnapshot } from "./sessionAlert
 import { deliverNotification } from "./notificationDelivery"
 import { instanceDirName, instanceSessionId, splitInstanceSessionId } from "../../shared/session/instances"
 import { catalogRow } from "../sessionCatalog"
+import { readSessionSignals } from "./sessionWait"
 
 /**
  * Server-owned notification source: watches every session transcript (Cogpit-
@@ -47,6 +48,7 @@ const SWEEP_INTERVAL_MS = 4_000
 const RECENT_WINDOW_MS = 30 * 60_000
 
 interface SessionSnapshot extends TrackedSessionSnapshot {
+  filePath: string
   agentKind: AgentKind
   instanceId?: string
   urlId: string
@@ -110,6 +112,10 @@ async function sweep(): Promise<void> {
 
   const notifiable = snapshots.map(withPendingInput)
   for (const alert of tracker.alerts(notifiable)) {
+    if (alert.reason === "userReady") {
+      void notifyUserReady(alert.session).catch((err: unknown) => console.error("[sessionMonitor] Completion notification failed:", err))
+      continue
+    }
     deliverNotification(
       {
         title: await titleFor(alert.session),
@@ -120,6 +126,29 @@ async function sweep(): Promise<void> {
       alert.reason,
     )
   }
+}
+
+/** A final reply can race a goal continuation or the dispatch of the next message. */
+export async function isReadyForUser(session: SessionSnapshot): Promise<boolean> {
+  const id = session.threadId
+  if (!id) return false
+  const signals = await readSessionSignals(id, session.filePath)
+  if (!signals || signals.activity.running || signals.activity.agentsRunning || signals.startsNext || signals.waiting.length || signals.turnError) return false
+  if (!signals.runtime.goalIsOpen || await signals.runtime.goalIsOpen(id).catch(() => true)) return false
+  const latest = signals.runtime.activity(id)
+  return !latest.running && !latest.agentsRunning
+}
+
+async function notifyUserReady(session: SessionSnapshot): Promise<void> {
+  if (!await isReadyForUser(session)) return
+  const latest = known.get(session.filePath)?.snapshot
+  if (latest?.status !== "completed" || latest.userCompletion?.turnId !== session.userCompletion?.turnId) return
+  deliverNotification({
+    title: await titleFor(session),
+    body: "Ready for your input",
+    nav: { sessionId: session.urlId, dirName: session.dirName },
+    foregroundToast: true,
+  }, "userReady")
 }
 
 /** Runtime questions can arrive without a corresponding transcript status change. */
@@ -200,6 +229,7 @@ export async function loadSnapshot(candidate: Candidate): Promise<SessionSnapsho
     const crewId = [threadId, sessionId].find((id) => id && parents.has(id))
     const link = crewId ? parents.get(crewId) : undefined
     const snapshot: SessionSnapshot = {
+      filePath: candidate.filePath,
       sessionId,
       urlId,
       dirName,
@@ -209,6 +239,7 @@ export async function loadSnapshot(candidate: Candidate): Promise<SessionSnapsho
       projectName,
       threadId,
       status: status.status,
+      ...(process.env[NATIVE_NAVIGATION_ENV] === "1" && !status.terminalReason && meta.userCompletion && { userCompletion: meta.userCompletion }),
       isTeammate: Boolean(meta.teamName && meta.agentName),
       ...(crewId && link && {
         reportsToLead: true,
@@ -229,7 +260,8 @@ export async function loadSnapshot(candidate: Candidate): Promise<SessionSnapsho
 function isActiveTurn(snapshot: SessionSnapshot): boolean {
   if (!snapshot.threadId) return false
   if (descriptorFor(snapshot.agentKind).capabilities.turnLiveness !== "runtime") return false
-  return runtimeFor(snapshot.agentKind, snapshot.instanceId).activity(snapshot.threadId).running
+  const activity = runtimeFor(snapshot.agentKind, snapshot.instanceId).activity(snapshot.threadId)
+  return activity.running || activity.agentsRunning
 }
 
 const rootTitles = new Map<string, string>()

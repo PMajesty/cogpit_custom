@@ -35,6 +35,7 @@ function readerFor(req: IncomingMessage): string {
 /** Notices that ask for the reader's input go only to those who can give it by sending a message. */
 const NEEDED_TO_SEE: Record<NotificationKind, SessionAccessLevel> = {
   turnComplete: "interact",
+  userReady: "interact",
   permission: "interact",
   system: "view",
   access: "view",

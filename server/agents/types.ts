@@ -1,4 +1,5 @@
 import type { AgentDescriptor, AgentKind, TranscriptRoot } from "../../shared/session/agent-descriptors"
+import type { UserFacingCompletion } from "../../shared/session/types"
 
 /** One transcript found by walking an agent's storage root. */
 export interface SessionFileInfo {
@@ -71,6 +72,7 @@ export interface SessionMeta {
   parentSessionId: string | null
   /** Canonical collaboration path of the agent owning this transcript, where the CLI records one. */
   agentPath?: string
+  userCompletion?: UserFacingCompletion
 }
 
 /** One project with sessions in an agent's storage. */

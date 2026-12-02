@@ -1,4 +1,5 @@
 import type { SessionStatus } from "../../shared/session/sessionStatus"
+import type { UserFacingCompletion } from "../../shared/session/types"
 
 /**
  * One session as seen by a monitor sweep. `status` comes from the transcript
@@ -10,6 +11,7 @@ export interface TrackedSessionSnapshot {
   status: SessionStatus | null
   isActiveTurn?: boolean
   pendingRequestId?: string
+  userCompletion?: UserFacingCompletion
   /** Teammates report through their lead, mirroring classifyAttention. */
   isTeammate?: boolean
   /**
@@ -19,7 +21,7 @@ export interface TrackedSessionSnapshot {
   reportsToLead?: boolean
 }
 
-export type SessionAlertReason = "turnComplete" | "permission"
+export type SessionAlertReason = "turnComplete" | "userReady" | "permission"
 
 export interface SessionAlert<T extends TrackedSessionSnapshot> {
   session: T
@@ -71,7 +73,10 @@ export class SessionAlertTracker {
   private running = new Set<string>()
   private announced = new Set<string>()
   private requests = new Map<string, string>()
+  private notifiedTurns = new Set<string>()
   private seededRunningState = false
+
+  constructor(private readonly startedAt = Date.now()) {}
 
   /** Alerts earned since the previous snapshot. */
   alerts<T extends TrackedSessionSnapshot>(sessions: T[]): SessionAlert<T>[] {
@@ -103,7 +108,13 @@ export class SessionAlertTracker {
       // Only a session this tracker watched working can complete. Without that
       // guard the first sweep would announce every idle session in the list.
       const finished = this.seededRunningState && this.running.has(id) && isFinished(session)
-      if (finished && !isBlocked && !session.reportsToLead && this.insertIfNew(id, "turnComplete")) {
+      const completion = session.userCompletion
+      if (completion && completion.at >= this.startedAt && session.status === "completed" &&
+          !session.isActiveTurn && !session.reportsToLead && !this.notifiedTurns.has(completion.turnId)) {
+        this.notifiedTurns.add(completion.turnId)
+        if (this.notifiedTurns.size > 4096) this.notifiedTurns.delete(this.notifiedTurns.values().next().value!)
+        alerts.push({ session, reason: "userReady" })
+      } else if (finished && !isBlocked && !session.reportsToLead && !completion && this.insertIfNew(id, "turnComplete")) {
         alerts.push({ session, reason: "turnComplete" })
       }
     }

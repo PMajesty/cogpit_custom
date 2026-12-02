@@ -28,6 +28,12 @@ export type SessionStatus =
   | "deferred"
   | "awaiting_agents"
 
+/** A final reply intended for the reader, before runtime continuation checks. */
+export interface UserFacingCompletion {
+  turnId: string
+  at: number
+}
+
 export interface SessionStatusInfo {
   status: SessionStatus
   /** Name of the tool currently being used (if status is tool_use) */

@@ -24,6 +24,44 @@ it("keeps an interrupted turn idle across user goal updates until native work st
   expect(deriveCodexSessionStatus([...events, events[0]!]).status).toBe("processing")
 })
 
+describe("Codex reader-facing completion metadata", () => {
+  const timestamp = "2026-12-02T10:00:00Z"
+  const event = (type: string, details: Record<string, unknown> = {}) =>
+    JSON.stringify({ type: "event_msg", timestamp, payload: { type, turn_id: "turn-1", ...details } })
+  const user = (text: string) => JSON.stringify({
+    type: "response_item", payload: { type: "message", role: "user", content: [{ type: "input_text", text }] },
+  })
+  const final = (text: string, phase = "final_answer") => JSON.stringify({
+    type: "response_item", payload: { type: "message", role: "assistant", phase, content: [{ type: "output_text", text }] },
+  })
+  const complete = (text: string, details: Record<string, unknown> = {}) =>
+    event("task_complete", { last_agent_message: text, ...details })
+
+  it("finds the final answer even after a peer steers a turn that the reader started", () => {
+    const records = [
+      event("task_started"),
+      user("Check the output"),
+      user("<codex_delegation>Peer reports a result</codex_delegation>"),
+      final("The output passed."),
+      complete("The output passed."),
+    ]
+    const meta = extractCodexMetadataFromLines(records)
+    expect(meta.userCompletion).toEqual({ turnId: "turn-1", at: Date.parse(timestamp) })
+    expect(extractCodexMetadataFromLines([...records, event("task_started", { turn_id: "next" })]).userCompletion).toBeUndefined()
+  })
+
+  it.each([
+    ["a native peer delegation", [event("task_started", { turn_attribution: { turn_trigger: "app_tool_send_message" } }), final("Done."), complete("Done.")]],
+    ["a peer envelope", [event("task_started"), user("<codex_delegation>Peer asks for a check</codex_delegation>"), final("Done."), complete("Done.")]],
+    ["the quiet sentinel", [event("task_started"), final("skip_notification"), complete("skip_notification")]],
+    ["a commentary-only completion", [event("task_started"), final("Still checking.", "commentary"), complete("Still checking.")]],
+    ["commentary after a final reply", [event("task_started"), final("Done."), final("Still checking.", "commentary"), complete("Still checking.")]],
+    ["a failed turn", [event("task_started"), final("Interrupted."), complete("Interrupted.", { error: { message: "Failed" } })]],
+  ])("keeps %s quiet", (_label, records) => {
+    expect(extractCodexMetadataFromLines(records).userCompletion).toBeUndefined()
+  })
+})
+
 // ── Fixtures ──────────────────────────────────────────────────────────────────
 
 function sessionMeta(overrides: Record<string, unknown> = {}): string {

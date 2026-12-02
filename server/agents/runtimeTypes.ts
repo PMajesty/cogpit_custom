@@ -257,6 +257,8 @@ export interface AgentRuntime {
   /** Delete the session's own record of itself, then its transcript. */
   deleteSession(sessionId: string, filePath: string): Promise<void>
   activity(sessionId: string): RuntimeActivity
+  /** Whether a goal still owns the session after this turn has ended. */
+  goalIsOpen?(sessionId: string): Promise<boolean>
   /** True when this runtime holds any state for the id. */
   hasSession(sessionId: string): boolean
   /** Sessions with work in flight. */

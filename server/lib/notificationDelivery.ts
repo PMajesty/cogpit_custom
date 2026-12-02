@@ -20,9 +20,9 @@ export function deliverNotification(
   notification: NotificationContent,
   kind: NotificationKind = "system",
 ): void {
-  const entry = recordNotification(notification, kind)
-  // Finishing a turn stays in history; only real input requests interrupt this desktop.
+  // The local sidebar sends its own stricter user-ready event.
   if (process.env[NATIVE_NAVIGATION_ENV] === "1" && kind === "turnComplete") return
+  const entry = recordNotification(notification, kind)
 
   try {
     showNotification(notification.title, notification.body, notification.nav, entry.id, notification.foregroundToast)

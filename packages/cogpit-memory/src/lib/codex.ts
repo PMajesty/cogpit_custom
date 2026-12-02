@@ -6,6 +6,7 @@ import { awaitingAgentsStatus, type AgentLaunch } from "./backgroundAgents"
 import { linkAsyncAnswers } from "./asyncAnswers"
 import { cutsBeforeBoundaries } from "./pageCuts"
 import { composerPromptText } from "./composerContext"
+import { isReaderPrompt } from "./automatedPrompts"
 import {
   findFailedNestedPatchCallIds,
   parseCodexToolPatches,
@@ -32,6 +33,7 @@ import type {
   TokenUsage,
   ToolCall,
   Turn,
+  UserFacingCompletion,
 } from "./types"
 
 export {
@@ -72,6 +74,7 @@ interface CodexMetadata {
   parentSessionId: string | null
   /** Canonical collaboration path for the agent that owns this rollout. */
   agentPath: string
+  userCompletion?: UserFacingCompletion
 }
 
 const SKIP_PROMPT_PREFIXES = [
@@ -609,8 +612,53 @@ function createMetadataReader() {
   let isSubagent = false
   let parentSessionId: string | null = null
   let agentPath = "/root"
+  let turnId: string | undefined
+  let dedicatedPeerTurn = false
+  let peerPrompt = false
+  let readerPrompt = false
+  let finalAnswer = ""
+  let userCompletion: UserFacingCompletion | undefined
 
   const readPrompt = createCodexPromptReader()
+
+  function observeCompletion(record: CodexRecord, payload: Record<string, unknown>, prompt: string): void {
+    if (record.type === "event_msg" && payload.type === "task_started") {
+      turnId = typeof payload.turn_id === "string" ? payload.turn_id : undefined
+      const attribution = isObject(payload.turn_attribution) ? payload.turn_attribution : null
+      dedicatedPeerTurn = attribution?.turn_trigger === "app_tool_send_message"
+      userCompletion = undefined
+      peerPrompt = false
+      readerPrompt = false
+      finalAnswer = ""
+      return
+    }
+    if (record.type === "event_msg" && payload.type === "turn_aborted") {
+      turnId = undefined
+      userCompletion = undefined
+      return
+    }
+    if (!turnId) return
+    if (record.type === "event_msg" && payload.type === "task_complete" && payload.turn_id === turnId) {
+      const text = typeof payload.last_agent_message === "string" ? payload.last_agent_message.trim() : ""
+      const at = Date.parse(record.timestamp ?? "")
+      if (text && text === finalAnswer && text !== "skip_notification" && !payload.error &&
+          !dedicatedPeerTurn && (!peerPrompt || readerPrompt) && Number.isFinite(at)) {
+        userCompletion = { turnId, at }
+      }
+      turnId = undefined
+      return
+    }
+    if (payload.phase === "final_answer") {
+      if (payload.type === "agent_message" && typeof payload.message === "string") finalAnswer = payload.message.trim()
+      else if (payload.role === "assistant") finalAnswer = extractMessageText(payload, "output_text")
+    }
+    if (record.type === "response_item" && payload.type === "function_call_output" &&
+        payload.name === "send_message_to_thread" && payload.namespace === "codex_app") peerPrompt = true
+    if (prompt) {
+      if (prompt.startsWith("<codex_delegation>") || prompt.startsWith("<realtime_delegation>") || !isReaderPrompt(prompt)) peerPrompt = true
+      else if (!prompt.startsWith("<codex_internal_context")) readerPrompt = true
+    }
+  }
 
   function add(record: CodexRecord): void {
     if (!isObject(record.payload)) return
@@ -650,6 +698,7 @@ function createMetadataReader() {
     }
 
     const prompt = composerPromptText(readPrompt(record))
+    observeCompletion(record, record.payload, prompt)
     if (!prompt) return
 
     if (!firstUserMessage) firstUserMessage = prompt
@@ -677,6 +726,7 @@ function createMetadataReader() {
       isSubagent,
       parentSessionId,
       agentPath,
+      ...(userCompletion && { userCompletion }),
     }
   }
 

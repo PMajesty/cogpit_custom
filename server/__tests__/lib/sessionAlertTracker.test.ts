@@ -12,6 +12,22 @@ function s(
 }
 
 describe("SessionAlertTracker", () => {
+  it("announces a new user-facing answer once, even if it finished between sweeps", () => {
+    const tracker = new SessionAlertTracker(1_000)
+    const session = s("a", "completed", { userCompletion: { turnId: "new-turn", at: 1_100 } })
+    expect(tracker.alerts([session])).toEqual([{ session, reason: "userReady" }])
+    expect(tracker.alerts([session])).toEqual([])
+    expect(tracker.alerts([{ ...session, sessionId: "another-address" }])).toEqual([])
+  })
+
+  it("keeps historical answers, delegated sessions, and unfinished work quiet", () => {
+    const tracker = new SessionAlertTracker(1_000)
+    expect(tracker.alerts([s("a", "completed", { userCompletion: { turnId: "historical", at: 900 } })])).toEqual([])
+    expect(tracker.alerts([s("a", "completed", { reportsToLead: true, userCompletion: { turnId: "worker", at: 1_100 } })])).toEqual([])
+    expect(tracker.alerts([s("a", "awaiting_agents", { userCompletion: { turnId: "running-workers", at: 1_100 } })])).toEqual([])
+    expect(tracker.alerts([s("a", "completed", { isActiveTurn: true, userCompletion: { turnId: "new-turn", at: 1_100 } })])).toEqual([])
+  })
+
   it("announces a new decision even when it immediately follows a different pending decision", () => {
     const tracker = new SessionAlertTracker()
     const first = s("a", "deferred", { pendingRequestId: "question-1" })

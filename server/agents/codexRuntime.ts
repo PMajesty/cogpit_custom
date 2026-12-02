@@ -1066,6 +1066,11 @@ export const codexRuntime: AgentRuntime = {
     }
   },
 
+  async goalIsOpen(sessionId) {
+    const { goal } = await codexAppServer.getGoal(sessionId)
+    return goal?.status === "active" || goal?.status === "paused"
+  },
+
   hasSession(sessionId) {
     return codexAppServer.getActiveTurnId(sessionId) !== undefined
       || codexAppServer.listApprovalThreadIds().includes(sessionId)

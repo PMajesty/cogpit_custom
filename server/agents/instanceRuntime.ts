@@ -167,6 +167,7 @@ export function createInstanceRuntime(instance: ProviderInstance, dataRoot: stri
     interrupt: (id) => rpc("interrupt", [native(id)]), stop: (id) => rpc("stop", [native(id)]), stopAll: () => rpc("stopAll", []),
     deleteSession: (id, path) => rpc("deleteSession", [native(id), path]),
     activity: (id) => splitInstanceSessionId(id).instanceId === instance.id ? activity[native(id)] ?? NO_ACTIVITY : NO_ACTIVITY,
+    ...(descriptor.capabilities.goals === "thread-api" && { goalIsOpen: (id: string) => rpc<boolean>("goalIsOpen", [native(id)]) }),
     hasSession: (id) => { const parts = splitInstanceSessionId(id); return parts.instanceId === instance.id && Boolean(activity[parts.nativeId]?.live || activity[parts.nativeId]?.running || [...approvals, ...questions, ...plans].some((request) => request.sessionId === parts.nativeId)) },
     listActive: () => active.map((s) => ({ ...s, sessionId: qualified(s.sessionId) })),
     listPendingApprovals: (id) => id && splitInstanceSessionId(id).instanceId !== instance.id ? [] : approvals.filter((q) => !id || q.sessionId === native(id)).map((q) => ({ ...q, sessionId: qualified(q.sessionId) })),
