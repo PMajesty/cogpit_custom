@@ -1,4 +1,5 @@
 import { allRuntimes } from "../agents/runtimes"
+import { handoffModelChanges, type HandoffReceipt } from "../agents/codexHandoff"
 import { authorizeSession, handPrompt } from "../edition"
 import { readJsonBody, sendJson, type UseFn } from "../http"
 import { readSessionConfig, sessionConfigKey, setAutomaticHandoff } from "../lib/sessionConfigStore"
@@ -25,6 +26,7 @@ export function registerModelHandoffRoutes(use: UseFn): void {
         const config = await readSessionConfig(sessionConfigKey(id))
         return sendJson(res, req.method === "GET" || typeof change?.enabled === "boolean" ? 200 : 409, {
           enabled: config.automaticHandoff !== false, phase: "pending", temporaryModel: "",
+          modelChanges: handoffModelChanges(config.modelHandoffReceipt as Partial<HandoffReceipt> | undefined),
           message: "Cogpit has not confirmed readiness for this turn.",
         })
       }

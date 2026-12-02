@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from "vitest"
-import { CodexHandoff, HANDOFF_MODEL, REFUSAL_INSTRUCTION, refusalPrefix, withRefusalInstruction, type HandoffReceipt } from "../../agents/codexHandoff"
+import { CodexHandoff, HANDOFF_MODEL, REFUSAL_INSTRUCTION, refusalPrefix, withRefusalInstruction, handoffModelChanges, type HandoffReceipt } from "../../agents/codexHandoff"
 
 function fixture() {
   let active: string | undefined = "first"
@@ -46,6 +46,24 @@ describe("refusal marker contract", () => {
 })
 
 describe("temporary model handoff", () => {
+  it("records the acknowledged model change for response badges and its restoration", async () => {
+    const f = fixture()
+    await f.controller.request("thread", "first")
+    const changes = f.controller.status("thread").modelChanges
+    expect(changes).toEqual([{ turnId: "first", model: HANDOFF_MODEL, at: expect.any(String) }])
+    expect(Date.parse(changes![0].at)).toBeGreaterThan(0)
+    await f.controller.beforeInput("thread")
+    expect(f.controller.status("thread").modelChanges?.map(change => change.model)).toEqual([HANDOFF_MODEL, "primary"])
+    expect(f.persist).toHaveBeenLastCalledWith("thread", expect.objectContaining({ modelChanges: expect.any(Array) }))
+  })
+
+  it("does not attribute old mixed-model turns to just the original model", () => {
+    expect(handoffModelChanges({ notified: true, sourceTurnId: "same", fallbackTurnId: "same" }))
+      .toEqual([{ turnId: "same", at: "", model: "<mixed>" }])
+    expect(handoffModelChanges({ notified: true, sourceTurnId: "first", fallbackTurnId: "next" }))
+      .toEqual([{ turnId: "next", at: "", model: HANDOFF_MODEL }])
+  })
+
   it("interrupts a temporary turn acknowledged after Stop without announcing it", async () => {
     const f = fixture()
     f.complete()

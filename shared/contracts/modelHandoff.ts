@@ -1,3 +1,9 @@
+export interface ModelHandoffChange {
+  turnId: string
+  at: string
+  model: string
+}
+
 export interface ModelHandoffStatus {
   enabled: boolean
   supported?: boolean
@@ -6,4 +12,5 @@ export interface ModelHandoffStatus {
   temporaryModel: string
   message?: string
   recoveryRequired?: boolean
+  modelChanges?: ModelHandoffChange[]
 }

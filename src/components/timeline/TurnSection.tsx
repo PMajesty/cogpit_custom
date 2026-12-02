@@ -626,6 +626,7 @@ const TextRun = memo(function TextRun({
         <DisclosureScope key={ti} id={String(ti)}>
           <AssistantText
             text={text}
+            turnId={turnId}
             model={model}
             effort={effort}
             timestamp={block.timestamp}

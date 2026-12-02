@@ -26,6 +26,7 @@ function steer(
     async () => {
       const control = threadModelHandoff(session)
       await control?.supersede(session.sessionId)
+      await control?.prepare?.(session.sessionId)
       const result = await client.steerTurn(session.sessionId, input, expectedTurnId)
       control?.resume(session.sessionId)
       return result

@@ -2,6 +2,7 @@ import { render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { AssistantText } from "@/components/timeline/AssistantText"
+import { ModelHandoffChanges } from "@/contexts/ModelHandoffContext"
 
 const mocks = vi.hoisted(() => ({ copyToClipboard: vi.fn() }))
 vi.mock("@/lib/utils", async (importOriginal) => ({
@@ -11,6 +12,22 @@ vi.mock("@/lib/utils", async (importOriginal) => ({
 
 describe("AssistantText", () => {
   beforeEach(() => mocks.copyToClipboard.mockResolvedValue(true))
+
+  it("labels responses using their model at that moment within a mixed-model turn", () => {
+    const changes = [{ turnId: "turn-1", at: "2026-12-02T13:39:33Z", model: "gpt-6.1-sol" }]
+    const view = (at: string, turnId = "turn-1@2026-12-02T13:39:12Z") => (
+      <ModelHandoffChanges.Provider value={changes}>
+        <AssistantText text="Reply" model="gpt-6.2-sol" turnId={turnId} timestamp={at} showMeta />
+      </ModelHandoffChanges.Provider>
+    )
+    const { rerender } = render(view("2026-12-02T13:39:32Z"))
+    expect(screen.getByText(/GPT-6.2 Sol/)).toBeInTheDocument()
+    rerender(view("2026-12-02T13:39:43Z"))
+    expect(screen.getByText(/GPT-6.1 Sol/)).toBeInTheDocument()
+    expect(screen.queryByText(/GPT-6.2 Sol/)).not.toBeInTheDocument()
+    rerender(view("2026-12-02T13:39:43Z", "other-turn@later"))
+    expect(screen.getByText(/GPT-6.2 Sol/)).toBeInTheDocument()
+  })
 
   it("copies the raw assistant response and shows feedback", async () => {
     const user = userEvent.setup()

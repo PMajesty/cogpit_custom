@@ -231,6 +231,7 @@ export const NO_ACTIVITY: RuntimeActivity = Object.freeze({ live: false, running
 export interface AgentRuntime {
   modelHandoff?: {
     status(sessionId: string): import("../../shared/contracts/modelHandoff").ModelHandoffStatus
+    prepare?(sessionId: string): Promise<boolean>
     configure(sessionId: string, enabled: boolean): Promise<void>
     prefer?(sessionId: string, fields: readonly ("model" | "effort" | "fastMode" | "serviceTier")[]): Promise<void>
     continue(sessionId: string): Promise<void>

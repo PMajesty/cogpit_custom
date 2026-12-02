@@ -2,6 +2,12 @@
 import { EventEmitter } from "node:events"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import type { Middleware, UseFn } from "../../helpers"
+import type { AgentRuntime } from "../../agents/runtimeTypes"
+const handoff = vi.hoisted(() => ({ current: undefined as AgentRuntime["modelHandoff"] }))
+vi.mock("../../agents/runtimes", () => ({
+  runtimeFor: () => ({ modelHandoff: handoff.current }),
+  runtimeForDirName: () => ({ modelHandoff: handoff.current }),
+}))
 import {
   registerCodexThreadRoutes,
   type CodexThreadClient,
@@ -76,8 +82,24 @@ describe("Codex thread routes", () => {
   let handlers: Map<string, Middleware>
 
   beforeEach(() => {
+    handoff.current = undefined
     client = createClient()
     handlers = register(client)
+  })
+
+  it("prepares handoff before a resumed goal can start its turn", async () => {
+    const prepare = vi.fn(async () => true)
+    handoff.current = {
+      status: vi.fn(), configure: vi.fn(), continue: vi.fn(), restore: vi.fn(), supersede: vi.fn(),
+      cancelPending: vi.fn(), resume: vi.fn(), prompt: "", prepare,
+    }
+    const resumed = await invoke(handlers.get("/api/codex/goals")!, {
+      method: "POST", url: "/thread-1", body: { status: "active" },
+    })
+    expect(resumed.response.statusCode).toBe(200)
+    expect(prepare).toHaveBeenCalledWith("thread-1")
+    expect(prepare.mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(client.setGoal).mock.invocationCallOrder[0]!)
+    expect(client.resumeThread).not.toHaveBeenCalled()
   })
 
   it("gets, sets, and clears persisted thread goals", async () => {

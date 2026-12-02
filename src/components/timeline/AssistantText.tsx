@@ -7,12 +7,14 @@ import { CogpitBlockScope } from "./cogpit-blocks/kinds"
 import { shortenModel } from "@/lib/format"
 import { useCopyWithFeedback } from "@/hooks/useCopyWithFeedback"
 import { cn } from "@/lib/utils"
+import { useResponseModel } from "@/contexts/ModelHandoffContext"
 
 // ── Main component ───────────────────────────────────────────────────────
 
 interface AssistantTextProps {
   text: string
   model: string | null
+  turnId?: string
   /** Reasoning effort the turn ran at, when the transcript recorded one. */
   effort?: string
   timestamp?: string
@@ -40,6 +42,7 @@ function selectionWithin(root: HTMLElement | null): string | null {
 export const AssistantText = memo(function AssistantText({
   text,
   model,
+  turnId,
   effort,
   timestamp,
   messageKey,
@@ -51,6 +54,7 @@ export const AssistantText = memo(function AssistantText({
   const markdownText = useMemo(() => preprocessMediaPaths(text), [text])
   const blockScope = useMemo(() => ({ messageKey: messageKey ?? timestamp ?? `${text.length}:${text.slice(0, 64)}`, markdown: markdownText }), [messageKey, timestamp, text, markdownText])
   const [copied, copy] = useCopyWithFeedback()
+  const responseModel = useResponseModel(turnId, timestamp, model)
 
   if (!text) return null
 
@@ -81,7 +85,8 @@ export const AssistantText = memo(function AssistantText({
     </>
   )
   // `<synthetic>` marks a message the CLI wrote itself, such as an error; it is not a model.
-  const meta = [model && !model.startsWith("<") && shortenModel(model), effort, timestamp && new Date(timestamp).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })].filter(Boolean)
+  const modelLabel = responseModel === "<mixed>" ? "Model changed" : responseModel && !responseModel.startsWith("<") && shortenModel(responseModel)
+  const meta = [modelLabel, effort, timestamp && new Date(timestamp).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })].filter(Boolean)
 
   return (
     <div data-scroll-anchor="" className="group/text relative min-w-0">

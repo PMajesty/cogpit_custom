@@ -51,6 +51,7 @@ export interface CodexExecutionOptions {
   serviceTier?: string
   beforeFirstTurn?: (identity: { sessionId?: string; cwd: string; nativeWorktree?: boolean }) => Promise<void>
   reloadContextWindow?: boolean
+  excludeTurns?: boolean
   automaticHandoff?: boolean
   onThreadReady?: (response: ThreadResponse) => void | Promise<void>
 }
@@ -265,7 +266,10 @@ export async function startCodexExecution(
 export async function resumeCodexContext(client: CodexExecutionClient, threadId: string, options: CodexExecutionOptions): Promise<ThreadResponse> {
   await ensureCodexAppServer(client)
   if (options.reloadContextWindow && !client.getActiveTurnId(threadId)) await client.call("thread/unsubscribe", { threadId })
-  const resumed = await client.resumeThread(threadId, await threadSettings(client, options, threadId))
+  const resumed = await client.resumeThread(threadId, {
+    ...await threadSettings(client, options, threadId),
+    ...(options.excludeTurns ? { excludeTurns: true } : {}),
+  })
   await options.onThreadReady?.(resumed)
   return resumed
 }

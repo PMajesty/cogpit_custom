@@ -94,8 +94,11 @@ vi.mock("../../sessionPaths", () => ({
   findNewestCodexSessionForCwd: vi.fn(async () => null),
 }))
 vi.mock("../../agents/index", () => ({
-  storeFor: (kind: string) => ({ kind, sessionsRoot: () => `/tmp/${kind}` }),
+  storeFor: (kind: string) => ({ kind, sessionsRoot: () => `/tmp/${kind}`, findSessionFile: async () => "/project/thread.jsonl" }),
   storeForPath: () => null,
+}))
+vi.mock("../../agents/codexMetadata", () => ({
+  readCodexSessionIdentity: async () => ({ sessionId: "thread-1", cwd: "/project", isSubagent: false }),
 }))
 
 import { codexRuntime } from "../../agents/codexRuntime"
@@ -162,6 +165,30 @@ beforeEach(async () => {
   stored.config = {}
   codex.call.mockImplementation(async (method) => method === "turn/start" ? { turn: { id: "cold-answer" } } : {})
   codexQuestions.clear("thread-1")
+})
+
+describe("handoff setup after a restart", () => {
+  it("reconnects a saved thread without sending a message and shares concurrent setup", async () => {
+    stored.config = { model: "primary", effort: "high", serviceTier: "ultrafast" }
+    expect(codexRuntime.modelHandoff!.status("thread-1").phase).toBe("pending")
+    await Promise.all([codexRuntime.modelHandoff!.prepare!("thread-1"), codexRuntime.modelHandoff!.prepare!("thread-1")])
+    expect(execution.resumeCodexContext).toHaveBeenCalledTimes(1)
+    expect(execution.resumeCodexContext).toHaveBeenCalledWith(codex, "thread-1", expect.objectContaining({
+      cwd: "/project", model: "primary", effort: "high", serviceTier: "ultrafast", excludeTurns: true, reloadContextWindow: true,
+    }))
+    expect(codexRuntime.modelHandoff!.status("thread-1")).toMatchObject({ phase: "ready", enabled: true, preferredModel: "primary" })
+    expect(execution.continueCodexExecution).not.toHaveBeenCalled()
+    expect(codex.call).not.toHaveBeenCalledWith("turn/start", expect.anything())
+    await codexRuntime.modelHandoff!.prepare!("thread-1")
+    expect(execution.resumeCodexContext).toHaveBeenCalledTimes(1)
+  })
+
+  it("preserves disabled handoff when restoring a saved thread", async () => {
+    stored.config = { automaticHandoff: false, model: "primary" }
+    await codexRuntime.modelHandoff!.prepare!("thread-1")
+    expect(codexRuntime.modelHandoff!.status("thread-1").enabled).toBe(false)
+    expect(execution.resumeCodexContext).toHaveBeenCalledWith(codex, "thread-1", expect.objectContaining({ automaticHandoff: false }))
+  })
 })
 
 describe("restored temporary question answers", () => {

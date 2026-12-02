@@ -15,8 +15,8 @@ describe("model handoff controls", () => {
   it("keeps preferred selection visible during temporary work", async () => {
     vi.mocked(authFetch).mockImplementation(async () => new Response(JSON.stringify({ ...ready, phase: "temporary" })))
     render(<ModelHandoffControl sessionId="chat" canInteract />)
-    const indicator = await screen.findByRole("button", { name: "Automatic handoff: Temporary model active" })
-    expect(screen.queryByText(/Using fallback/)).not.toBeInTheDocument()
+    const indicator = await screen.findByRole("button", { name: "Automatic handoff: Using fallback" })
+    expect(screen.getByRole("status")).toHaveTextContent("Using fallback")
     fireEvent.click(indicator)
     expect(await screen.findByText("Using fallback. Returns to primary after this segment.")).toBeInTheDocument()
     expect(screen.queryByRole("checkbox")).not.toBeInTheDocument()
@@ -49,7 +49,7 @@ describe("model handoff controls", () => {
   it("keeps activation details out of the composer and names readiness accessibly", async () => {
     vi.mocked(authFetch).mockResolvedValueOnce(new Response(JSON.stringify({ ...ready, phase: "pending" })))
     render(<ModelHandoffControl sessionId="chat" canInteract />)
-    expect(await screen.findByRole("button", { name: "Automatic handoff: Not ready" })).toBeInTheDocument()
+    expect(await screen.findByRole("button", { name: "Automatic handoff: Inactive this turn" })).toBeInTheDocument()
     expect(screen.queryByText(/next send a message/)).not.toBeInTheDocument()
     expect(screen.queryByRole("checkbox")).not.toBeInTheDocument()
   })
@@ -58,7 +58,7 @@ describe("model handoff controls", () => {
     const fetch = vi.mocked(authFetch)
     fetch.mockResolvedValueOnce(new Response(JSON.stringify({ ...ready, phase: "pending" })))
     render(<ModelHandoffControl sessionId="chat" canInteract />)
-    await screen.findByRole("button", { name: "Automatic handoff: Not ready" })
+    await screen.findByRole("button", { name: "Automatic handoff: Inactive this turn" })
     act(() => {
       window.dispatchEvent(new CustomEvent("cogpit-command-accepted", { detail: { sessionId: "other-chat" } }))
     })

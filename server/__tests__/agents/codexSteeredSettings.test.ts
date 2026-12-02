@@ -61,7 +61,7 @@ vi.mock("../../agents/sessionCwd", () => ({
   resolveSessionCwd: vi.fn(async () => "/project"),
 }))
 vi.mock("../../agents/index", () => ({
-  storeFor: (kind: string) => ({ kind, sessionsRoot: () => `/tmp/${kind}` }),
+  storeFor: (kind: string) => ({ kind, sessionsRoot: () => `/tmp/${kind}`, findSessionFile: async () => null }),
   storeForPath: () => null,
 }))
 

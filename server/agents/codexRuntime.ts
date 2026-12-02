@@ -141,6 +141,7 @@ type ThreadSettings = Omit<CodexExecutionOptions, "message" | "images" | "delive
 // thread's access mode, working directory, and model options.
 const rememberedSettings = new Map<string, ThreadSettings>()
 const preferenceWrites = new Map<string, Promise<void>>()
+const handoffPreparations = new Map<string, Promise<boolean>>()
 
 const handoff = new CodexHandoff({
   call: (method, params) => codexAppServer.call(method, params),
@@ -187,6 +188,37 @@ function prepareHandoff(options: CodexExecutionOptions, receipt?: unknown, allow
 function rememberThreadSettings(sessionId: string, options: CodexExecutionOptions): void {
   const { message: _message, images: _images, reloadContextWindow: _reload, deliveryIntent: _intent, commandId: _command, onlyWhileRunning: _onlyWhileRunning, onThreadReady: _ready, beforeFirstTurn: _before, ...settings } = options
   rememberedSettings.set(sessionId, settings)
+}
+
+async function prepareExistingHandoff(sessionId: string): Promise<boolean> {
+  if (!handoffAvailable) return false
+  if (!handoff.needsInstall(sessionId)) return true
+  const pending = handoffPreparations.get(sessionId)
+  if (pending) return pending
+  const prepare = (async () => {
+    const file = await storeFor("codex").findSessionFile(sessionId)
+    if (!file) return false
+    const identity = await readCodexSessionIdentity(file)
+    if (!identity || identity.isSubagent || identity.parentSessionId || (await sessionOrigin(sessionId))?.parentSessionId) return false
+    const config = await readSessionConfig(sessionConfigKey(sessionId))
+    const options = prepareHandoff({
+      cwd: identity.cwd,
+      model: typeof config.model === "string" ? config.model : undefined,
+      effort: typeof config.effort === "string" ? config.effort : undefined,
+      serviceTier: typeof config.serviceTier === "string" ? config.serviceTier : undefined,
+      fastMode: typeof config.fastMode === "boolean" ? config.fastMode : undefined,
+      contextWindowTokens: typeof config.contextWindowTokens === "number" || config.contextWindowTokens === null ? config.contextWindowTokens : undefined,
+      automaticHandoff: config.automaticHandoff !== false,
+      excludeTurns: true,
+      reloadContextWindow: true,
+    }, config.modelHandoffReceipt)
+    await resumeCodexContext(codexAppServer, sessionId, options)
+    rememberThreadSettings(sessionId, options)
+    return true
+  })()
+  handoffPreparations.set(sessionId, prepare)
+  try { return await prepare }
+  finally { if (handoffPreparations.get(sessionId) === prepare) handoffPreparations.delete(sessionId) }
 }
 
 type ModelOptions = Pick<ThreadSettings, "model" | "effort" | "fastMode" | "serviceTier">
@@ -275,6 +307,7 @@ function watchTurn(sessionId: string, turnId: string, ran: CodexTurnModel, fallb
 
 /** Continue a thread, starting its next turn with what was picked while the last one ran. */
 async function continueThread(sessionId: string, requested: CodexExecutionOptions): Promise<SendOutcome> {
+  if (codexAppServer.getActiveTurnId(sessionId) && handoff.needsInstall(sessionId)) await prepareExistingHandoff(sessionId)
   const waiting = steeredModelOptions.get(sessionId)
   const named = namedModelOptions(requested)
   const restored = !named.model && !waiting?.model && refusedModelThreads.has(sessionId) ? await modelToRestore(sessionId) : undefined
@@ -1178,6 +1211,7 @@ export const codexRuntime: AgentRuntime = {
 
   modelHandoff: handoffAvailable ? {
     status: (id) => handoff.status(id),
+    prepare: prepareExistingHandoff,
     prefer: (id, fields) => {
       // Serialize native applications, reading durable settings after async
       // hooks/catalog lookup. Late callbacks cannot restore an older value.
@@ -1210,6 +1244,7 @@ export const codexRuntime: AgentRuntime = {
       handoff.cancel(id)
       await setAutomaticHandoff(sessionConfigKey(id), enabled)
       await handoff.configure(id, enabled)
+      if (enabled) await prepareExistingHandoff(id)
     },
     continue: (id) => handoff.request(id),
     restore: (id) => handoff.retryRestore(id),
@@ -1239,6 +1274,7 @@ export const codexRuntime: AgentRuntime = {
     handoff.clear()
     rememberedSettings.clear()
     preferenceWrites.clear()
+    handoffPreparations.clear()
     steeredModelOptions.clear()
     acceptedModelOptions.clear()
     refusedModelThreads.clear()

@@ -1,5 +1,6 @@
 import { ConversationComposer } from "@/components/ConversationComposer"
 import { ModelHandoffControl } from "@/components/ModelHandoffControl"
+import { ModelHandoffProvider } from "@/contexts/ModelHandoffContext"
 import { useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback, lazy, Suspense, type ReactNode } from "react"
 import { Loader2, AlertTriangle, RefreshCw } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -946,7 +947,7 @@ export default function App() {
       historyBytes={chunkedSession.historyBytes}
       onSessionShown={sessionShown}
     >
-      {node}
+      <ModelHandoffProvider sessionId={currentSessionId}>{node}</ModelHandoffProvider>
     </OpenSessionProvider>
   )
 

@@ -1,4 +1,4 @@
-import type { ModelHandoffStatus } from "../../shared/contracts/modelHandoff"
+import type { ModelHandoffStatus, ModelHandoffChange } from "../../shared/contracts/modelHandoff"
 import type { CodexNotification } from "./codexAppServerProtocol"
 
 export const REFUSAL_MARKER = "TASK_REFUSED"
@@ -22,6 +22,7 @@ export function refusalPrefix(text: string, complete = false): "match" | "pendin
 
 export interface HandoffSettings { model: string; effort?: string; serviceTier?: string | null }
 export interface HandoffReceipt {
+  modelChanges?: ModelHandoffChange[]
   sourceTurnId: string
   sourceItemId: string
   fallbackTurnId?: string
@@ -34,6 +35,13 @@ export interface HandoffReceipt {
   cancelled?: boolean
   notified?: boolean
   returnNotified?: boolean
+}
+
+export function handoffModelChanges(receipt?: Partial<HandoffReceipt>): ModelHandoffChange[] | undefined {
+  if (receipt?.modelChanges?.length) return receipt.modelChanges
+  if (!receipt?.notified || !receipt.fallbackTurnId) return undefined
+  // Old receipts identify the affected turn but not the exact switch time.
+  return [{ turnId: receipt.fallbackTurnId, at: "", model: receipt.fallbackTurnId === receipt.sourceTurnId ? "<mixed>" : HANDOFF_MODEL }]
 }
 interface HandoffPorts {
   call<T>(method: string, params: Record<string, unknown>): Promise<T>
@@ -106,7 +114,8 @@ export class CodexHandoff {
   }
 
   status(threadId: string): ModelHandoffStatus {
-    return { ...(this.threads.get(threadId)?.status ?? { enabled: true, phase: "pending", temporaryModel: HANDOFF_MODEL }) }
+    const state = this.threads.get(threadId)
+    return { ...(state?.status ?? { enabled: true, phase: "pending", temporaryModel: HANDOFF_MODEL }), modelChanges: handoffModelChanges(state?.receipt) }
   }
 
   preference(threadId: string): HandoffSettings | undefined {
@@ -241,7 +250,11 @@ export class CodexHandoff {
     const state = this.threads.get(threadId)
     const active = this.ports.active(threadId)
     if (state && active && state.receipt?.fallbackTurnIds?.includes(active)) {
-      await this.ports.call("turn/settings/update", { threadId, turnId: active, ...state.preferred })
+      const result = await this.ports.call<{ status: string }>("turn/settings/update", { threadId, turnId: active, ...state.preferred })
+      if (result.status === "applied") {
+        this.recordModel(state, active, state.preferred.model)
+        await this.ports.persist(threadId, state.receipt!)
+      }
     }
   }
 
@@ -385,7 +398,9 @@ export class CodexHandoff {
     state.attempts++
     state.status.phase = "switching"
     state.status.message = undefined
-    state.receipt = { sourceTurnId: source, sourceItemId: itemId, preferred: { ...state.preferred }, phase: "switching" }
+    const modelChanges = handoffModelChanges(state.receipt)
+    state.receipt = { sourceTurnId: source, sourceItemId: itemId, preferred: { ...state.preferred }, phase: "switching",
+      ...(modelChanges ? { modelChanges } : {}) }
     const operation = this.perform(threadId, state, epoch, state.turnSequence).catch((error: unknown) => {
       if (state.epoch !== epoch && !state.holdingContinuation) return
       state.status.phase = "error"
@@ -401,6 +416,13 @@ export class CodexHandoff {
     return operation
   }
 
+  private recordModel(state: State, turnId: string, model: string, at = new Date().toISOString()): void {
+    if (!state.receipt) return
+    const changes = handoffModelChanges(state.receipt) ?? []
+    if (changes.at(-1)?.turnId === turnId && changes.at(-1)?.model === model) return
+    state.receipt.modelChanges = [...changes, { turnId, model, at }]
+  }
+
   private async steerTemporary(threadId: string, state: State, epoch: number, active: string, settings: HandoffSettings, input: Array<Record<string, unknown>>): Promise<boolean> {
     const receipt = state.receipt!
     const result = await this.ports.call<{ status: string }>("turn/settings/update", { threadId, turnId: active, ...settings })
@@ -410,6 +432,7 @@ export class CodexHandoff {
     }
     if (result.status === "targetUnavailable") return false
     if (result.status !== "applied") throw new Error(`Unexpected turn-settings result: ${result.status}`)
+    this.recordModel(state, active, settings.model)
     receipt.fallbackTurnId = active
     receipt.fallbackTurnIds = [...new Set([...(receipt.fallbackTurnIds ?? []), active])]
     try { await this.ports.call("turn/steer", { threadId, expectedTurnId: active, input }) }
@@ -464,12 +487,14 @@ export class CodexHandoff {
           state.status.message = "A newer turn is running; the earlier handoff was skipped."
         } else {
           state.expectedStart = true
+          const startedAt = new Date().toISOString()
           let result: { turn: { id: string } }
           try {
             submitted = true
             result = await this.ports.call("turn/start", { threadId, input, ...settings, clientUserMessageId: commandId ?? `cogpit-handoff-${receipt.sourceTurnId}` })
           } finally { state.expectedStart = false }
           receipt.fallbackTurnId = result.turn.id
+          this.recordModel(state, result.turn.id, settings.model, startedAt)
           acknowledged = result.turn.id
           if (commandId) receipt.answerTurnId = result.turn.id
           receipt.fallbackTurnIds = [...new Set([...(receipt.fallbackTurnIds ?? []), result.turn.id])]
