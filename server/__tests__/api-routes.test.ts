@@ -83,6 +83,7 @@ const CANONICAL_ROUTE_IDS = [
   "models",
   "codex-threads",
   "agent-runtime",
+  "codex-usage-reset",
   "model-handoff",
   "provider-updates",
   "agent-executable",
