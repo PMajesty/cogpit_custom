@@ -1,3 +1,4 @@
+import { useState } from "react"
 import { ChevronRight, Folder, Pin, Plus } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { useLocalStorage } from "@/hooks/useLocalStorage"
@@ -6,13 +7,16 @@ import type { CodexSidebarData } from "../../../shared/session/codex-sidebar"
 import { SessionCardList, type SessionListSharedProps } from "../../components/LiveSessions/SessionCardList"
 import type { ActiveSessionInfo } from "../../components/LiveSessions/types"
 import { codexProjectFor } from "./codexSidebarGroups"
+import { CodexAddProjectDialog } from "./CodexAddProjectDialog"
 
-export function CodexProjectList({ data, sessions, onNewFolder, onGeneralChat, ...props }: SessionListSharedProps & {
+export function CodexProjectList({ data, sessions, onNewFolder, onGeneralChat, canAddProjects = false, ...props }: SessionListSharedProps & {
   data: CodexSidebarData
   sessions: ActiveSessionInfo[]
   onGeneralChat?: () => void
   onNewFolder?: (cwd: string) => void
+  canAddProjects?: boolean
 }) {
+  const [addingProject, setAddingProject] = useState(false)
   const [closed, setClosed] = useLocalStorage<string[]>(useDeviceScopedKey("codex-collapsed-projects"), [])
   const pinned = sessions.filter((s) => !s.archived && props.isPinned?.(s))
   const pinnedIds = new Set(pinned.map((s) => s.sessionId))
@@ -24,7 +28,9 @@ export function CodexProjectList({ data, sessions, onNewFolder, onGeneralChat, .
       {list(pinned)}
     </section>}
     <section aria-label="Projects">
-      <div className="mb-1 px-2 text-xs text-muted-foreground">Projects</div>
+      <div className="mb-1 flex items-center justify-between pl-2 text-xs text-muted-foreground">Projects
+        {canAddProjects && <Button size="xs" variant="ghost" onClick={() => setAddingProject(true)}><Plus />Add project</Button>}
+      </div>
       {data.projects.map((project) => {
         const items = unpinned.filter((s) => codexProjectFor(s, data) === project.path)
         const open = !closed.includes(project.path)
@@ -45,5 +51,6 @@ export function CodexProjectList({ data, sessions, onNewFolder, onGeneralChat, .
       </div>
       {list(unpinned.filter((s) => codexProjectFor(s, data) === null))}
     </section>
+    {addingProject && <CodexAddProjectDialog paths={data.projects.map(project => project.path)} onClose={() => setAddingProject(false)} />}
   </div>
 }

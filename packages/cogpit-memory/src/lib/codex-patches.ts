@@ -1,6 +1,6 @@
 // SHARED SESSION CORE: edit shared/session only; cogpit-memory copies are generated.
 import type { ToolCall } from "./types"
-import { readJsStringLiteral } from "./codex-exec"
+import { extractCodexExecInvocations, readJsStringLiteral } from "./codex-exec"
 
 function isApplyPatchText(value: string): boolean {
   return value.includes("*** Begin Patch") && value.includes("*** End Patch")
@@ -10,33 +10,15 @@ function isApplyPatchText(value: string): boolean {
 export function extractApplyPatchInputs(execSource: string): string[] {
   if (!execSource.includes("apply_patch") || !execSource.includes("*** Begin Patch")) return []
 
-  const assignedPatches = new Map<string, string>()
-  for (let index = 0; index < execSource.length; index++) {
-    const literal = readJsStringLiteral(execSource, index)
-    if (!literal) continue
-    if (isApplyPatchText(literal.value)) {
-      const assignment = execSource
-        .slice(0, index)
-        .match(/(?:^|[;\n])\s*(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*$/)
-      if (assignment) assignedPatches.set(assignment[1], literal.value)
-    }
-    index = literal.endIndex - 1
-  }
-
   const patches: string[] = []
   const seen = new Set<string>()
-  const applyCall = /\btools\s*\.\s*apply_patch\s*\(/g
-  let match: RegExpExecArray | null
-  while ((match = applyCall.exec(execSource)) !== null) {
-    let argumentIndex = match.index + match[0].length
-    while (/\s/.test(execSource[argumentIndex] ?? "")) argumentIndex++
-
-    const literal = readJsStringLiteral(execSource, argumentIndex)
-    const identifier = literal
-      ? null
-      : execSource.slice(argumentIndex).match(/^([A-Za-z_$][\w$]*)/)
-    const patch = literal?.value ?? (identifier ? assignedPatches.get(identifier[1]) : undefined)
-    if (!patch || !isApplyPatchText(patch) || seen.has(patch)) continue
+  for (const { name, argumentSource } of extractCodexExecInvocations(execSource)) {
+    if (name !== "apply_patch") continue
+    const literal = readJsStringLiteral(argumentSource, 0)
+    // Expressions are not file snapshots: an unresolved ${root} must never become an undo target.
+    if (!literal || literal.interpolated || literal.endIndex !== argumentSource.length) continue
+    const patch = literal.value
+    if (!isApplyPatchText(patch) || seen.has(patch)) continue
     seen.add(patch)
     patches.push(patch)
   }

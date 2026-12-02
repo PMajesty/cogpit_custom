@@ -30,6 +30,25 @@ describe("Codex patch module facade", () => {
 })
 
 describe("extractApplyPatchInputs boundaries", () => {
+  it("does not invent undo paths or contents from interpolated exec templates", () => {
+    const source = 'const r = "C:/project"; await tools.apply_patch(`*** Begin Patch\n*** Update File: ${r}/server/agents/codexHandoff.ts\n@@\n-old\n+new\n*** End Patch`)'
+    expect(patches.extractApplyPatchInputs(source)).toEqual([])
+    expect(patches.parseCodexToolPatches("exec", source, "wrapper", "ts", "C:/session")).toEqual([])
+    const dynamicContent = 'await tools.apply_patch(`*** Begin Patch\n*** Add File: output.ts\n+${content}\n*** End Patch`)'
+    expect(patches.extractApplyPatchInputs(dynamicContent)).toEqual([])
+  })
+
+  it("keeps literal dollar-brace text and ignores examples, comments, and modified arguments", () => {
+    const literal = ADD_PATCH.replace("value = 1", "value = '${r}'")
+    expect(patches.extractApplyPatchInputs(`await tools.apply_patch(${JSON.stringify(literal)})`)).toEqual([literal])
+    expect(patches.extractApplyPatchInputs('await tools.apply_patch(`*** Begin Patch\n*** Add File: a.ts\n+\\${literal}\n*** End Patch`)'))
+      .toEqual(["*** Begin Patch\n*** Add File: a.ts\n+${literal}\n*** End Patch"])
+    const example = `tools.apply_patch(${JSON.stringify(ADD_PATCH)})`
+    expect(patches.extractApplyPatchInputs(`// ${example}\nconst example = ${JSON.stringify(example)};`)).toEqual([])
+    expect(patches.extractApplyPatchInputs(`${example.slice(0, -1)}.replace('src/', 'other/'))`)).toEqual([])
+    expect(patches.extractApplyPatchInputs(`await other.tools.apply_patch(${JSON.stringify(ADD_PATCH)})`)).toEqual([])
+  })
+
   it("decodes escaped quote forms and deduplicates the same patch payload", () => {
     const encoded = JSON.stringify(ADD_PATCH)
     const source = [

@@ -3,6 +3,7 @@
 export interface JsStringLiteral {
   endIndex: number
   value: string
+  interpolated?: boolean
 }
 
 export interface CodexExecInvocation {
@@ -39,11 +40,13 @@ export function readJsStringLiteral(source: string, startIndex: number): JsStrin
   if (quote !== '"' && quote !== "'" && quote !== "`") return null
 
   let value = ""
+  let interpolated = false
   let index = startIndex + 1
   while (index < source.length) {
     const char = source[index]
-    if (char === quote) return { endIndex: index + 1, value }
+    if (char === quote) return { endIndex: index + 1, value, ...(interpolated ? { interpolated: true } : {}) }
     if (char !== "\\") {
+      if (quote === "`" && char === "$" && source[index + 1] === "{") interpolated = true
       value += char
       index++
       continue

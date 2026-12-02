@@ -30,7 +30,7 @@ const TITLES: Record<string, string> = {
 }
 
 const DESCRIPTIONS: Record<string, string> = {
-  undo: "This will revert file changes from the following turns.",
+  undo: "This will undo the following turns and revert captured file changes. Changes made by scripts may remain.",
   redo: "This will re-apply file changes from the following turns.",
   "branch-switch": "This will switch to a different branch, undoing current changes and applying the branch's changes.",
 }
@@ -70,7 +70,7 @@ export function UndoConfirmDialog({
         }
       }}
     >
-      <AlertDialogContent>
+      <AlertDialogContent className="min-w-0 max-h-[calc(100dvh-2rem)] overflow-y-auto [grid-template-columns:minmax(0,1fr)]">
         <AlertDialogHeader>
           <AlertDialogMedia>
             <AlertTriangle className="text-warning" />
@@ -99,9 +99,9 @@ export function UndoConfirmDialog({
             <span className="text-foreground font-mono">{renderedState.summary.operationCount}</span>
           </div>
           {renderedState.summary.filePaths.length > 0 && (
-            <div className="mt-2 max-h-32 overflow-y-auto rounded-md border bg-muted/30 p-2">
+            <div className="mt-2 min-w-0 max-h-32 overflow-y-auto rounded-md border bg-muted/30 p-2">
               {renderedState.summary.filePaths.map((fp) => (
-                <div key={fp} className="truncate font-mono text-xs text-muted-foreground">
+                <div key={fp} title={fp} className="truncate font-mono text-xs text-muted-foreground">
                   {fp}
                 </div>
               ))}
@@ -123,8 +123,8 @@ export function UndoConfirmDialog({
         </div>
 
         {applyError && (
-          <Alert variant="destructive">
-            <AlertDescription>{applyError}</AlertDescription>
+          <Alert variant="destructive" className="min-w-0">
+            <AlertDescription className="min-w-0 [overflow-wrap:anywhere]">{applyError}</AlertDescription>
           </Alert>
         )}
 

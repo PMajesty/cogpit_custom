@@ -3,7 +3,8 @@ import { useLocalStorage } from "@/hooks/useLocalStorage"
 import { useDeviceScopedKey } from "@/contexts/DevicePaneContext"
 import type { ActiveSessionInfo } from "@/components/LiveSessions/types"
 import { canonicalThreadId } from "./codexSidebarGroups"
-import { authFetch } from "@/lib/auth"
+import { authFetch, jsonFetch } from "@/lib/auth"
+import { readError } from "@/lib/httpJson"
 import type { CodexSidebarData } from "../../../shared/session/codex-sidebar"
 
 export function useChatPins(data: CodexSidebarData | null) {
@@ -40,6 +41,12 @@ async function refresh(): Promise<void> {
   } catch { /* The ordinary Cogpit sidebar remains available offline. */ }
 }
 const subscribe = (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener) } }
+export async function addCodexProject(path: string): Promise<void> {
+  const response = await jsonFetch("/api/codex-sidebar/projects", { path })
+  if (!response.ok) throw new Error(await readError(response, "Could not add project"))
+  await refresh()
+}
+
 export function useCodexSidebar(): CodexSidebarData | null {
   const data = useSyncExternalStore(subscribe, () => current)
   useEffect(() => {

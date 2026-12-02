@@ -522,7 +522,7 @@ export const LiveSessions = memo(function LiveSessions({ activeSessionKey, onSel
             />
           )}
 
-          {nativeSidebar && projectScope === null && !searching ? <NativeProjectList {...sessionListProps} data={nativeSidebar} sessions={nativeSessions} onNewFolder={onNewFolder} onGeneralChat={sessionStarts && canStartGeneralChat ? startGeneralChat : undefined} /> : <SessionCardList
+          {nativeSidebar && projectScope === null && !searching ? <NativeProjectList {...sessionListProps} data={nativeSidebar} sessions={nativeSessions} canAddProjects={canStartGeneralChat} onNewFolder={onNewFolder} onGeneralChat={sessionStarts && canStartGeneralChat ? startGeneralChat : undefined} /> : <SessionCardList
             {...sessionListProps}
             sessions={nativeSessions}
             pendingSession={showPendingSession ? pendingSession : null}

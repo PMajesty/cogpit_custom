@@ -26,8 +26,12 @@
 ## What the user sees
 
 With `COGPIT_CODEX_SIDEBAR=1`, the local custom build uses native Codex
-projects/pins, muted sent bubbles and labeled cross-chat deliveries. Automatic
-goal-continuation prompts are hidden; goal pause/resume sends appear as labeled
+projects/pins, muted sent bubbles and labeled cross-chat deliveries.
+Projects → Add project opens a folder picker and saves the chosen folder in the
+sidebar without starting a chat. The picker can also create a new folder.
+Restore only reverts captured file changes; edits inside dynamic scripts may
+remain. Paths and errors wrap or scroll within the restore confirmation.
+Automatic goal-continuation prompts are hidden; goal pause/resume sends appear as labeled
 session events without internal tags. Compaction has a persistent composer
 indicator, and supported context-window overrides have their own picker.
 Tool work stays folded until opened;
