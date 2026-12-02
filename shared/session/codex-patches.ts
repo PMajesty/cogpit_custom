@@ -6,19 +6,56 @@ function isApplyPatchText(value: string): boolean {
   return value.includes("*** Begin Patch") && value.includes("*** End Patch")
 }
 
+function staticString(source: string, constants: ReadonlyMap<string, string>): string | null {
+  const literal = readJsStringLiteral(source, 0)
+  if (!literal || literal.endIndex !== source.length) return null
+  if (!literal.interpolated) return literal.value
+
+  let unresolved = false
+  const resolved = source.replace(/\\[\s\S]|\$\{([^}]*)\}/g, (token, expression: string | undefined) => {
+    if (expression === undefined) return token
+    const value = /^[A-Za-z_$][\w$]*$/.test(expression.trim()) ? constants.get(expression.trim()) : undefined
+    if (value === undefined) { unresolved = true; return token }
+    return JSON.stringify(value).slice(1, -1).replace(/`/g, "\\`")
+  })
+  return unresolved ? null : readJsStringLiteral(resolved, 0)?.value ?? null
+}
+
+/** Only an uninterrupted preamble of literal constants is safe to substitute without executing JavaScript. */
+function literalPreamble(source: string): { end: number; constants: Map<string, string> } {
+  const constants = new Map<string, string>()
+  let cursor = 0
+  for (;;) {
+    const trivia = source.slice(cursor).match(/^(?:\s|\/\/[^\n]*(?:\n|$)|\/\*[\s\S]*?\*\/)+/)
+    cursor += trivia?.[0].length ?? 0
+    const declaration = source.slice(cursor).match(/^const\s+([A-Za-z_$][\w$]*)\s*=\s*/)
+    if (!declaration) break
+    const start = cursor + declaration[0].length
+    const literal = readJsStringLiteral(source, start)
+    if (!literal) break
+    const value = staticString(source.slice(start, literal.endIndex), constants)
+    const terminator = source.slice(literal.endIndex).match(/^[ \t]*(?:;|\r?\n|$)/)
+    if (value === null || !terminator || constants.has(declaration[1])) break
+    constants.set(declaration[1], value)
+    cursor = literal.endIndex + terminator[0].length
+  }
+  return { end: cursor, constants }
+}
+
 /** Extract patch payloads passed to nested `tools.apply_patch(...)` calls in Codex exec scripts. */
 export function extractApplyPatchInputs(execSource: string): string[] {
   if (!execSource.includes("apply_patch") || !execSource.includes("*** Begin Patch")) return []
 
+  const preamble = literalPreamble(execSource)
   const patches: string[] = []
   const seen = new Set<string>()
-  for (const { name, argumentSource } of extractCodexExecInvocations(execSource)) {
+  for (const { name, argumentSource, startIndex } of extractCodexExecInvocations(execSource)) {
     if (name !== "apply_patch") continue
-    const literal = readJsStringLiteral(argumentSource, 0)
-    // Expressions are not file snapshots: an unresolved ${root} must never become an undo target.
-    if (!literal || literal.interpolated || literal.endIndex !== argumentSource.length) continue
-    const patch = literal.value
-    if (!isApplyPatchText(patch) || seen.has(patch)) continue
+    // A block or intervening statement could shadow a constant. Only substitute at the first direct call.
+    const direct = /^\s*(?:(?:const|let)\s+[A-Za-z_$][\w$]*\s*=\s*)?(?:await\s+|(?:text|image|audio)\s*\(\s*)*$/.test(execSource.slice(preamble.end, startIndex))
+    const patch = staticString(argumentSource, direct ? preamble.constants : new Map())
+    // An unresolved ${root} must never become an undo target.
+    if (!patch || !isApplyPatchText(patch) || seen.has(patch)) continue
     seen.add(patch)
     patches.push(patch)
   }

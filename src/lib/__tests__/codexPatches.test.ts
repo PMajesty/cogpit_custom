@@ -31,11 +31,27 @@ describe("Codex patch module facade", () => {
 
 describe("extractApplyPatchInputs boundaries", () => {
   it("does not invent undo paths or contents from interpolated exec templates", () => {
-    const source = 'const r = "C:/project"; await tools.apply_patch(`*** Begin Patch\n*** Update File: ${r}/server/agents/codexHandoff.ts\n@@\n-old\n+new\n*** End Patch`)'
+    const source = 'const r = getRoot(); await tools.apply_patch(`*** Begin Patch\n*** Update File: ${r}/server/agents/codexHandoff.ts\n@@\n-old\n+new\n*** End Patch`)'
     expect(patches.extractApplyPatchInputs(source)).toEqual([])
     expect(patches.parseCodexToolPatches("exec", source, "wrapper", "ts", "C:/session")).toEqual([])
     const dynamicContent = 'await tools.apply_patch(`*** Begin Patch\n*** Add File: output.ts\n+${content}\n*** End Patch`)'
     expect(patches.extractApplyPatchInputs(dynamicContent)).toEqual([])
+  })
+
+  it.each(["C:/project", "C:\\Users\\user\\project space"])("resolves the literal root %s without executing the script", (root) => {
+    const source = '// @exec: {}\nconst r = ' + JSON.stringify(root) + ';\nconst patch = `*** Begin Patch\n*** Update File: ${r}/server/agents/codexHandoff.ts\n@@\n-old\n+new\n*** End Patch`;\ntext(await tools.apply_patch(patch));'
+    expect(patches.parseCodexToolPatches("exec", source, "wrapper", "ts", "C:/session")).toMatchObject([{
+      input: { file_path: `${root}/server/agents/codexHandoff.ts`, old_string: "old", new_string: "new" },
+    }])
+  })
+
+  it("does not substitute constants through scopes, mutable declarations, or intervening code", () => {
+    const patch = '`*** Begin Patch\n*** Add File: ${r}/a.ts\n+x\n*** End Patch`'
+    for (const source of [
+      `let r = "C:/project"; await tools.apply_patch(${patch})`,
+      `const r = "C:/project"; { const r = getRoot(); await tools.apply_patch(${patch}) }`,
+      `const r = "C:/project"; await anotherCall(); await tools.apply_patch(${patch})`,
+    ]) expect(patches.extractApplyPatchInputs(source)).toEqual([])
   })
 
   it("keeps literal dollar-brace text and ignores examples, comments, and modified arguments", () => {
