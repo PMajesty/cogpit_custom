@@ -15,16 +15,23 @@ function clientHas(req: IncomingMessage, etag: string): boolean {
  * nor a parse. `no-cache` makes every poll revalidate.
  */
 export function sendJsonWithEtag(req: IncomingMessage, res: ServerResponse, body: unknown): void {
+  prepareJsonWithEtag(body)(req, res)
+}
+
+/** Reuse the serialized body and validator while the underlying snapshot is current. */
+export function prepareJsonWithEtag(body: unknown) {
   const json = JSON.stringify(body)
   const etag = `W/"${createHash("sha1").update(json).digest("base64url")}"`
-  res.setHeader("ETag", etag)
-  res.setHeader("Cache-Control", "no-cache")
-  if (clientHas(req, etag)) {
-    res.statusCode = 304
-    res.end()
-    return
+  return (req: IncomingMessage, res: ServerResponse): void => {
+    res.setHeader("ETag", etag)
+    res.setHeader("Cache-Control", "no-cache")
+    if (clientHas(req, etag)) {
+      res.statusCode = 304
+      res.end()
+      return
+    }
+    res.statusCode = 200
+    res.setHeader("Content-Type", "application/json")
+    res.end(json)
   }
-  res.statusCode = 200
-  res.setHeader("Content-Type", "application/json")
-  res.end(json)
 }

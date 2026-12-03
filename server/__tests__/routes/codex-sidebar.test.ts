@@ -3,9 +3,13 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { DatabaseSync } from "node:sqlite"
+import { ChildProcess } from "node:child_process"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { getDataRoot, setDataRoot } from "../../config"
 import { generalChatsPath } from "../../lib/folders"
+import { setSessionsArchived } from "../../lib/sessionArchive"
+import { activeProcesses } from "../../processRegistry"
+import { dirs } from "../../helpers"
 import { registerCodexSidebarRoutes } from "../../routes/codex-threads/sidebar"
 import { collectRoutes, createMockReqRes, getRouteHandler } from "../http-fixtures"
 
@@ -91,15 +95,22 @@ describe("adding sidebar projects", () => {
     expect(await readFile(join(root, "codex-sidebar.json"), "utf8")).toBe("broken json")
   })
 })
+const activity = vi.hoisted(() => ({ running: [] as string[], questions: [] as string[] }))
 vi.mock("../../agents/runtimes", () => ({
-  runtimeFor: () => ({ activity: () => ({ running: false }), listPendingQuestions: () => [], listPendingApprovals: () => [] }),
+  runtimeFor: () => ({
+    listActive: () => activity.running.map(sessionId => ({ sessionId })),
+    listPendingQuestions: () => activity.questions.map(sessionId => ({ sessionId })),
+    listPendingApprovals: () => [],
+  }),
 }))
 
-it("lists app-server chats with no thread source and keeps worker chats hidden", async () => {
+it("lists native chats and revalidates changes from the database, preferences and runtime", async () => {
   const oldRoot = getDataRoot()
+  const oldConfigDir = dirs.SESSION_CONFIG_DIR
   const root = await mkdtemp(join(tmpdir(), "cogpit-sidebar-"))
   vi.stubEnv("COGPIT_CODEX_SIDEBAR", "1")
   setDataRoot(root)
+  dirs.SESSION_CONFIG_DIR = join(root, "session-config")
   try {
     const cwd = generalChatsPath()
     const realProject = { label: "Work", path: root }
@@ -123,9 +134,15 @@ it("lists app-server chats with no thread source and keeps worker chats hidden",
       insert.run("worker", "Worker chat", join(root, "sessions", "worker.jsonl"), '{"subagent":"review"}', null, null, cwd)
     } finally { db.close() }
 
-    const { req, res, next } = createMockReqRes("GET", "/")
     const handler = getRouteHandler(collectRoutes(registerCodexSidebarRoutes), "/api/codex-sidebar")
-    await handler(req, res, next)
+    let tag = ""
+    async function read() {
+      const { req, res, next } = createMockReqRes("GET", "/", { headers: { "if-none-match": tag } })
+      await handler(req, res, next)
+      tag = res._getHeaders().ETag
+      return res
+    }
+    const res = await read()
     expect(JSON.parse(res._getData())).toMatchObject({
       projects: [realProject],
       threads: {
@@ -134,7 +151,27 @@ it("lists app-server chats with no thread source and keeps worker chats hidden",
         worker: { worker: true },
       },
     })
+    expect((await read())._getStatus()).toBe(304)
+    activity.running.push("standalone")
+    expect(JSON.parse((await read())._getData()).threads.standalone.running).toBe(true)
+    activity.questions.push("standalone")
+    expect(JSON.parse((await read())._getData()).threads.standalone.waitingForInput).toBe(true)
+    activeProcesses.set("worker", new ChildProcess())
+    expect(JSON.parse((await read())._getData()).threads.worker.running).toBe(true)
+    await setSessionsArchived(["standalone"], true, { now: 777 })
+    expect(JSON.parse((await read())._getData()).archived.standalone).toBe(777)
+    await writeFile(join(root, "codex-sidebar.json"), JSON.stringify({ projects: [], pinned: ["worker"] }))
+    expect(JSON.parse((await read())._getData()).pinned).toEqual(["worker"])
+    const editor = new DatabaseSync(join(root, "state_5.sqlite"))
+    try { editor.prepare("UPDATE threads SET name = ? WHERE id = ?").run("Renamed", "standalone") }
+    finally { editor.close() }
+    expect(JSON.parse((await read())._getData()).names.standalone).toBe("Renamed")
+    expect((await read())._getStatus()).toBe(304)
   } finally {
+    activity.running = []
+    activity.questions = []
+    activeProcesses.delete("worker")
+    dirs.SESSION_CONFIG_DIR = oldConfigDir
     setDataRoot(oldRoot)
     vi.unstubAllEnvs()
     await rm(root, { recursive: true, force: true })
