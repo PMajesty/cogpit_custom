@@ -18,6 +18,7 @@ import { AgentInstallHelp } from "@/components/AgentSetupHelp"
 import { projectName } from "@/lib/format"
 import type { PermissionMode } from "@/lib/permissions"
 import { cn } from "@/lib/utils"
+import { GOAL_OBJECTIVE_LIMIT, goalObjectiveLength } from "../../../shared/session/goalObjective"
 import { splitInstanceDirName } from "../../../shared/session/instances"
 
 export interface HomeProject {
@@ -86,12 +87,13 @@ export function HomeComposer({
   const agentKind = project ? agentKindForDirName(project.dirName) : start.defaultAgentKind
   const goalSupported = capabilitiesFor(agentKind).goals === "thread-api"
   const firstMessage = message || (goalSupported ? goal?.trim() ?? "" : "")
+  const goalTooLong = goalSupported && goal !== null && goalObjectiveLength(goal) > GOAL_OBJECTIVE_LIMIT
   const goalTrigger = goalSupported && <InitialGoalTrigger goal={goal} onChange={setGoal} />
   const skills = useSkillAutocomplete(Boolean(capabilitiesFor(agentKind).skillMentions), project?.cwd, splitInstanceDirName(project?.dirName).instanceId, text, setText, fieldRef)
   const agentInstalled = isAgentInstalled(useAgentAvailability(), agentKind)
   const { imageInput } = useModelCapabilities(agentKind, start.model.selectedModel, splitInstanceDirName(project?.dirName).instanceId)
   const { images, uploading, isDragOver, imageError, hasUnsupportedAttachments, dismissImageError, removeImage, clearImages, handleDragOver, handleDragLeave, handleDrop, handlePaste } = useImageUpload(imageInput)
-  const canStart = Boolean(project && (firstMessage || images.length > 0)) && !uploading && !hasUnsupportedAttachments
+  const canStart = Boolean(project && (firstMessage || images.length > 0)) && !uploading && !hasUnsupportedAttachments && !goalTooLong
 
   const choose = (dirName: string, cwd?: string) => {
     setPicked({ dirName, cwd, name: cwd ? projectName(cwd) : dirName })

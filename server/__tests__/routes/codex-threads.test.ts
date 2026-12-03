@@ -132,6 +132,22 @@ describe("Codex thread routes", () => {
     expect(client.clearGoal).toHaveBeenCalledWith("thread-1", "user")
   })
 
+  it("matches the native 4,000 code-point limit for goal objectives", async () => {
+    const handler = handlers.get("/api/codex/goals")!
+    const objective = "\u{1f680}".repeat(4_000)
+    const valid = await invoke(handler, {
+      method: "POST", url: "/thread-1", body: { objective: `  ${objective}  `, status: "paused" },
+    })
+    expect(valid.response.statusCode).toBe(200)
+    expect(client.setGoal).toHaveBeenCalledWith("thread-1", { objective, status: "paused", origin: "user" })
+    const tooLong = await invoke(handler, {
+      method: "POST", url: "/thread-1", body: { objective: objective + "x" },
+    })
+    expect(tooLong.response.statusCode).toBe(400)
+    expect(tooLong.response.json()).toMatchObject({ code: "INVALID_GOAL" })
+    expect(client.setGoal).toHaveBeenCalledTimes(1)
+  })
+
   it("validates goal ids and payloads before calling app-server", async () => {
     const handler = handlers.get("/api/codex/goals")!
     const invalidId = await invoke(handler, {

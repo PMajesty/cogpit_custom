@@ -8,6 +8,7 @@ import { EMPTY_SESSION_DIGEST, type SessionView } from "../../shared/session/ses
 import { AuthRequiredError, authFetch } from "@/lib/auth"
 import { toast } from "sonner"
 import { readError } from "@/lib/httpJson"
+import { GOAL_OBJECTIVE_LIMIT, goalObjectiveLength } from "../../shared/session/goalObjective"
 import { threadGoalPath } from "@/lib/agents/goals"
 import { slugifyWorktreeName } from "@/lib/utils"
 import { agentKindForDirName, descriptorFor, type AgentKind } from "@/lib/agents"
@@ -337,6 +338,12 @@ export function useNewSession({
       if (!dirName) return null
       const agentKind = agentKindForDirName(dirName)
       const cwd = pendingCwdRef.current
+      const descriptor = descriptorFor(agentKind)
+      const objective = descriptor.capabilities.goals === "thread-api" ? initialGoal?.trim() : undefined
+      if (objective && goalObjectiveLength(objective) > GOAL_OBJECTIVE_LIMIT) {
+        setCreateError(`Goal objective must be at most ${GOAL_OBJECTIVE_LIMIT.toLocaleString()} characters.`)
+        return null
+      }
 
       abortRef.current?.abort()
       const controller = new AbortController()
@@ -356,8 +363,7 @@ export function useNewSession({
         pendingCwdRef.current = null
         rememberCreatedSession(created.sessionId)
         rememberStartPrompt(created.sessionId, message)
-        const objective = initialGoal?.trim()
-        if (objective && descriptorFor(agentKind).capabilities.goals === "thread-api") {
+        if (objective) {
           try {
             if (getActiveDeviceScope() !== deviceScope || getActiveIdentity() !== identity) throw new Error("The active account or device changed.")
             const response = await authFetch(threadGoalPath(created.sessionId), {
@@ -390,7 +396,6 @@ export function useNewSession({
       }
 
       try {
-        const descriptor = descriptorFor(agentKind)
         const { capabilities } = descriptor
         const worktreeName = capabilities.worktrees && worktreeEnabled ? slugifyWorktreeName(message) : undefined
         if (startsInCodeMode(agentKind, dirName)) {

@@ -32,6 +32,7 @@ import { AgentInstallHelp, AgentSignInCard, AgentSignInEndingNotice } from "@/co
 import { findFileMention, replaceFileMention } from "@/lib/fileMentions"
 import { useProjectFileSuggestions } from "@/hooks/useProjectFileSuggestions"
 import { useSkillAutocomplete } from "@/hooks/useSkillAutocomplete"
+import { GOAL_OBJECTIVE_LIMIT, goalObjectiveLength } from "../../../shared/session/goalObjective"
 import { splitInstanceDirName } from "../../../shared/session/instances"
 import { submitUserQuestionAnswers } from "@/lib/askUserApi"
 import { submitCopilotPlanResponse } from "@/lib/copilotPlanApi"
@@ -462,7 +463,9 @@ const ScopedChatInput = forwardRef<ChatInputHandle, ChatInputProps & { scope: st
     })
   }, [fileMention, text, updateMultiline])
 
+  const goalTooLong = initialGoal != null && goalObjectiveLength(initialGoal) > GOAL_OBJECTIVE_LIMIT
   const submitText = useCallback(async (message: string) => {
+    if (goalTooLong) return
     const trimmed = message.trim()
     if (!trimmed && images.length === 0 && context.length === 0) return
     // The CLI's own advice when it is signed out is "run /login", which only
@@ -509,7 +512,7 @@ const ScopedChatInput = forwardRef<ChatInputHandle, ChatInputProps & { scope: st
     } catch { settle(false) }
     updateMultiline(false)
     if (textareaRef.current) textareaRef.current.style.height = "auto"
-  }, [images, context, allowImages, onSend, updateMultiline, pendingInteraction, submitUserQuestion, submitPlanResponse, sessionId, uploading, recovery, draftNow, applyDraft, composer, composerScope, agentKind, signInTarget])
+  }, [images, context, allowImages, onSend, updateMultiline, pendingInteraction, submitUserQuestion, submitPlanResponse, sessionId, uploading, recovery, draftNow, applyDraft, composer, composerScope, agentKind, signInTarget, goalTooLong])
   const firstMessage = text.trim() ? text : initialGoal?.trim() || text
   const handleSubmit = useCallback(() => submitText(firstMessage), [submitText, firstMessage])
 
@@ -604,7 +607,7 @@ const ScopedChatInput = forwardRef<ChatInputHandle, ChatInputProps & { scope: st
   // With session controls inside the card the message always gets its own
   // row, so the inline single-line grid only applies to the mobile composer.
   const stacked = Boolean(footer)
-  const hasContent = (firstMessage.trim().length > 0 || images.length > 0 || context.length > 0) && !hasUnsupportedAttachments
+  const hasContent = (firstMessage.trim().length > 0 || images.length > 0 || context.length > 0) && !hasUnsupportedAttachments && !goalTooLong
   const queueEnabled = useComposerQueue()
   const isQueuing = queueEnabled && canInterrupt
   const isSteering = !queueEnabled && capabilitiesFor(agentKind ?? DEFAULT_AGENT_KIND).midTurnSteering && canInterrupt

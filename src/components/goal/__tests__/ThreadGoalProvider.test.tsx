@@ -60,6 +60,28 @@ describe("ThreadGoalProvider", () => {
     )
   })
 
+  it("retains a pasted objective and blocks submission until it fits the native limit", async () => {
+    mockedFetch.mockResolvedValue(Response.json({ goal: null }))
+    renderGoalUi()
+    fireEvent.click(await screen.findByRole("button", { name: "Set goal" }))
+    const field = screen.getByRole("textbox", { name: "Goal objective" }) as HTMLTextAreaElement
+    const limit = "\u{1f680}".repeat(4_000)
+    const tooLong = limit + "x"
+    fireEvent.change(field, { target: { value: tooLong } })
+    expect(field).toHaveValue(tooLong)
+    expect(field).toHaveAttribute("aria-invalid", "true")
+    expect(field).toHaveAccessibleDescription(/Shorten by 1/)
+    const save = screen.getByRole("button", { name: "Save goal" })
+    expect(save).toBeDisabled()
+    fireEvent.submit(field.form!)
+    expect(mockedFetch).toHaveBeenCalledTimes(1)
+    fireEvent.change(field, { target: { value: limit } })
+    expect(save).toBeEnabled()
+    fireEvent.click(save)
+    await waitFor(() => expect(mockedFetch).toHaveBeenLastCalledWith("/api/codex/goals/thread-1",
+      expect.objectContaining({ method: "POST", body: JSON.stringify({ objective: limit, status: "active", tokenBudget: null }) })))
+  })
+
   it("costs no vertical space until a goal exists", async () => {
     mockedFetch.mockResolvedValue(new Response(JSON.stringify({ goal: null }), { status: 200 }))
     renderGoalUi()

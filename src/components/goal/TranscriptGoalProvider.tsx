@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button"
 import { Field, FieldError, FieldLabel } from "@/components/ui/field"
 import { Textarea } from "@/components/ui/textarea"
 import { GoalContext, type GoalControls } from "./context"
-import { GOAL_EDITOR_CLASS, GOAL_PANEL_CLASS } from "./styles"
+import { GOAL_EDITOR_CLASS, GOAL_PANEL_CLASS, GOAL_TEXTAREA_CLASS } from "./styles"
 
 function statusLabel(status: TranscriptGoalState["status"]): string {
   switch (status) {
@@ -115,6 +115,7 @@ export function TranscriptGoalProvider({ agentKind, goal: parsedGoal, onSendComm
             onChange={(event) => setCondition(event.target.value)}
             placeholder={`A measurable condition ${agentName} should keep working toward…`}
             rows={2}
+            className={GOAL_TEXTAREA_CLASS}
             maxLength={4_000}
             aria-invalid={Boolean(error)}
             autoFocus

@@ -1,4 +1,5 @@
 import type { IncomingMessage, ServerResponse } from "node:http"
+import { GOAL_OBJECTIVE_LIMIT, goalObjectiveLength } from "../../../shared/session/goalObjective"
 import type { JsonObject, ThreadGoalResponse } from "../../agents/codexAppServer"
 import { handPrompt, reportSessionEvent, type ActivitySessionRef } from "../../edition"
 import { sendJson } from "../../http"
@@ -18,18 +19,15 @@ type GoalUpdate = { objective?: string; status?: string; tokenBudget?: number | 
 function parseGoalUpdate(body: JsonObject): GoalUpdate {
   const update: GoalUpdate = {}
   if (Object.hasOwn(body, "objective")) {
-    if (
-      typeof body.objective !== "string" ||
-      body.objective.trim().length === 0 ||
-      body.objective.length > 4_000
-    ) {
+    const objective = typeof body.objective === "string" ? body.objective.trim() : ""
+    if (!objective || goalObjectiveLength(objective) > GOAL_OBJECTIVE_LIMIT) {
       throw new RequestError(
         400,
         "INVALID_GOAL",
-        "objective must be a non-empty string of at most 4000 characters",
+        `objective must be a non-empty string of at most ${GOAL_OBJECTIVE_LIMIT} characters`,
       )
     }
-    update.objective = body.objective
+    update.objective = objective
   }
   if (Object.hasOwn(body, "status")) {
     if (typeof body.status !== "string" || !GOAL_STATUSES.has(body.status)) {

@@ -294,6 +294,22 @@ describe("MissionHome", () => {
     expect(starter.onStart).toHaveBeenCalledExactlyOnceWith(expect.any(String), "/workspace", "Audit", undefined, undefined, "Audit")
   })
 
+  it("keeps an oversized goal editable and blocks starting the chat", () => {
+    const starter = start()
+    render(<MissionHome onOpenSession={vi.fn()} start={starter} />)
+    fireEvent.click(screen.getByRole("button", { name: "Model claude default" }))
+    fireEvent.click(screen.getByRole("button", { name: "Set goal" }))
+    const field = screen.getByLabelText("Long-running goal")
+    const objective = "x".repeat(4_003)
+    fireEvent.change(field, { target: { value: objective } })
+    expect(field).toHaveValue(objective)
+    expect(field).toHaveAccessibleDescription(/Shorten by 3/)
+    const submit = screen.getByRole("button", { name: "Start session" })
+    expect(submit).toBeDisabled()
+    fireEvent.keyDown(screen.getByRole("textbox", { name: "First message" }), { key: "Enter" })
+    expect(starter.onStart).not.toHaveBeenCalled()
+  })
+
   it("keeps the project shown when typing began, even as sessions reorder", () => {
     const starter = start()
     const { rerender } = render(<MissionHome onOpenSession={vi.fn()} start={starter} />)

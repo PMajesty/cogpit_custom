@@ -11,7 +11,8 @@ import { Button } from "@/components/ui/button"
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Progress } from "@/components/ui/progress"
-import { Textarea } from "@/components/ui/textarea"
+import { GOAL_OBJECTIVE_LIMIT, goalObjectiveLength } from "../../../shared/session/goalObjective"
+import { GoalObjectiveTextarea } from "./GoalObjectiveTextarea"
 import { GoalContext, type GoalControls } from "./context"
 import { GOAL_EDITOR_CLASS, GOAL_PANEL_CLASS } from "./styles"
 
@@ -112,9 +113,10 @@ export function ThreadGoalProvider({
     setEditing(true)
   }, [goal])
 
+  const goalTooLong = goalObjectiveLength(objective) > GOAL_OBJECTIVE_LIMIT
   const saveGoal = async () => {
     const trimmed = objective.trim()
-    if (!trimmed) return
+    if (!trimmed || goalTooLong || saving) return
     const parsedBudget = tokenBudget.trim() ? Number(tokenBudget) : null
     if (parsedBudget !== null && (!Number.isSafeInteger(parsedBudget) || parsedBudget <= 0)) {
       setError("Token budget must be a positive whole number")
@@ -198,13 +200,11 @@ export function ThreadGoalProvider({
         <FieldGroup className="gap-2">
           <Field>
             <FieldLabel className="sr-only" htmlFor="goal-objective">Goal objective</FieldLabel>
-            <Textarea
+            <GoalObjectiveTextarea
               id="goal-objective"
               value={objective}
               onChange={(event) => setObjective(event.target.value)}
               placeholder={`What should ${agentName} keep working toward?`}
-              rows={2}
-              autoFocus
             />
           </Field>
           <Field orientation="horizontal" data-invalid={Boolean(error)}>
@@ -228,7 +228,7 @@ export function ThreadGoalProvider({
             <X data-icon="inline-start" />
             Cancel
           </Button>
-          <Button type="submit" size="xs" disabled={saving || !objective.trim()}>
+          <Button type="submit" size="xs" disabled={saving || goalTooLong || !objective.trim()}>
             <Check data-icon="inline-start" />
             Save goal
           </Button>
