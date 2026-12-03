@@ -563,10 +563,14 @@ function sameProps<P extends { items: ActivityItem[] }>(previous: P, next: P): b
 const ActivityRun = memo(function ActivityRun({ items, ...props }: ActivityProps & { items: ActivityItem[] }) {
   // Work between two starts is named after the start before it, so a group
   // keeps its identity, and its open state, while calls stream into it.
-  let previousSpawn: string | null = null
+  let previousStandalone: string | null = null
   const rows = segmentActivity(items, startsCrewSession).map((segment) => {
+    if (segment.kind === "user_update") {
+      previousStandalone = segment.toolCall.id
+      return <AssistantText key={segment.toolCall.id} messageKey={segment.toolCall.id} text={segment.text} timestamp={segment.toolCall.timestamp} model={null} />
+    }
     if (segment.kind === "spawn") {
-      previousSpawn = segment.toolCall.id
+      previousStandalone = segment.toolCall.id
       return (
         <CrewStartRows
           key={`spawn:${segment.toolCall.id}`}
@@ -576,7 +580,7 @@ const ActivityRun = memo(function ActivityRun({ items, ...props }: ActivityProps
         />
       )
     }
-    const key = previousSpawn ? `after:${previousSpawn}` : "lead"
+    const key = previousStandalone ? `after:${previousStandalone}` : "lead"
     // A run without thinking skips activityItems, so a lone call renders as its own row.
     return (
       <DisclosureScope key={key} id={key}>

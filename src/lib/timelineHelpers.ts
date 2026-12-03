@@ -65,6 +65,7 @@ export function collectActivity(
 export type ActivitySegment =
   | { kind: "activity"; items: ActivityItem[]; toolCalls: ToolCall[]; thinkingCount: number; thoughtForMs: number }
   | { kind: "spawn"; toolCall: ToolCall }
+  | { kind: "user_update"; toolCall: ToolCall; text: string }
 
 /**
  * A run of activity cut where a call starts another session: those calls
@@ -98,6 +99,12 @@ export function segmentActivity(items: readonly ActivityItem[], isSpawn: (toolCa
       run = []
     }
     for (const toolCall of item.toolCalls) {
+      if (toolCall.userUpdate) {
+        flush()
+        segments.push({ kind: "user_update", toolCall, text: toolCall.userUpdate })
+        current = null
+        continue
+      }
       if (!isSpawn(toolCall)) {
         run.push(toolCall)
         continue

@@ -114,6 +114,19 @@ beforeEach(() => {
 })
 
 describe("rendering per streamed record", () => {
+  it("renders a delivered mid-turn message as visible prose alongside the final answer", () => {
+    const update = { ...call("notice"), userUpdate: "Ask for the current brief." }
+    const turn = turnOf("finished", [
+      { kind: "tool_calls", toolCalls: [call("before")] },
+      { kind: "tool_calls", toolCalls: [update] },
+      { kind: "tool_calls", toolCalls: [call("after")] },
+      text("Final answer", 3),
+    ])
+    const view = show(sessionOf([turn]))!
+    expect(view.getByText("Ask for the current brief.")).toBeTruthy()
+    expect(view.getByText("Final answer")).toBeTruthy()
+  })
+
   it("re-renders only the block that changed in a running turn", () => {
     const answer = text("first answer", 1)
     const group = { kind: "tool_calls", toolCalls: [call("a"), call("b")] } as TurnContentBlock

@@ -28,7 +28,7 @@ const COLLABORATION_TOOL_NAMES = new Map([
 const NATIVE_TOOL_NAMES = new Set([
   "exec", "exec_command", "write_stdin", "apply_patch", "update_plan",
   "view_image", "request_user_input", "request_user_input_async", "tool_search",
-  "list_mcp_resources", "list_mcp_resource_templates", "read_mcp_resource",
+  "list_mcp_resources", "list_mcp_resource_templates", "read_mcp_resource", "send_message_to_user_async",
   "request_plugin_install", "create_goal", "get_goal", "update_goal", "wait",
 ])
 

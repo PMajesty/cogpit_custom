@@ -581,6 +581,18 @@ describe("getSessionMeta worktree and agent-setting records", () => {
   })
 })
 
+it("tracks concurrent calls in the status tail after a message is delivered", async () => {
+  const item = (type: string, call_id: string, name?: string) => ({ type: "response_item", payload: { type, call_id, name } })
+  const rows = [
+    { type: "event_msg", payload: { type: "task_started" } },
+    item("custom_tool_call", "script", "exec"),
+    item("function_call", "notice", "send_message_to_user_async"),
+    item("function_call_output", "notice"),
+  ]
+  await expect(getSessionStatus(await writeSession(rows))).resolves.toEqual({ status: "tool_use", toolName: "exec" })
+  await expect(getSessionStatus(await writeSession([...rows, item("custom_tool_call_output", "script")]))).resolves.toEqual({ status: "processing" })
+})
+
 describe("getSessionStatus background agents", () => {
   const endTurn = { type: "assistant", message: { role: "assistant", stop_reason: "end_turn", content: [] } }
 

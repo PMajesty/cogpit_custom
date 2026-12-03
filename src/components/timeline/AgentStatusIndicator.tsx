@@ -352,7 +352,9 @@ export const AgentStatusIndicator = memo(function AgentStatusIndicator() {
 
   const children = [...workingAgents(lastTurn?.subAgentActivity ?? []).values()]
   const childNames = children.map(child => child.agentName || child.subagentType).filter(Boolean).join(", ").replaceAll("_", " ")
-  const activeCall = agentStatus.status === "tool_use" && lastTurn?.toolCalls.findLast(call => call.result === null && !call.awaitingReview && !call.isError)
+  const activeCall = agentStatus.status === "tool_use"
+    ? lastTurn?.toolCalls.findLast(call => call.result === null && !call.awaitingReview && !call.isError)
+    : undefined
   const label = (activeCall && commandCaption(activeCall, true)) || getStatusLabel(agentStatus.status, agentStatus.toolName, agentStatus.terminalReason)
   if (!label) return null
 
@@ -365,7 +367,7 @@ export const AgentStatusIndicator = memo(function AgentStatusIndicator() {
       <AgentStatusLine
         status={agentStatus}
         label={label}
-        startTimestamp={lastTurn?.timestamp}
+        startTimestamp={agentStatus.status === "tool_use" ? activeCall?.timestamp : lastTurn?.timestamp}
       />
     </div>
   )

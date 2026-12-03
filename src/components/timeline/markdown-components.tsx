@@ -218,7 +218,7 @@ export const markdownComponents: Components = {
   // ── Table (GitHub-style) ───────────────────────────────────────────────────
   table({ children }) {
     return (
-      <div className="my-3 overflow-x-auto rounded-lg border border-border/40">
+      <div className="my-3 min-w-0 max-w-full overflow-hidden rounded-lg border border-border/40">
         <Table className="border-collapse text-sm">
           {children}
         </Table>
@@ -244,14 +244,14 @@ export const markdownComponents: Components = {
   },
   th({ children }) {
     return (
-      <TableHead className="h-9 px-3 py-2 text-xs font-medium text-muted-foreground">
+      <TableHead className="h-auto px-3 py-2 align-top whitespace-normal wrap-anywhere text-xs font-medium text-muted-foreground">
         {children}
       </TableHead>
     )
   },
   td({ children }) {
     return (
-      <TableCell className="px-3 py-2 text-foreground/90">
+      <TableCell className="px-3 py-2 align-top whitespace-normal wrap-anywhere text-foreground/90">
         {children}
       </TableCell>
     )

@@ -138,6 +138,7 @@ export async function getSessionStatus(filePath: string): Promise<SessionStatusI
     const fh = await openTranscript(filePath)
     try {
       const meaningful: RawRecord[] = []
+      const completedCalls = new Set<string>()
       let cursor = fileStat.size
       let leftover = ""
       let turnEnded: AgentTailFormat | null = null
@@ -185,6 +186,12 @@ export async function getSessionStatus(filePath: string): Promise<SessionStatusI
           const { verdict } = match
 
           switch (verdict.kind) {
+            case "call-end":
+              completedCalls.add(verdict.id)
+              continue
+            case "call-start":
+              if (completedCalls.has(verdict.id)) continue
+              return deriveSessionStatus([record])
             case "ignore":
               continue
             case "final":
@@ -212,7 +219,7 @@ export async function getSessionStatus(filePath: string): Promise<SessionStatusI
       }
 
       // Exhausted chunks — derive from whatever we collected
-      return meaningful.length > 0 ? deriveSessionStatus(meaningful) : { status: "idle" }
+      return meaningful.length > 0 ? deriveSessionStatus(meaningful) : { status: completedCalls.size ? "processing" : "idle" }
     } finally {
       await fh.close()
     }

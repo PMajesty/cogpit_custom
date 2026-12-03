@@ -1396,6 +1396,11 @@ function walkCodexRecords(
       if (parsedOutput.images) toolCall.resultImages = parsedOutput.images
       pendingToolCalls.delete(payload.call_id)
 
+      if (toolCall.name === "send_message_to_user_async" && !toolCall.isError
+        && typeof toolCall.input.message === "string" && parseJsonObject(output)?.accepted === true) {
+        toolCall.userUpdate = toolCall.input.message
+      }
+
       // Resolve spawn_agent result → create sub-agent entry
       if (toolCall.name === "spawn_agent" && output) {
         try {
@@ -1740,6 +1745,7 @@ function collectCodexBackgroundAgents(rawMessages: readonly RawRecord[]): AgentL
 
 /** Derive status by walking backward through a rollout's records. */
 export function deriveCodexSessionStatus(rawMessages: readonly RawRecord[]): SessionStatusInfo {
+  const completedCalls = new Set<string>()
   for (let i = rawMessages.length - 1; i >= 0; i--) {
     const msg = rawMessages[i]
 
@@ -1766,10 +1772,15 @@ export function deriveCodexSessionStatus(rawMessages: readonly RawRecord[]): Ses
     }
 
     if (msg.type === "response_item") {
-      const payload = msg.payload as { type?: string; name?: string; role?: string } | undefined
+      const payload = msg.payload as { type?: string; name?: string; role?: string; call_id?: string } | undefined
       if (!payload) continue
 
-      if (payload.type === "function_call") {
+      if (payload.type === "function_call_output" || payload.type === "custom_tool_call_output") {
+        if (payload.call_id) completedCalls.add(payload.call_id)
+        continue
+      }
+      if (payload.type === "function_call" || payload.type === "custom_tool_call") {
+        if (payload.call_id && completedCalls.has(payload.call_id)) continue
         return { status: "tool_use", toolName: payload.name ? normalizeFunctionName(payload.name) : payload.name }
       }
       if (payload.type === "message") {
@@ -1782,7 +1793,7 @@ export function deriveCodexSessionStatus(rawMessages: readonly RawRecord[]): Ses
     }
   }
 
-  return { status: "idle" }
+  return { status: completedCalls.size ? "processing" : "idle" }
 }
 
 // ── Branching ──────────────────────────────────────────────────────────────

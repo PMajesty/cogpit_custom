@@ -58,8 +58,8 @@ const CONTINUATION_KINDS: ReadonlySet<TurnContentBlock["kind"]> = new Set([
  * reader follows a crew by who was started and who reported back, so a
  * start stays in view when the rest of the work folds away.
  */
-function startsSessions(block: TurnContentBlock): boolean {
-  return block.kind === "tool_calls" && block.toolCalls.some(startsCrewSession)
+function holdsStandaloneCall(block: TurnContentBlock): boolean {
+  return block.kind === "tool_calls" && block.toolCalls.some(call => call.userUpdate || startsCrewSession(call))
 }
 
 function holdsUnansweredPrompt(block: TurnContentBlock): boolean {
@@ -138,7 +138,7 @@ export function planTurnFold(
   for (let i = 0; i < blocks.length; i++) {
     if (i === terminalTextIndex || i === openPromptIndex) continue
     const block = blocks[i]
-    if (PINNED_KINDS.has(block.kind) || startsSessions(block)) continue
+    if (PINNED_KINDS.has(block.kind) || holdsStandaloneCall(block)) continue
 
     foldedIndices.push(i)
     if (block.kind === "tool_calls") hiddenToolCalls += block.toolCalls.length

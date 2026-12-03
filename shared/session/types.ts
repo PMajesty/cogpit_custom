@@ -538,6 +538,8 @@ export interface ToolCall {
    * answered here.
    */
   asyncQuestion?: boolean
+  /** A message the agent successfully delivered to the reader during this turn. */
+  userUpdate?: string
   /** The reader's reply to an async question, once the transcript holds one. */
   asyncAnswer?: string
   /** Questions of an AskUserQuestion call the user skipped, dismissed or set aside with a chat message, by question text. */

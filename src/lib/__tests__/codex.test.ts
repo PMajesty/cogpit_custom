@@ -277,6 +277,28 @@ const BRANCHED_SESSION = [
   assistantMessage("Branched response"),
 ].join("\n")
 
+describe("mid-turn user updates", () => {
+  const update = functionCall("notice", "functions.send_message_to_user_async", JSON.stringify({ message: "Line one\nLine two" }))
+  const receipt = functionCallOutput("notice", '{"accepted":true}')
+
+  it("only exposes messages with an acceptance receipt", () => {
+    const prefix = [sessionMeta(), turnContext(), userMessage("Continue"), update]
+    for (const result of [[], [functionCallOutput("notice", '{"accepted":false}')]]) {
+      expect(parseCodexSession([...prefix, ...result].join("\n")).turns[0].toolCalls[0].userUpdate).toBeUndefined()
+    }
+    expect(parseCodexSession([...prefix, receipt].join("\n")).turns[0].toolCalls[0].userUpdate).toBe("Line one\nLine two")
+  })
+
+  it("clears the delivered call while tracking concurrent custom tools by id", () => {
+    const start = { type: "event_msg", payload: { type: "task_started" } }
+    const exec = { type: "response_item", payload: { type: "custom_tool_call", name: "exec", call_id: "script" } }
+    const done = { type: "response_item", payload: { type: "custom_tool_call_output", call_id: "script" } }
+    const records = [start, exec, JSON.parse(update), JSON.parse(receipt)]
+    expect(deriveCodexSessionStatus(records)).toEqual({ status: "tool_use", toolName: "exec" })
+    expect(deriveCodexSessionStatus([...records, done])).toEqual({ status: "processing" })
+  })
+})
+
 describe("Codex request_user_input", () => {
   const QUESTION = "What month or approximate dates do you have in mind?"
 

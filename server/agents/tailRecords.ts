@@ -14,6 +14,7 @@ import { claudeApiFailure, claudeRecordEndsTurn } from "../../shared/session/cla
 export type TailVerdict =
   /** Cannot affect the verdict; drop it. */
   | { readonly kind: "ignore" }
+  | { readonly kind: "call-start" | "call-end"; readonly id: string }
   /** Keep the record and keep scanning. */
   | { readonly kind: "keep"; readonly sawUserActivity?: boolean }
   /** Keep the record and answer from everything collected so far. */
@@ -145,10 +146,14 @@ const codexTail: AgentTailFormat = {
     }
 
     if (record.type === "response_item") {
-      const payload = record.payload as { type?: string; role?: string } | undefined
-      const decides = payload?.type === "function_call"
-        || (payload?.type === "message" && (payload.role === "assistant" || payload.role === "user"))
-      return decides ? ANSWER : IGNORE
+      const payload = record.payload as { type?: string; role?: string; call_id?: string } | undefined
+      if (payload?.type === "function_call" || payload?.type === "custom_tool_call") {
+        return payload.call_id ? { kind: "call-start", id: payload.call_id } : ANSWER
+      }
+      if (payload?.call_id && (payload.type === "function_call_output" || payload.type === "custom_tool_call_output")) {
+        return { kind: "call-end", id: payload.call_id }
+      }
+      return payload?.type === "message" && (payload.role === "assistant" || payload.role === "user") ? ANSWER : IGNORE
     }
 
     return IGNORE
