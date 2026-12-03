@@ -729,8 +729,17 @@ const ScopedChatInput = forwardRef<ChatInputHandle, ChatInputProps & { scope: st
               onPaste={handlePaste}
               onFocus={(event) => {
                 skills.trackCaret(event)
-                // On mobile, scroll textarea into view after virtual keyboard opens
-                setTimeout(() => textareaRef.current?.scrollIntoView({ behavior: "smooth", block: "center" }), 300)
+                if (!window.matchMedia?.("(pointer: coarse)").matches) return
+                const field = event.currentTarget
+                // The virtual keyboard can cover the field after focus has already moved.
+                setTimeout(() => {
+                  if (document.activeElement !== field) return
+                  const viewport = window.visualViewport
+                  const top = viewport?.offsetTop ?? 0
+                  const bottom = top + (viewport?.height ?? window.innerHeight)
+                  const rect = field.getBoundingClientRect()
+                  if (rect.top < top || rect.bottom > bottom) field.scrollIntoView?.({ block: "nearest" })
+                }, 300)
               }}
               placeholder={offeredSuggestion ? `${offeredSuggestion}  (Tab)` : isQueuing && !hasPermissions && !isPlanApproval && !isUserQuestion ? "Queue a message for the next turn…" : getPlaceholder(isPlanApproval, isUserQuestion, isConnected, hasPermissions, isSteering, compact)}
               aria-label="Message"

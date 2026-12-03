@@ -80,6 +80,29 @@ describe("ChatInput footer", () => {
     expect(row?.parentElement).toHaveClass("flex-col")
   })
 
+  it.each([
+    { touch: false, obscured: true, moves: false },
+    { touch: true, obscured: false, moves: false },
+    { touch: true, obscured: true, moves: true },
+  ])("scrolls a focused message only when a touch keyboard covers it ($touch, $obscured)", ({ touch, obscured, moves }) => {
+    const original = window.matchMedia.bind(window)
+    const media = vi.spyOn(window, "matchMedia").mockImplementation(query =>
+      query === "(pointer: coarse)" ? { ...original(query), matches: touch } : original(query))
+    vi.useFakeTimers()
+    try {
+      render(<ChatInput />)
+      const field = screen.getByRole("combobox", { name: "Message" })
+      field.scrollIntoView = vi.fn()
+      field.getBoundingClientRect = () => new DOMRect(0, obscured ? window.innerHeight + 20 : 10, 100, 30)
+      act(() => field.focus())
+      act(() => vi.advanceTimersByTime(350))
+      expect(field.scrollIntoView).toHaveBeenCalledTimes(moves ? 1 : 0)
+    } finally {
+      vi.useRealTimers()
+      media.mockRestore()
+    }
+  })
+
   it("keeps the inline single-row layout without a footer", () => {
     render(<ChatInput />)
 
