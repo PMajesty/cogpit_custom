@@ -93,6 +93,17 @@ describe("homeSessions", () => {
     expect(homeSessions(homeSessionRows(sparse, statusOf), NOW).map((entry) => entry.session.sessionId)).toEqual(["a", "b", "c"])
   })
 
+  it("stops reading search metadata after filling the results", () => {
+    const rows = homeSessionRows(Array.from({ length: 100 }, (_, i) => row(`chat-${i}`)), statusOf)
+    let visited = 0
+    const matches = searchHomeSessions(rows, "chat", (entry) => {
+      visited++
+      return [entry.session.sessionId]
+    })
+    expect(matches).toEqual(rows.slice(0, 50))
+    expect(visited).toBe(50)
+  })
+
   it("searches every session by every word, keeping the newest first", () => {
     const rows = homeSessionRows([
       row("fresh", { lastActivityAt: ago(5), lastUserMessage: "fix the login form" }),

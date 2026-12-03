@@ -25,11 +25,19 @@ export function ConversationActions({ sessionId, onOpen, open, onOpenChange }: {
   const ownerEpoch = useRef(0)
   useEffect(() => { if (open) setCloseCompleted(false) }, [open])
   useEffect(() => {
-    const epoch = ++ownerEpoch.current
-    const controller = new AbortController()
-    void authFetch("/api/provider-instances", { signal: controller.signal }).then(async (response) => { if (response.ok) { const data = await response.json() as { instances: ProviderInstance[] }; if (epoch === ownerEpoch.current) setInstances(data.instances.filter((instance) => !instance.retired)) } }).catch(() => {})
-    return () => { ownerEpoch.current = epoch + 1; controller.abort() }
+    const epoch = ownerEpoch.current
+    return () => { ownerEpoch.current = epoch + 1 }
   }, [sessionId])
+  useEffect(() => {
+    if (!open) return
+    const controller = new AbortController()
+    void authFetch("/api/provider-instances", { signal: controller.signal }).then(async (response) => {
+      if (!response.ok) return
+      const data = await response.json() as { instances: ProviderInstance[] }
+      if (!controller.signal.aborted) setInstances(data.instances.filter((instance) => !instance.retired))
+    }).catch(() => {})
+    return () => controller.abort()
+  }, [open, sessionId])
   useEffect(() => {
     if (!closeCompleted || !pendingDestination || pendingDestination.epoch !== ownerEpoch.current) return
     setPendingDestination(null)
@@ -71,13 +79,13 @@ export function ConversationActions({ sessionId, onOpen, open, onOpenChange }: {
   return <div className="flex flex-col gap-2 px-3 empty:hidden">
     {state.conversation && state.conversation.binding.sessionId !== sessionId && state.currentAddress && <Button size="xs" variant="outline" onClick={() => onOpen(state.currentAddress!.dirName, state.currentAddress!.fileName)}>Open current conversation session</Button>}
     {state.pendingTransition && <Alert><AlertDescription className="flex flex-col gap-2"><p>A provider handoff needs reconciliation. Inspect the target provider’s history before choosing a recovery action.</p><Input aria-label="Recovered session ID" placeholder={state.pendingTransition.sessionId || "Native session ID found in history"} value={recoveredSessionId} onChange={(event) => setRecoveredSessionId(event.target.value)} /><Button size="xs" disabled={busy || !(recoveredSessionId || state.pendingTransition.sessionId)} onClick={() => void resolveHandoff()}>Attach recovered session</Button><Button size="xs" variant="outline" disabled={busy} onClick={() => void resolveHandoff(true)}>Confirm no session was created</Button></AlertDescription></Alert>}
-    <Dialog open={open} onOpenChange={(next) => { if (next) setCloseCompleted(false); onOpenChange(next) }} onOpenChangeComplete={(isOpen) => {
+    {(open || !closeCompleted) && <Dialog open={open} onOpenChange={(next) => { if (next) setCloseCompleted(false); onOpenChange(next) }} onOpenChangeComplete={(isOpen) => {
       setCloseCompleted(!isOpen)
     }}><DialogContent><DialogHeader><DialogTitle>Continue this conversation</DialogTitle><DialogDescription>Native resume keeps the current provider and account. Context handoff starts a new native session with up to 12 recent turns and 24,000 characters of text context. Files remain in the same project.</DialogDescription></DialogHeader><FieldDescription>Conversation: {state.conversation?.id || "Loading…"}</FieldDescription>{error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}<FieldGroup>
       <Field><FieldLabel>Target provider or account</FieldLabel><Select value={target} onValueChange={(value) => value && setTarget(value)}><SelectTrigger aria-label="Handoff provider"><SelectValue>{instances.find((instance) => instance.id === target)?.label || descriptorFor(target as AgentKind)?.displayName}</SelectValue></SelectTrigger><SelectContent><SelectGroup>{AGENT_KINDS.map((kind) => <SelectItem key={kind} value={kind}>{descriptorFor(kind).displayName} · Default profile</SelectItem>)}{instances.map((instance) => <SelectItem key={instance.id} value={instance.id}>{instance.label}</SelectItem>)}</SelectGroup></SelectContent></Select></Field>
       <Field><FieldLabel htmlFor="handoff-message">Next request</FieldLabel><Input id="handoff-message" value={message} onChange={(event) => setMessage(event.target.value)} /><FieldDescription>Tool state and permissions are established by the new provider.</FieldDescription></Field>
       <Button disabled={busy || !state.conversation} onClick={() => void transition("handoff")}>Start context handoff</Button><Button variant="outline" disabled={busy || !state.conversation} onClick={() => void transition("resume")}>Keep current native session</Button>
-    </FieldGroup></DialogContent></Dialog>
+    </FieldGroup></DialogContent></Dialog>}
     {!open && error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
   </div>
 }

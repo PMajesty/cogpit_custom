@@ -127,8 +127,12 @@ export function homeSessionRows(
  * week, never fewer than three and never more than a page's worth.
  */
 export function homeSessions(rows: readonly HomeSession[], now = Date.now()): HomeSession[] {
-  const recent = rows.filter((entry) => now - Date.parse(entry.activityAt) < WEEK_MS)
-  return (recent.length >= MIN_SESSIONS ? recent : rows.slice(0, MIN_SESSIONS)).slice(0, MAX_SESSIONS)
+  const recent: HomeSession[] = []
+  for (const entry of rows) {
+    if (now - Date.parse(entry.activityAt) < WEEK_MS) recent.push(entry)
+    if (recent.length === MAX_SESSIONS) break
+  }
+  return recent.length >= MIN_SESSIONS ? recent : rows.slice(0, MIN_SESSIONS)
 }
 
 /**
@@ -165,8 +169,11 @@ export function searchHomeSessions(
 ): HomeSession[] {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean)
   if (words.length === 0) return []
-  return rows.filter((entry) => {
+  const matches: HomeSession[] = []
+  for (const entry of rows) {
     const haystack = textOf(entry).filter(Boolean).join("\n").toLowerCase()
-    return words.every((word) => haystack.includes(word))
-  }).slice(0, MAX_MATCHES)
+    if (words.every((word) => haystack.includes(word))) matches.push(entry)
+    if (matches.length === MAX_MATCHES) break
+  }
+  return matches
 }

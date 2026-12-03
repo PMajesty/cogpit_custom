@@ -1,4 +1,6 @@
 import { Fragment, useCallback, useMemo, useState, type MouseEvent } from "react"
+import { Tooltip } from "@base-ui/react/tooltip"
+import { TooltipContent } from "@/components/ui/tooltip"
 import { History, Loader2 } from "lucide-react"
 
 import type { PendingSessionInfo } from "@/components/session-browser/types"
@@ -12,7 +14,7 @@ import { sortSessionsByRecency } from "../../../shared/session-ordering"
 
 import { countCrew, crewActivityAt, crewSessionTitle, foldCrewRows, type MemberStatus } from "./crew"
 import { recencyBucket } from "./recencyBuckets"
-import { SessionCard, type CardCrew, type CardLineage } from "./SessionCard"
+import { SessionCard, type CardCrew, type CardLineage, type SessionCardHint } from "./SessionCard"
 import { SessionRow, type SessionRowProps } from "./SessionRow"
 import { sessionGroupKey, splitTeammates } from "./sessionListView"
 import type { ActiveSessionInfo, RunningProcess } from "./types"
@@ -91,6 +93,7 @@ export function SessionCardList({
   onResumeSession,
 }: SessionCardListProps) {
   const permissionsOf = useListedPermissions()
+  const [tooltip] = useState(() => Tooltip.createHandle<SessionCardHint>())
   // Shelf labels come out of the same memo as the ordering they describe. A
   // session carrying a crew is placed by the crew's latest activity.
   const ordered = useMemo(() => {
@@ -184,6 +187,7 @@ export function SessionCardList({
         // Cards are memoized: only a crew card needs the open session and the names its members show.
         const card = (
           <SessionCard
+            tooltip={tooltip}
             compact={compact}
             pinned={isPinned?.(session)}
             onTogglePin={onTogglePin}
@@ -217,6 +221,9 @@ export function SessionCardList({
           </Fragment>
         )
       })}
+      <Tooltip.Root handle={tooltip}>
+        {({ payload }) => payload && <TooltipContent side={payload.side} className={payload.side === "right" ? "max-w-[320px]" : undefined}>{payload.content}</TooltipContent>}
+      </Tooltip.Root>
       {older.canLoad && (
         <Button
           type="button"

@@ -1,3 +1,4 @@
+import { Tooltip } from "@base-ui/react/tooltip"
 import { cloneElement, isValidElement, type ReactElement, type ReactNode } from "react"
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
@@ -9,14 +10,14 @@ import type { ActiveSessionInfo, RunningProcess } from "../types"
 vi.mock("@/components/SessionContextMenu", () => ({
   SessionContextMenu: ({ children }: { children: ReactNode }) => <>{children}</>,
 }))
-vi.mock("@/components/ui/tooltip", () => ({
-  Tooltip: ({ children }: { children: ReactNode }) => <>{children}</>,
-  TooltipTrigger: ({ render: renderProp, children }: { render?: ReactElement; children?: ReactNode }) => (
-    isValidElement(renderProp)
-      ? cloneElement(renderProp as ReactElement<{ children?: ReactNode }>, {}, children)
-      : <>{children}</>
-  ),
-  TooltipContent: ({ children }: { children: ReactNode }) => <div data-testid="preview">{children}</div>,
+vi.mock("@base-ui/react/tooltip", () => ({
+  Tooltip: {
+    Trigger: ({ render: element, children, payload, ...props }: { render: ReactElement; children?: ReactNode; payload: { side: string; content: ReactNode }; [key: string]: unknown }) => {
+      const { handle: _handle, delay: _delay, ...buttonProps } = props
+      return <>{isValidElement(element) && cloneElement(element, buttonProps, children)}{payload.side === "right" && <div data-testid="preview">{payload.content}</div>}</>
+    },
+    createHandle: () => ({}),
+  },
 }))
 
 function session(overrides: Partial<ActiveSessionInfo> = {}): ActiveSessionInfo {
@@ -40,6 +41,7 @@ function renderCard(overrides: Partial<ActiveSessionInfo> = {}, props: Partial<P
   const onSelectSession = vi.fn()
   render(
     <SessionCard
+      tooltip={Tooltip.createHandle()}
       session={session(overrides)}
       isActiveSession={false}
       proc={undefined}

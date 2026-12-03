@@ -58,8 +58,8 @@ export function SessionContextMenu({
   pinned,
   onTogglePin,
 }: SessionContextMenuProps) {
-  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false)
-  const [showRename, setShowRename] = useState(false)
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState<boolean | undefined>(undefined)
+  const [showRename, setShowRename] = useState<boolean | undefined>(undefined)
   const [renameValue, setRenameValue] = useState("")
   const renameInputRef = useRef<HTMLInputElement>(null)
 
@@ -121,7 +121,7 @@ export function SessionContextMenu({
         </ContextMenuContent>
       </ContextMenu>
 
-      <AlertDialog open={showDeleteConfirm} onOpenChange={setShowDeleteConfirm}>
+      {showDeleteConfirm !== undefined && <AlertDialog open={showDeleteConfirm} onOpenChange={setShowDeleteConfirm}>
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Delete session?</AlertDialogTitle>
@@ -147,9 +147,9 @@ export function SessionContextMenu({
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
-      </AlertDialog>
+      </AlertDialog>}
 
-      <Dialog open={showRename} onOpenChange={setShowRename}>
+      {showRename !== undefined && <Dialog open={showRename} onOpenChange={setShowRename}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle className="text-foreground">Rename session</DialogTitle>
@@ -189,7 +189,7 @@ export function SessionContextMenu({
             </DialogFooter>
           </form>
         </DialogContent>
-      </Dialog>
+      </Dialog>}
     </>
   )
 }

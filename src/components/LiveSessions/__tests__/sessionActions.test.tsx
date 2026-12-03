@@ -1,7 +1,8 @@
+import { Tooltip } from "@base-ui/react/tooltip"
 import { cloneElement, type ReactElement, type ReactNode } from "react"
 import { cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
-import { SessionCard } from "../SessionCard"
+import { SessionCard, type SessionCardHint } from "../SessionCard"
 import { SessionRow, type SessionRowProps } from "../SessionRow"
 
 vi.mock("@/components/ui/tooltip", () => ({
@@ -15,8 +16,9 @@ vi.mock("@/components/ui/tooltip", () => ({
 afterEach(cleanup)
 
 describe.each([SessionCard, SessionRow])("%s session actions", (Component) => {
-  function props(): SessionRowProps {
+  function props(): SessionRowProps & { tooltip: Tooltip.Handle<SessionCardHint> } {
     return {
+      tooltip: Tooltip.createHandle<SessionCardHint>(),
       session: {
         dirName: "-work-app", projectShortName: "app", fileName: "s.jsonl",
         sessionId: "s1", lastModified: new Date().toISOString(), size: 100,

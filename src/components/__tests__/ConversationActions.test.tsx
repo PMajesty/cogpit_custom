@@ -58,6 +58,7 @@ describe("conversation handoff navigation", () => {
       }} />
     }
     render(<Host />)
+    expect(mocks.fetch).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole("button", { name: "Open provider handoff" }))
     await screen.findByRole("button", { name: "Start context handoff" })
     mocks.events.length = 0
@@ -110,7 +111,7 @@ describe("conversation handoff navigation", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument())
     rerender(<HandoffActions key={replace ? "another" : "source"} sessionId="another-session" onOpen={mocks.navigate} />)
     await act(async () => completeRequest())
-    await waitFor(() => expect(mocks.fetch.mock.calls.filter(([url]) => url === "/api/provider-instances")).toHaveLength(2))
+    expect(mocks.fetch.mock.calls.filter(([url]) => url === "/api/provider-instances")).toHaveLength(1)
     expect(mocks.navigate).not.toHaveBeenCalled()
   })
 

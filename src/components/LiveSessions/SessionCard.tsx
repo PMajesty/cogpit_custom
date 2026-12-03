@@ -1,4 +1,4 @@
-import { memo, useState, type MouseEventHandler } from "react"
+import { memo, useState, type MouseEventHandler, type ReactNode } from "react"
 import {
   Archive,
   ArchiveRestore,
@@ -15,12 +15,12 @@ import {
 } from "lucide-react"
 import { SessionStatusLine, useStatusLinkBoard } from "@/components/board/StatusLink"
 import { Badge } from "@/components/ui/badge"
-import { Button } from "@/components/ui/button"
+import { Button, buttonVariants } from "@/components/ui/button"
 import { ProjectFavicon } from "@/components/ProjectFavicon"
 import { PullRequestChips } from "@/components/PullRequestChips"
 import { SessionContextMenu } from "@/components/SessionContextMenu"
 import { SessionBadges } from "@/components/shared/SessionBadges"
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
+import { Tooltip } from "@base-ui/react/tooltip"
 import { cn } from "@/lib/utils"
 import { formatRelativeTime } from "@/lib/format"
 import { getStatusColor } from "./sessionStatusPresentation"
@@ -38,7 +38,10 @@ import { isRecentlyActive } from "@/lib/sessionActivity"
 
 const EMPTY_NAMES: Record<string, string> = {}
 
+export type SessionCardHint = { side: "right" | "bottom"; content: ReactNode }
+
 type SessionCardProps = SessionRowProps & {
+  tooltip: Tooltip.Handle<SessionCardHint>
   pinned?: boolean
   onTogglePin?: (session: ActiveSessionInfo) => void
   compact?: boolean
@@ -84,6 +87,7 @@ export interface CardLineage {
  */
 export const SessionCard = memo(function SessionCard({
   session: s,
+  tooltip,
   projectLabel,
   projectPath,
   showProject,
@@ -172,6 +176,7 @@ export const SessionCard = memo(function SessionCard({
       className={cn(
         "group relative flex flex-col rounded-lg transition-colors",
         !compact && "motion-list-item list-row-lazy",
+        isCompact && !lineage && "list-row-lazy [--list-row-size:2rem]",
         isActiveSession ? "bg-accent" : "hover:bg-accent/60",
         isArchived && "opacity-60 hover:opacity-100 focus-within:opacity-100",
         lineage && "ml-2 border-l-2 border-primary/30",
@@ -193,28 +198,40 @@ export const SessionCard = memo(function SessionCard({
           )}
         </button>
       )}
-      <Tooltip>
-        <TooltipTrigger
-          render={
-            <button
-              type="button"
-              data-live-session
-              data-session-search-item
-              onClick={() => onSelectSession(s.dirName, s.fileName)}
-              onMouseEnter={onHoverStart}
-              onMouseLeave={onHoverEnd}
-              onFocus={onHoverStart}
-              onBlur={onHoverEnd}
-              aria-current={isActiveSession ? "true" : undefined}
-              className={cn(
-                "flex w-full flex-col rounded-lg px-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                isCompact ? "h-8 justify-center px-2" : "gap-1",
-                !isCompact && (lineage ? "pt-1" : "pt-2"),
-                !isCompact && (hasFooter || crew ? "pb-1.5" : "pb-2"),
-              )}
-            />
-          }
-        >
+      <Tooltip.Trigger
+        data-slot="tooltip-trigger"
+        handle={tooltip}
+        delay={0}
+        payload={{ side: "right", content: (
+          <SessionPreview
+            session={s}
+            proc={proc}
+            statusLabel={statusLabel}
+            customName={customName}
+            worktreeName={worktreeName}
+            projectLabel={projectEyebrow ? undefined : projectLabel}
+          />
+        ) }}
+        render={
+          <button
+            type="button"
+            data-live-session
+            data-session-search-item
+            onClick={() => onSelectSession(s.dirName, s.fileName)}
+            onMouseEnter={onHoverStart}
+            onMouseLeave={onHoverEnd}
+            onFocus={onHoverStart}
+            onBlur={onHoverEnd}
+            aria-current={isActiveSession ? "true" : undefined}
+            className={cn(
+              "flex w-full flex-col rounded-lg px-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              isCompact ? "h-8 justify-center px-2" : "gap-1",
+              !isCompact && (lineage ? "pt-1" : "pt-2"),
+              !isCompact && (hasFooter || crew ? "pb-1.5" : "pb-2"),
+            )}
+          />
+        }
+      >
         <span className={cn("flex items-start gap-2", isCompact && "items-center")}>
           <span className={cn("flex w-1.5 shrink-0 justify-center", !isCompact && "mt-[7px]")} aria-hidden="true">
             {shownDot && (
@@ -248,7 +265,7 @@ export const SessionCard = memo(function SessionCard({
             </span>
           )}
         </span>
-        <span className={cn("flex flex-wrap items-center gap-x-2 gap-y-1 pl-3.5 text-[11px] text-muted-foreground", isCompact && "hidden")}>
+        {!isCompact && <span className="flex flex-wrap items-center gap-x-2 gap-y-1 pl-3.5 text-[11px] text-muted-foreground">
           {projectEyebrow && (
             <span data-session-project className="flex min-w-0 items-center gap-1">
               <ProjectFavicon
@@ -303,19 +320,8 @@ export const SessionCard = memo(function SessionCard({
               {formatRelativeTime(s.lastActivityAt || s.lastModified)}
             </span>
           )}
-        </span>
-        </TooltipTrigger>
-        <TooltipContent side="right" className="max-w-[320px]">
-          <SessionPreview
-            session={s}
-            proc={proc}
-            statusLabel={statusLabel}
-            customName={customName}
-            worktreeName={worktreeName}
-            projectLabel={projectEyebrow ? undefined : projectLabel}
-          />
-        </TooltipContent>
-      </Tooltip>
+        </span>}
+      </Tooltip.Trigger>
 
       {statusBoard && !isCompact && <SessionStatusLine board={statusBoard} />}
 
@@ -383,10 +389,11 @@ export const SessionCard = memo(function SessionCard({
           corner,
           !isCompact && "rounded-md bg-popover",
         )}>
-          {canPin && <RowAction label={pinLabel} icon={PinIcon} onClick={() => onTogglePin?.(s)} />}
-          {archiveAction && <RowAction label={archiveAction.label} icon={archiveAction.icon} onClick={archiveAction.run} />}
+          {canPin && <RowAction tooltip={tooltip} label={pinLabel} icon={PinIcon} onClick={() => onTogglePin?.(s)} />}
+          {archiveAction && <RowAction tooltip={tooltip} label={archiveAction.label} icon={archiveAction.icon} onClick={archiveAction.run} />}
           {canKill && proc && onKill && (
             <RowAction
+              tooltip={tooltip}
               label={`Kill process ${proc.pid}`}
               icon={X}
               disabled={killingPids.has(proc.pid)}
@@ -421,7 +428,8 @@ export const SessionCard = memo(function SessionCard({
   return card
 })
 
-function RowAction({ label, icon: Icon, onClick, disabled, destructive }: {
+function RowAction({ tooltip, label, icon: Icon, onClick, disabled, destructive }: {
+  tooltip: Tooltip.Handle<SessionCardHint>
   label: string
   icon: typeof Pin
   onClick: MouseEventHandler<HTMLButtonElement>
@@ -429,22 +437,19 @@ function RowAction({ label, icon: Icon, onClick, disabled, destructive }: {
   destructive?: boolean
 }) {
   return (
-    <Tooltip>
-      <TooltipTrigger render={
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-xs"
-          aria-label={label}
-          disabled={disabled}
-          onClick={onClick}
-          className={cn("size-6", destructive ? "text-destructive" : "text-muted-foreground hover:text-foreground")}
-        />
-      }>
-        <Icon className="size-3.5" />
-      </TooltipTrigger>
-      <TooltipContent side="bottom">{label}</TooltipContent>
-    </Tooltip>
+    <Tooltip.Trigger
+      handle={tooltip}
+      delay={0}
+      payload={{ side: "bottom", content: label }}
+      data-slot="button"
+      type="button"
+      aria-label={label}
+      render={<button disabled={disabled} />}
+      onClick={onClick}
+      className={cn(buttonVariants({ variant: "ghost", size: "icon-xs" }), "size-6", destructive ? "text-destructive" : "text-muted-foreground hover:text-foreground")}
+    >
+      <Icon className="size-3.5" />
+    </Tooltip.Trigger>
   )
 }
 

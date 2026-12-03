@@ -147,8 +147,8 @@ export function SessionInventoryProvider({ children }: { children: ReactNode }) 
   const [pushUnsupported, setPushUnsupported] = useState(false)
   // Seeded from the cached list so a session archived before a reload still
   // reads as archived. Read by setArchived for the same reason as sessionsRef.
-  const archivedIdsRef = useRef<ReadonlySet<string>>(learnArchivedIds(new Set(), sessions))
-  const [archivedIds, setArchivedIds] = useState<ReadonlySet<string>>(archivedIdsRef.current)
+  const [archivedIds, setArchivedIds] = useState(() => learnArchivedIds(new Set(), sessions))
+  const archivedIdsRef = useRef(archivedIds)
   const replaceArchivedIds = useCallback((next: ReadonlySet<string>) => {
     if (next === archivedIdsRef.current) return
     archivedIdsRef.current = next
