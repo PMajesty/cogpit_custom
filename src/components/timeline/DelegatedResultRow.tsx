@@ -1,10 +1,9 @@
-import ReactMarkdown from "react-markdown"
 import type { TaskWakeup } from "../../../shared/contracts/taskWakeup"
 import type { AgentKind } from "@/lib/agents"
 import { useSessionPeek } from "@/hooks/useSessionPeek"
 import { useStartedSession } from "@/lib/startedSessions"
 import { previewLine } from "@/lib/textPreview"
-import { markdownComponents, markdownPlugins } from "./markdown-components"
+import { MessageMarkdown } from "./markdown-components"
 import { SessionRow, type SessionRowState } from "./SessionRow"
 
 interface ChildResult {
@@ -58,7 +57,7 @@ export function DelegatedResultRow({ wakeup, timestamp }: { wakeup: TaskWakeup; 
       detail={reply ? (
         <div className="flex flex-col gap-1.5 border-l border-border/60 pl-3">
           <div className="max-h-[32rem] overflow-auto break-words text-sm">
-            <ReactMarkdown components={markdownComponents} remarkPlugins={markdownPlugins}>{reply}</ReactMarkdown>
+            <MessageMarkdown>{reply}</MessageMarkdown>
           </div>
           {changed && <p className="text-xs text-muted-foreground">{changed}</p>}
         </div>

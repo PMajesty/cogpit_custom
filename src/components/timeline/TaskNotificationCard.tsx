@@ -1,8 +1,7 @@
 import { memo } from "react"
 import { DisclosureScope, useDisclosure, useDisclosureKey } from "./disclosure"
 import { Bell, ChevronRight } from "lucide-react"
-import ReactMarkdown from "react-markdown"
-import { markdownComponents, markdownPlugins } from "./markdown-components"
+import { MessageMarkdown } from "./markdown-components"
 import { parseTaskNotifications, type TaskNotification } from "@/lib/userMessageContent"
 import { cn } from "@/lib/utils"
 import { CompletedIcon, FailedIcon, RunningIcon } from "@/components/ui/StatusIcons"
@@ -67,9 +66,9 @@ export function TaskNotificationCard({ notification }: { notification: TaskNotif
       <CollapsibleContent>
         <div className="mb-1 ml-[15px] border-l border-border/60 py-1 pl-4 text-sm text-foreground/90">
           {notification.result && (
-            <ReactMarkdown components={markdownComponents} remarkPlugins={markdownPlugins}>
+            <MessageMarkdown>
               {notification.result}
-            </ReactMarkdown>
+            </MessageMarkdown>
           )}
           {notification.event && (
             <div className="whitespace-pre-wrap break-words font-mono text-xs">{notification.event}</div>

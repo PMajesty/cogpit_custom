@@ -1,8 +1,7 @@
 import { memo } from "react"
 import { useDisclosure } from "./disclosure"
 import { ChevronRight, ChevronDown, Minimize2 } from "lucide-react"
-import ReactMarkdown from "react-markdown"
-import { markdownComponents, markdownPlugins } from "./markdown-components"
+import { MessageMarkdown } from "./markdown-components"
 import { Button } from "@/components/ui/button"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { formatTokenCount } from "@/lib/format"
@@ -76,9 +75,9 @@ export const CompactionMarker = memo(function CompactionMarker({ summary, meta, 
 
       <CollapsibleContent>
         <div className="prose prose-sm dark:prose-invert mx-8 mt-2 max-w-none rounded-md border bg-muted/30 px-3 py-2">
-          <ReactMarkdown remarkPlugins={markdownPlugins} components={markdownComponents}>
+          <MessageMarkdown>
             {body}
-          </ReactMarkdown>
+          </MessageMarkdown>
         </div>
       </CollapsibleContent>
     </Collapsible>

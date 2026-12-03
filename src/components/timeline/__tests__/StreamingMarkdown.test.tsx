@@ -10,6 +10,7 @@ vi.mock("@/lib/shiki", () => ({ highlightCode: highlight }))
 describe("StreamingMarkdown", () => {
   it.each([false, true])("matches the previous streaming renderer for every prefix and final GFM output (compact=%s)", async compact => {
     const sources = [
+      "Привет, мир! See www.example.org.\n\nNext step: finish.",
       "# Heading\n\n```ts\nconst x = 1\n```\n\nTail **bold**\n",
       "```\ncode\n```\n\n[ref] and [^foot]\n\n[ref]: https://example.test\n\n[^foot]: note\n",
       "- [x] task\n\n| A | B |\n| - | - |\n| 1 | 2 |\n\n![incomplete](/image.jpg)",

@@ -1,8 +1,7 @@
 import { memo, useMemo, type CSSProperties } from "react"
 import { useDisclosure, useDisclosureKey } from "./disclosure"
 import { ArrowDownLeft, ChevronDown, ChevronRight } from "lucide-react"
-import ReactMarkdown from "react-markdown"
-import { markdownComponents, markdownPlugins } from "./markdown-components"
+import { MessageMarkdown } from "./markdown-components"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { useSessionInventoryOptional } from "@/contexts/SessionInventoryContext"
@@ -203,9 +202,9 @@ export const AgentMessageCard = memo(function AgentMessageCard({
           data-testid="agent-message-body"
           className="mt-1.5 max-w-none overflow-hidden break-words text-sm leading-relaxed"
         >
-          <ReactMarkdown components={markdownComponents} remarkPlugins={markdownPlugins}>
+          <MessageMarkdown>
             {body}
-          </ReactMarkdown>
+          </MessageMarkdown>
         </div>
       ) : (
         <>

@@ -1,4 +1,5 @@
-import type { Components, Options } from "react-markdown"
+import { memo, type ReactNode } from "react"
+import ReactMarkdown, { type Components, type Options } from "react-markdown"
 import remarkGfm from "remark-gfm"
 import { openFile } from "@/lib/fileOpener"
 import { MarkdownCodeBlock } from "./MarkdownCodeBlock"
@@ -112,6 +113,10 @@ function MarkdownMedia({ src, alt }: { src?: string; alt?: string }): React.Reac
   return hasVideoExtension(src) ? <LocalVideo src={src} alt={alt} /> : <LocalImage src={src} alt={alt} />
 }
 
+function MarkdownParagraph({ children }: { children?: ReactNode }) {
+  return <p className="my-1.5 leading-[1.55] text-foreground/90 first:mt-0 last:mb-0 md:my-2 md:leading-relaxed">{children}</p>
+}
+
 export const markdownComponents: Components = {
   // ── Code ───────────────────────────────────────────────────────────────────
   code: MarkdownCodeBlock,
@@ -170,13 +175,7 @@ export const markdownComponents: Components = {
   },
 
   // ── Paragraph ──────────────────────────────────────────────────────────────
-  p({ children }) {
-    return (
-      <p className="my-1.5 leading-[1.55] text-foreground/90 first:mt-0 last:mb-0 md:my-2 md:leading-relaxed">
-        {children}
-      </p>
-    )
-  },
+  p: MarkdownParagraph,
 
   // ── Blockquote ─────────────────────────────────────────────────────────────
   blockquote({ children }) {
@@ -286,3 +285,15 @@ export const markdownComponents: Components = {
 }
 
 export const markdownPlugins: NonNullable<Options["remarkPlugins"]> = [remarkGfm, remarkLocalPaths]
+
+// Single-line prose starting with a letter cannot introduce a block. Keep Markdown delimiters out.
+const prose = /^\p{L}[\p{L}\p{M}\p{N} ,.!?:;()'"’“”«»…–—-]*$/u
+
+export const MessageMarkdown = memo(function MessageMarkdown({
+  children, components = markdownComponents,
+}: { children: string; components?: Components }) {
+  if (components.p === MarkdownParagraph && prose.test(children) && !/www\./i.test(children)) {
+    return <MarkdownParagraph>{children.trimEnd()}</MarkdownParagraph>
+  }
+  return <ReactMarkdown components={components} remarkPlugins={markdownPlugins}>{children}</ReactMarkdown>
+})

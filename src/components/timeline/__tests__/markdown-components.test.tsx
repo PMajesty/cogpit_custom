@@ -2,9 +2,23 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { fireEvent, render, screen } from "@testing-library/react"
 import ReactMarkdown from "react-markdown"
 import { authUrl, jsonFetch } from "@/lib/auth"
-import { markdownComponents, markdownPlugins, parseLocalFileHref, preprocessMediaPaths } from "../markdown-components"
+import { MessageMarkdown, markdownComponents, markdownPlugins, parseLocalFileHref, preprocessMediaPaths } from "../markdown-components"
 import { __resetCapabilitiesForTest, setMe } from "@/lib/capabilities"
 import { NO_CAPABILITIES } from "../../../../shared/contracts/identity"
+
+it("matches Markdown output for ordinary prose and for text that needs its parser", () => {
+  for (const text of [
+    "Привет, мир!  ", "Next step: run it (twice).", "Cafe\u0301 — готово…", "Hello\nworld",
+    "Hello www.example.org.", "Mail a@example.org", "Hi **there**", "Hello &amp; goodbye",
+    "1. item", "    code", "First\n\nSecond", "这是一个句子", "Hello\u00a0", "See [file](/a.txt)",
+  ]) {
+    const view = render(<ReactMarkdown components={markdownComponents} remarkPlugins={markdownPlugins}>{text}</ReactMarkdown>)
+    const parsed = view.container.innerHTML
+    view.rerender(<MessageMarkdown>{text}</MessageMarkdown>)
+    expect(view.container.innerHTML, text).toBe(parsed)
+    view.unmount()
+  }
+})
 
 vi.mock("@/lib/auth", () => ({
   jsonFetch: vi.fn().mockResolvedValue({ ok: true }),

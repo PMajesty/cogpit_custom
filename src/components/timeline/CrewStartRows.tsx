@@ -1,7 +1,6 @@
 import { memo, useMemo } from "react"
 import { DisclosureScope, useDisclosure, useDisclosureKey } from "./disclosure"
 import { ChevronRight } from "lucide-react"
-import ReactMarkdown from "react-markdown"
 import type { ToolCall } from "../../../shared/session/types"
 import { getCommandText } from "../../../shared/session/toolSummary"
 import { useSessionPeek, type SessionPeek } from "@/hooks/useSessionPeek"
@@ -11,14 +10,14 @@ import { previewLine } from "@/lib/textPreview"
 import { toolCallFailed } from "@/lib/toolActivity"
 import { cn } from "@/lib/utils"
 import { Collapsible, CollapsibleContent } from "@/components/ui/collapsible"
-import { markdownComponents, markdownPlugins } from "./markdown-components"
+import { MessageMarkdown } from "./markdown-components"
 import { SessionRow, type SessionRowState } from "./SessionRow"
 import { ToolCallCard } from "./ToolCallCard"
 
 function Markdown({ text, className }: { text: string; className?: string }) {
   return (
     <div className={cn("min-w-0 overflow-auto break-words text-sm", className)}>
-      <ReactMarkdown components={markdownComponents} remarkPlugins={markdownPlugins}>{text}</ReactMarkdown>
+      <MessageMarkdown>{text}</MessageMarkdown>
     </div>
   )
 }

@@ -1,8 +1,7 @@
 import { memo, useMemo, useRef } from "react"
 import { Check, Copy, MessageSquareQuote } from "lucide-react"
-import ReactMarkdown from "react-markdown"
 import { Button } from "@/components/ui/button"
-import { markdownComponents, markdownPlugins, preprocessMediaPaths } from "./markdown-components"
+import { MessageMarkdown, preprocessMediaPaths } from "./markdown-components"
 import { CogpitBlockScope } from "./cogpit-blocks/kinds"
 import { shortenModel } from "@/lib/format"
 import { useCopyWithFeedback } from "@/hooks/useCopyWithFeedback"
@@ -92,7 +91,7 @@ export const AssistantText = memo(function AssistantText({
     <div data-scroll-anchor="" className="group/text relative min-w-0">
       <div ref={contentRef} className={cn("overflow-hidden break-words text-sm", compact && "leading-relaxed")}>
         <CogpitBlockScope.Provider value={blockScope}>
-          <ReactMarkdown components={markdownComponents} remarkPlugins={markdownPlugins}>{markdownText}</ReactMarkdown>
+          <MessageMarkdown>{markdownText}</MessageMarkdown>
         </CogpitBlockScope.Provider>
       </div>
       {actions && (showMeta ? (

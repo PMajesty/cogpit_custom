@@ -1,8 +1,7 @@
 import { memo } from "react"
 import { useDisclosure, useDisclosureKey } from "./disclosure"
 import { ChevronDown, ChevronRight, History } from "lucide-react"
-import ReactMarkdown from "react-markdown"
-import { markdownComponents, markdownPlugins } from "./markdown-components"
+import { MessageMarkdown } from "./markdown-components"
 import { Button } from "@/components/ui/button"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 
@@ -33,9 +32,9 @@ export const RecapBanner = memo(function RecapBanner({ content }: Props) {
       </CollapsibleTrigger>
       <CollapsibleContent>
         <div className="prose prose-sm dark:prose-invert max-w-none border-t px-3 pb-2 pt-2">
-          <ReactMarkdown remarkPlugins={markdownPlugins} components={markdownComponents}>
+          <MessageMarkdown>
             {content}
-          </ReactMarkdown>
+          </MessageMarkdown>
         </div>
       </CollapsibleContent>
     </Collapsible>
