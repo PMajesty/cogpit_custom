@@ -52,10 +52,16 @@ export function normalizeFunctionName(rawName: string): string {
  * else in the text decides failure: a command that prints source files, HTML or
  * logs carries words like "error" that say nothing about how it ended.
  */
+function headerExitCode(output: string): string | undefined {
+  const header = output.split("\n", 8).join("\n")
+  if (!header.includes("Exit code:") && !header.includes("Process exited with code")) return undefined
+  const beforeBody = header.split(/^(?:Final output|Output):\s*$/m, 1)[0]
+  return /^(?:Process exited with code|Exit code:)\s*(-?\d+)\s*$/m.exec(beforeBody)?.[1]
+}
+
 export function hasFailedExit(output: string | null): boolean {
-  const header = output?.split(/^(?:Final output|Output):\s*$/m, 1)[0].split("\n").slice(0, 8).join("\n")
-  const exitMatch = header?.match(/^(?:Process exited with code|Exit code:)\s*(-?\d+)\s*$/m)
-  return exitMatch ? exitMatch[1] !== "0" : false
+  const code = output == null ? undefined : headerExitCode(output)
+  return code !== undefined && code !== "0"
 }
 
 /**
@@ -167,32 +173,16 @@ function collectExitCodes(chunk: unknown, codes: number[]): void {
   else if (typeof chunk.exit_code === "number") codes.push(chunk.exit_code)
 }
 
-/**
- * Read how an exec script ended. Codex runs each shell command as its own chunk
- * and serializes one envelope per chunk after the status line, so the result
- * never parses as a whole and its exit codes stay invisible to the caller.
- */
-function scriptFailed(parts: readonly string[]): boolean | undefined {
-  const status = parts[0] ?? ""
-  if (!SCRIPT_STATUS.test(status)) return undefined
-  if (status.startsWith("Script failed")) return true
-  const codes: number[] = []
-  for (const part of parts.slice(1)) {
-    let chunk: unknown
-    try { chunk = JSON.parse(part) } catch { continue }
-    for (const entry of Array.isArray(chunk) ? chunk : [chunk]) collectExitCodes(entry, codes)
-  }
-  return codes.length > 0 ? codes.some((code) => code !== 0) : false
+/** Only a JSON object can be a tool envelope. Plain command output is often megabytes of text. */
+export function parseToolEnvelope(text: string): Record<string, unknown> | null {
+  if (!/^[ \t\n\r]*\{/.test(text)) return null
+  try { return JSON.parse(text) } catch { return null }
 }
 
 /** Read function, custom-tool, and MCP output without losing structured images. */
 export function parseCustomToolOutput(output: unknown): CodexToolOutput {
   const original = outputContent(output)
-  let envelope: Record<string, unknown> | null = isObject(output) && !Array.isArray(output) ? output : null
-  try {
-    const parsed: unknown = envelope ?? JSON.parse(original.text)
-    if (isObject(parsed) && !Array.isArray(parsed)) envelope = parsed
-  } catch { /* Plain text output. */ }
+  const envelope = isObject(output) && !Array.isArray(output) ? output : parseToolEnvelope(original.text)
 
   const content = envelope && ("output" in envelope || "content" in envelope)
     ? outputContent(envelope.output ?? envelope.content)
@@ -200,7 +190,9 @@ export function parseCustomToolOutput(output: unknown): CodexToolOutput {
   const images = content === original ? original.images : [...original.images, ...content.images]
   const metadata = isObject(envelope?.metadata) ? envelope.metadata : null
   const scriptCodes: number[] = []
-  if (SCRIPT_STATUS.test(original.parts[0] ?? "")) {
+  const status = original.parts[0] ?? ""
+  const isScript = SCRIPT_STATUS.test(status)
+  if (isScript) {
     for (const part of original.parts.slice(1)) {
       try {
         const chunk = JSON.parse(part)
@@ -208,15 +200,15 @@ export function parseCustomToolOutput(output: unknown): CodexToolOutput {
       } catch { /* Plain status text. */ }
     }
   }
-  const headerCode = /^(?:Process exited with code|Exit code:)\s*(-?\d+)\s*$/m.exec(content.text.split(/^(?:Final output|Output):\s*$/m)[0].split("\n").slice(0, 8).join("\n"))
-  const exitCode = metadata?.exit_code ?? envelope?.exit_code ?? (scriptCodes.length === 1 ? scriptCodes[0] : headerCode ? Number(headerCode[1]) : undefined)
+  const headerCode = headerExitCode(content.text)
+  const exitCode = metadata?.exit_code ?? envelope?.exit_code ?? (scriptCodes.length === 1 ? scriptCodes[0] : headerCode !== undefined ? Number(headerCode) : undefined)
   const explicitError = typeof envelope?.isError === "boolean"
     ? envelope.isError
     : typeof envelope?.is_error === "boolean" ? envelope.is_error : undefined
-  const isError = explicitError === true
-    || (typeof exitCode === "number"
-      ? exitCode !== 0
-      : explicitError ?? scriptFailed(original.parts) ?? hasFailedExit(content.text))
+  const fallbackError = isScript
+    ? status.startsWith("Script failed") || scriptCodes.some(code => code !== 0)
+    : headerCode !== undefined && headerCode !== "0"
+  const isError = explicitError === true || (typeof exitCode === "number" ? exitCode !== 0 : explicitError ?? fallbackError)
   return {
     text: content.text,
     isError,

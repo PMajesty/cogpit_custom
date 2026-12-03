@@ -253,6 +253,11 @@ export const LiveSessions = memo(function LiveSessions({ activeSessionKey, onSel
     [pullRequestResults.results, projectScope, groupCrews, locallyFilteredSessions],
   )
 
+  const nativeSessions = useMemo(
+    () => nativeSidebar ? nativeSidebarSessions(filteredSessions, nativeSidebar, showArchived || searching, projectScope === null && !searching) : filteredSessions,
+    [filteredSessions, nativeSidebar, showArchived, searching, projectScope],
+  )
+
   const hasAttention = attention.needsYou.length > 0 || attention.working.length > 0
   // Focused, every card already carries its status, so the strip would repeat it.
   const showAttentionStrip = !searching && hasAttention && projectScope === null
@@ -280,16 +285,15 @@ export const LiveSessions = memo(function LiveSessions({ activeSessionKey, onSel
   useEffect(() => {
     if (didWarmUpRef.current) return
     if (!onPrefetchSession) return
-    if (sessions.length === 0) return
+    if (nativeSessions.length === 0) return
     // Schedule on idle so the main thread is free during the post-boot render.
-    const topThree = sortSessionsByRecency(sessions).slice(0, 3)
     const glob = globalThis as unknown as {
       requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number
       cancelIdleCallback?: (handle: number) => void
     }
     const run = () => {
       didWarmUpRef.current = true
-      for (const s of topThree) onPrefetchSession(s.dirName, s.fileName)
+      for (const s of sortSessionsByRecency(nativeSessions).slice(0, 3)) onPrefetchSession(s.dirName, s.fileName)
     }
     let idleHandle: number | null = null
     let timeoutHandle: ReturnType<typeof setTimeout> | null = null
@@ -305,7 +309,7 @@ export const LiveSessions = memo(function LiveSessions({ activeSessionKey, onSel
       }
       if (timeoutHandle != null) clearTimeout(timeoutHandle)
     }
-  }, [sessions, onPrefetchSession])
+  }, [nativeSessions, onPrefetchSession])
 
   const handleKill = useCallback(async (pid: number, e: React.MouseEvent) => {
     e.stopPropagation()
@@ -405,7 +409,6 @@ export const LiveSessions = memo(function LiveSessions({ activeSessionKey, onSel
       onNewFolder?.(path)
     } catch { toast.error("Could not start a chat outside a project.") }
   }
-  const nativeSessions = nativeSidebar ? nativeSidebarSessions(filteredSessions, nativeSidebar, showArchived || searching, projectScope === null && !searching) : filteredSessions
   const recentChats = nativeSidebar && newSessionPickerOpen
     ? sortSessionsByRecency(nativeSidebarSessions(visibleSessions, nativeSidebar, false, true))
       .slice(0, 8)

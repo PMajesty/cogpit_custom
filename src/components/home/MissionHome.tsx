@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from "react"
 import { sessionMessagePreview } from "@/lib/agents/messagePresentation"
+import { useHoverPrefetch } from "@/components/LiveSessions/useHoverPrefetch"
 import { openAgentCheck } from "@/components/AgentCheck/AgentCheckHost"
 import { ChevronDown, ChevronLeft, ChevronRight, FolderOpen, Pencil, Search, X } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
@@ -13,7 +14,7 @@ import { sessionGroupKey, sessionTitle } from "@/components/LiveSessions/session
 import type { ActiveSessionInfo } from "@/components/LiveSessions/types"
 import { usePendingHumanInput } from "@/contexts/PendingHumanInputContext"
 import { useSessionInventory } from "@/contexts/SessionInventoryContext"
-import { useNativeSidebar, nativeProjectLookup, nativeSidebarSessions } from "@/lib/agents/nativeNavigation"
+import { useNativeSidebarSnapshot, nativeProjectLookup, nativeSidebarSessions } from "@/lib/agents/nativeNavigation"
 import { useAgentCheck } from "@/hooks/useAgentCheck"
 import { useListedPermissions } from "@/hooks/useListedPermissions"
 import { useProjectNames } from "@/hooks/useProjectNames"
@@ -40,6 +41,7 @@ const CREW_CHIPS = 3
 
 export interface MissionHomeProps {
   onOpenSession: (dirName: string, fileName: string) => void
+  onPrefetchSession?: (dirName: string, fileName: string) => void
   /** The full list of projects and their history. */
   onBrowseProjects?: () => void
   /** Starting a session from the home; without it the composer stays hidden. */
@@ -73,7 +75,7 @@ function isShortcutTarget(event: globalThis.KeyboardEvent): boolean {
  * all of them. The composer and search stay put; only the lists scroll, and
  * the queue takes a column only while something is waiting.
  */
-export function MissionHome({ onOpenSession, onBrowseProjects, start, freshInstall = false }: MissionHomeProps) {
+export function MissionHome({ onOpenSession, onPrefetchSession, onBrowseProjects, start, freshInstall = false }: MissionHomeProps) {
   const inventory = useSessionInventory()
   const input = usePendingHumanInput()
   const { names, rename } = useSessionNames()
@@ -81,7 +83,7 @@ export function MissionHome({ onOpenSession, onBrowseProjects, start, freshInsta
   const permissionsOf = useListedPermissions()
   const [query, setQuery] = useState("")
   const searchRef = useRef<HTMLInputElement>(null)
-  const nativeSidebar = useNativeSidebar()
+  const nativeSidebar = useNativeSidebarSnapshot()
   const sessions = useMemo(() => nativeSidebar ? nativeSidebarSessions(inventory.sessions, nativeSidebar, false, true) : inventory.sessions.filter((session) => !session.archived), [inventory.sessions, nativeSidebar])
   const byId = useMemo(() => new Map(sessions.map((session) => [session.sessionId, session])), [sessions])
   const pending = useMemo<CrewPendingInput>(() => ({
@@ -123,8 +125,9 @@ export function MissionHome({ onOpenSession, onBrowseProjects, start, freshInsta
   // Agents of the sessions listed here; the machine's other agent processes are not the user's work in Cogpit.
   const running = inventory.processes.filter((process) => process.sessionId && byId.has(process.sessionId)).length
   const [guideDismissed, setGuideDismissed] = useState(getStartedDismissed)
-  const guideShown = Boolean(start)
-    && showsGetStarted({ freshInstall, sessionCount: inventory.sessions.length, dismissed: guideDismissed })
+  const listPending = sessions.length === 0 && (inventory.loading || nativeSidebar === undefined)
+  const guideShown = Boolean(start) && !listPending
+    && showsGetStarted({ freshInstall, sessionCount: Math.max(sessions.length, inventory.sessions.length), dismissed: guideDismissed })
 
   useEffect(() => {
     const onKeyDown = (event: globalThis.KeyboardEvent) => {
@@ -177,6 +180,7 @@ export function MissionHome({ onOpenSession, onBrowseProjects, start, freshInsta
             </p>
           )}
           <YourSessions
+            loading={listPending}
             sessions={yours}
             total={rows.length}
             query={query}
@@ -185,6 +189,7 @@ export function MissionHome({ onOpenSession, onBrowseProjects, start, freshInsta
             nameOf={nameOf}
             projectLabel={projectLabel}
             onOpen={open}
+            onPrefetchSession={onPrefetchSession}
             onRename={rename}
             onBrowseProjects={onBrowseProjects}
           />
@@ -349,6 +354,7 @@ function rowDot(entry: HomeSession): string | null {
 }
 
 function YourSessions({
+  loading,
   sessions,
   total,
   query,
@@ -357,9 +363,11 @@ function YourSessions({
   nameOf,
   projectLabel,
   onOpen,
+  onPrefetchSession,
   onRename,
   onBrowseProjects,
 }: {
+  loading: boolean
   sessions: HomeSession[]
   total: number
   query: string
@@ -368,6 +376,7 @@ function YourSessions({
   nameOf: (sessionId: string) => string | undefined
   projectLabel: (session: ActiveSessionInfo) => string
   onOpen: (sessionId: string) => void
+  onPrefetchSession?: MissionHomeProps["onPrefetchSession"]
   onRename: (sessionId: string, name: string) => void
   onBrowseProjects?: () => void
 }) {
@@ -377,8 +386,8 @@ function YourSessions({
     searchRef.current?.focus()
   }
   return (
-    <section aria-label="Your sessions" className="flex min-w-0 flex-col lg:min-h-0 lg:flex-1">
-      <SectionHeading title="Your sessions" count={searching ? sessions.length : total}>
+    <section aria-label="Your sessions" aria-busy={loading} className="flex min-w-0 flex-col lg:min-h-0 lg:flex-1">
+      <SectionHeading title="Your sessions" count={loading ? undefined : searching ? sessions.length : total}>
         <div className="relative w-full max-w-64">
           <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
           <Input
@@ -406,7 +415,7 @@ function YourSessions({
           </Button>
         )}
       </SectionHeading>
-      {sessions.length === 0 ? (
+      {loading ? null : sessions.length === 0 ? (
         <Empty>
           <EmptyHeader>
             <EmptyDescription>
@@ -417,7 +426,7 @@ function YourSessions({
       ) : (
         <ul className="flex flex-col lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
           {sessions.map((entry) => (
-            <SessionRow key={entry.session.sessionId} entry={entry} nameOf={nameOf} projectLabel={projectLabel} onOpen={onOpen} onRename={onRename} />
+            <SessionRow key={entry.session.sessionId} entry={entry} nameOf={nameOf} projectLabel={projectLabel} onOpen={onOpen} onPrefetchSession={onPrefetchSession} onRename={onRename} />
           ))}
         </ul>
       )}
@@ -431,16 +440,19 @@ function SessionRow({
   nameOf,
   projectLabel,
   onOpen,
+  onPrefetchSession,
   onRename,
 }: {
   entry: HomeSession
   nameOf: (sessionId: string) => string | undefined
   projectLabel: (session: ActiveSessionInfo) => string
   onOpen: (sessionId: string) => void
+  onPrefetchSession?: MissionHomeProps["onPrefetchSession"]
   onRename: (sessionId: string, name: string) => void
 }) {
   const [draft, setDraft] = useState<string | null>(null)
   const { session } = entry
+  const { onHoverStart, onHoverEnd } = useHoverPrefetch(onPrefetchSession && (() => onPrefetchSession(session.dirName, session.fileName)))
   const title = nameOf(session.sessionId) ?? "Untitled session"
   const ownTitle = sessionTitle(session)
   const dot = rowDot(entry)
@@ -485,6 +497,10 @@ function SessionRow({
         <button
           type="button"
           onClick={() => onOpen(session.sessionId)}
+          onMouseEnter={onHoverStart}
+          onMouseLeave={onHoverEnd}
+          onFocus={onHoverStart}
+          onBlur={onHoverEnd}
           className={cn(rowClass, "outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring")}
         >
           <span className="flex min-w-0 items-center gap-2.5">

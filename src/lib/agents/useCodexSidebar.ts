@@ -35,35 +35,55 @@ let pollingScope = ""
 let users = 0
 let timer: ReturnType<typeof setInterval> | undefined
 const listeners = new Set<() => void>()
-async function refresh(): Promise<void> {
+let flight: { scope: string; promise: Promise<void> } | undefined
+function refresh(afterWrite = false): Promise<void> {
+  const requestedScope = scope()
+  if (!afterWrite && flight?.scope === requestedScope) return flight.promise
+  const request = ++latestRequest
+  const promise = readSidebar(requestedScope, request).finally(() => {
+    if (request === latestRequest) flight = undefined
+  })
+  flight = { scope: requestedScope, promise }
+  return promise
+}
+
+async function readSidebar(requestedScope: string, request: number): Promise<void> {
+  let value: CodexSidebarData | null = null
+  let nextTag: string | null = null
   try {
-    const requestedScope = scope()
-    const request = ++latestRequest
     const response = await authFetch("/api/codex-sidebar", {
       headers: etag && requestedScope === currentScope ? { "If-None-Match": etag } : undefined,
     })
-    if (!response.ok) return
-    const value = await response.json() as CodexSidebarData | null
-    if (request !== latestRequest || requestedScope !== scope()) return
-    const nextTag = response.headers.get("etag")
-    if (currentScope === requestedScope && (nextTag ? nextTag === etag : value === current)) return
-    currentScope = requestedScope
-    etag = nextTag
+    if (response.status === 304) return
+    if (response.ok) {
+      value = await response.json() as CodexSidebarData | null
+      nextTag = response.headers.get("etag")
+    } else if (currentScope === requestedScope) return
+  } catch {
+    // Keep an existing list offline; on the first attempt let the ordinary list take over.
+    if (currentScope === requestedScope) return
+  }
+  if (request !== latestRequest || requestedScope !== scope()) return
+  if (currentScope === requestedScope) {
+    if (nextTag ? nextTag === etag : value === current) return
     if (value && current && JSON.stringify(value.names) === JSON.stringify(current.names)) value.names = current.names
-    current = value
-    for (const listener of listeners) listener()
-  } catch { /* The ordinary Cogpit sidebar remains available offline. */ }
+  }
+  currentScope = requestedScope
+  etag = nextTag
+  current = value
+  for (const listener of listeners) listener()
 }
 const subscribe = (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener) } }
 export async function addCodexProject(path: string): Promise<void> {
   const response = await jsonFetch("/api/codex-sidebar/projects", { path })
   if (!response.ok) throw new Error(await readError(response, "Could not add project"))
-  await refresh()
+  await refresh(true)
 }
 
-export function useCodexSidebar(): CodexSidebarData | null {
+/** Undefined until the first request for this account and device settles. */
+export function useCodexSidebarSnapshot(): CodexSidebarData | null | undefined {
   const activeScope = scope()
-  const data = useSyncExternalStore(subscribe, () => currentScope === activeScope ? current : null)
+  const data = useSyncExternalStore(subscribe, () => currentScope === activeScope ? current : undefined)
   useEffect(() => {
     if (users++ === 0) {
       timer = setInterval(() => { if (!document.hidden) void refresh() }, 5000)
@@ -76,4 +96,8 @@ export function useCodexSidebar(): CodexSidebarData | null {
     return () => { if (--users === 0) clearInterval(timer) }
   }, [activeScope])
   return data
+}
+
+export function useCodexSidebar(): CodexSidebarData | null {
+  return useCodexSidebarSnapshot() ?? null
 }

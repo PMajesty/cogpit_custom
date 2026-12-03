@@ -99,6 +99,14 @@ describe("parseCustomToolOutput boundaries", () => {
     }))).toEqual({ text: "no diagnostic text", isError: true, exitCode: 2 })
   })
 
+  it("uses only the first eight shell header lines for exit status", () => {
+    const header = "details\n".repeat(7)
+    expect(parseCustomToolOutput(header + "Exit code: 3\nOutput:\nExit code: 0")).toMatchObject({ isError: true, exitCode: 3 })
+    const body = header + "details\nExit code: 3"
+    expect(parseCustomToolOutput(body)).toEqual({ text: body, isError: false })
+    expect(parseCustomToolOutput(' \t\n{ "output": "done", "exit_code": 0 }')).toEqual({ text: "done", isError: false, exitCode: 0 })
+  })
+
   it("falls back safely for malformed JSON and unsupported values", () => {
     expect(parseCustomToolOutput("{ malformed error")).toEqual({
       text: "{ malformed error",

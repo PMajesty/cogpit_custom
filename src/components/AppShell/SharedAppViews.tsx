@@ -126,6 +126,7 @@ export function MissionControlView({ navigation, showProjectHistory = false }: {
         ) : (
           <MissionHome
             onOpenSession={navigation.actions.handleDashboardSelect}
+            onPrefetchSession={navigation.onPrefetchSession}
             onBrowseProjects={() => setBrowsing(true)}
             start={{ defaultAgentKind: config.defaultAgentKind, model: navigation.newSessionModel, onStart: navigation.onStartNewSessionWith }}
             freshInstall={config.freshInstall}

@@ -4,7 +4,7 @@ import type { PendingHumanInput } from "@/contexts/PendingHumanInputContext"
 import type { ActiveSessionInfo } from "@/components/LiveSessions/types"
 
 const state = vi.hoisted(() => ({
-  sessions: [] as ActiveSessionInfo[], input: {} as PendingHumanInput, canInteract: true,
+  nativePending: false, inventoryLoading: false, sessions: [] as ActiveSessionInfo[], input: {} as PendingHumanInput, canInteract: true,
   processes: [] as Array<{ pid: number; sessionId: string | null }>,
   agents: null as unknown[] | null, recheck: vi.fn(),
   fetchProviderUpdates: vi.fn(async () => [] as unknown[]),
@@ -13,8 +13,12 @@ vi.mock("@/lib/providerUpdates", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/providerUpdates")>()),
   fetchProviderUpdates: state.fetchProviderUpdates,
 }))
+vi.mock("@/lib/agents/nativeNavigation", async (original) => ({
+  ...(await original<typeof import("@/lib/agents/nativeNavigation")>()),
+  useNativeSidebarSnapshot: () => state.nativePending ? undefined : null,
+}))
 vi.mock("@/contexts/SessionInventoryContext", () => ({
-  useSessionInventory: () => ({ sessions: state.sessions, procBySession: new Map(), processes: state.processes }),
+  useSessionInventory: () => ({ loading: state.inventoryLoading, sessions: state.sessions, procBySession: new Map(), processes: state.processes }),
 }))
 vi.mock("@/hooks/useAgentCheck", () => ({
   useAgentCheck: () => ({ agents: state.agents, checking: false, error: null, recheck: state.recheck }),
@@ -48,6 +52,7 @@ vi.mock("@/components/ChatInput/ChatInputSettings", () => ({
     </>
   ),
 }))
+import { HOVER_PREFETCH_MS } from "@/components/LiveSessions/useHoverPrefetch"
 import { MissionHome } from "../MissionHome"
 import { _resetAgentAvailabilityForTests } from "@/lib/agents/availability"
 
@@ -69,6 +74,8 @@ beforeEach(() => {
   localStorage.clear()
   renameSession.mockClear()
   openAgentCheck.mockClear()
+  state.nativePending = false
+  state.inventoryLoading = false
   state.processes = []
   state.agents = null
   state.sessions = [row("lead"), row("lane", { crew: { rootId: "lead", parentId: "lead", startedAt: 1 } })]
@@ -82,6 +89,43 @@ beforeEach(() => {
 })
 
 describe("MissionHome", () => {
+  it("waits for both chat lists before showing a new user's empty state", () => {
+    state.sessions = []
+    state.nativePending = true
+    state.inventoryLoading = true
+    const home = () => <MissionHome onOpenSession={vi.fn()} start={start()} freshInstall />
+    const { rerender } = render(home())
+    const list = screen.getByRole("region", { name: "Your sessions" })
+    expect(list).toHaveAttribute("aria-busy", "true")
+    expect(list).not.toHaveTextContent("Start a session and it shows up here")
+    state.inventoryLoading = false
+    rerender(home())
+    expect(list).toHaveAttribute("aria-busy", "true")
+    state.nativePending = false
+    rerender(home())
+    expect(list).toHaveAttribute("aria-busy", "false")
+    expect(list).toHaveTextContent("Start a session and it shows up here")
+  })
+
+  it("warms the focused chat without opening it or loading chats the pointer passes", () => {
+    vi.useFakeTimers()
+    try {
+      state.sessions = [row("selected")]
+      const prefetch = vi.fn()
+      const open = vi.fn()
+      render(<MissionHome onOpenSession={open} onPrefetchSession={prefetch} />)
+      const chat = screen.getByRole("button", { name: /^selected/ })
+      fireEvent.mouseEnter(chat)
+      fireEvent.mouseLeave(chat)
+      vi.advanceTimersByTime(HOVER_PREFETCH_MS)
+      expect(prefetch).not.toHaveBeenCalled()
+      fireEvent.focus(chat)
+      vi.advanceTimersByTime(HOVER_PREFETCH_MS)
+      expect(prefetch).toHaveBeenCalledExactlyOnceWith("-workspace", "selected.jsonl")
+      expect(open).not.toHaveBeenCalled()
+    } finally { vi.useRealTimers() }
+  })
+
   it("lists roots once and opens the coordinator, keeping members in its crew", () => {
     const onOpenSession = vi.fn()
     render(<MissionHome onOpenSession={onOpenSession} />)

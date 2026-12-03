@@ -4,7 +4,7 @@
  * envelope so the exit status and images the parser reads from it survive,
  * and the output copies of `exec_command_end` events no reader parses.
  */
-import { parseCustomToolOutput } from "./codex-tool-normalization"
+import { parseCustomToolOutput, parseToolEnvelope } from "./codex-tool-normalization"
 import { isPlainObject, visitField, visitJoinedText, type ResultVisitor } from "./resultProjection"
 
 const OUTPUT_ITEMS = new Set(["function_call_output", "custom_tool_call_output"])
@@ -43,9 +43,8 @@ function projectBlocks(blocks: readonly unknown[], visit: ResultVisitor): unknow
 function projectValue(output: unknown, visit: ResultVisitor): unknown {
   if (Array.isArray(output)) return projectBlocks(output, visit)
   if (typeof output !== "string") return output
-  let envelope: unknown = null
-  try { envelope = JSON.parse(output) } catch { /* Plain text. */ }
-  if (isPlainObject(envelope) && ("output" in envelope || "content" in envelope)) {
+  const envelope = parseToolEnvelope(output)
+  if (envelope && ("output" in envelope || "content" in envelope)) {
     const key = envelope.output !== undefined && envelope.output !== null ? "output" : "content"
     const inner = envelope[key]
     const projected = typeof inner === "string" ? visit(inner, "text") : Array.isArray(inner) ? projectValue(inner, visit) : inner
