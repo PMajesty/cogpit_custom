@@ -132,6 +132,14 @@ export interface CodexToolOutput {
   images?: ImageBlock[]
 }
 
+/** Match only the header: the remaining bytes can be a multi-megabyte screenshot. */
+export function toolImageDataUrl(value: unknown) {
+  if (typeof value !== "string") return null
+  const match = /^data:(image\/[^;,]+);base64,/i.exec(value)
+  if (!match || match[0].length === value.length) return null
+  return { prefix: match[0], mediaType: match[1].toLowerCase(), data: value.slice(match[0].length) }
+}
+
 function outputImage(block: Record<string, unknown>): ImageBlock | null {
   if (block.type !== "image" && block.type !== "input_image" && block.type !== "image_url") return null
   const source = isObject(block.source) ? block.source : block
@@ -140,10 +148,8 @@ function outputImage(block: Record<string, unknown>): ImageBlock | null {
     return { type: "image", source: { type: "base64", media_type: mediaType, data: source.data } }
   }
   const url = isObject(block.image_url) ? block.image_url.url : block.image_url
-  const match = typeof url === "string" ? /^data:(image\/[^;,]+);base64,(.+)$/is.exec(url) : null
-  return match
-    ? { type: "image", source: { type: "base64", media_type: match[1].toLowerCase(), data: match[2] } }
-    : null
+  const image = toolImageDataUrl(url)
+  return image ? { type: "image", source: { type: "base64", media_type: image.mediaType, data: image.data } } : null
 }
 
 function outputContent(output: unknown): { parts: string[]; text: string; images: ImageBlock[] } {

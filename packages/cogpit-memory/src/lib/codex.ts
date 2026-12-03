@@ -265,19 +265,19 @@ function extractMessageText(payload: Record<string, unknown> | undefined, blockT
     .trim()
 }
 
-const CODEX_IMAGE_DATA_URL = /^data:(image\/(?:png|jpeg|gif|webp));base64,(.+)$/is
-const CODEX_AUDIO_DATA_URL = /^data:(audio\/(?:wav|x-wav|mpeg|mp4|webm|ogg));base64,(.+)$/is
+const CODEX_IMAGE_DATA_URL = /^data:(image\/(?:png|jpeg|gif|webp));base64,/i
+const CODEX_AUDIO_DATA_URL = /^data:(audio\/(?:wav|x-wav|mpeg|mp4|webm|ogg));base64,/i
 
 function parseImageDataUrl(value: unknown): ImageBlock | null {
   if (typeof value !== "string") return null
   const match = CODEX_IMAGE_DATA_URL.exec(value)
-  if (!match?.[1] || !match[2]) return null
+  if (!match || match[0].length === value.length) return null
   return {
     type: "image",
     source: {
       type: "base64",
       media_type: match[1].toLowerCase(),
-      data: match[2],
+      data: value.slice(match[0].length),
     },
   }
 }
@@ -285,13 +285,13 @@ function parseImageDataUrl(value: unknown): ImageBlock | null {
 function parseAudioDataUrl(value: unknown): AudioBlock | null {
   if (typeof value !== "string") return null
   const match = CODEX_AUDIO_DATA_URL.exec(value)
-  if (!match?.[1] || !match[2]) return null
+  if (!match || match[0].length === value.length) return null
   return {
     type: "audio",
     source: {
       type: "base64",
       media_type: match[1].toLowerCase(),
-      data: match[2],
+      data: value.slice(match[0].length),
     },
   }
 }

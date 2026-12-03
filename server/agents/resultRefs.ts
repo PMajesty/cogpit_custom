@@ -79,12 +79,12 @@ function parseObject(line: string): Record<string, unknown> | null {
  * line's byte offset in the native file.
  */
 export function projectLine(format: Pick<AgentFormat, "projectResults">, line: string, address: TranscriptAddress, offset: number): string {
-  if (Buffer.byteLength(line, "utf8") < ELISION_THRESHOLD_BYTES) return line
+  const length = Buffer.byteLength(line, "utf8")
+  if (length < ELISION_THRESHOLD_BYTES) return line
   const record = parseObject(line)
   if (!record) return line
   let field = 0
   let hash: string | undefined
-  const length = Buffer.byteLength(line, "utf8")
   const visit: ResultVisitor = (value, kind) => {
     const index = field++
     const bytes = Buffer.byteLength(value, "utf8")

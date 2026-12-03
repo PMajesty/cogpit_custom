@@ -4,7 +4,7 @@ import { homedir } from "node:os"
 import { join, resolve } from "node:path"
 import { descriptorFor, isSessionUuid } from "../../shared/session/agent-descriptors"
 import { isWithinDir } from "../pathSafety"
-import { readCodexSessionIdentity, readCodexSessionMeta } from "./codexMetadata"
+import { readCodexHeaderCwd, readCodexSessionIdentity, readCodexSessionMeta } from "./codexMetadata"
 import { transcriptRootWithin, resolveCanonicalFileWithinRoot, statContainedFile } from "./containment"
 import { isCompressedTranscript, isListableTranscript, uncompressedTranscriptName } from "./transcriptFile"
 import { HEAD_BYTES } from "./transcriptHead"
@@ -169,7 +169,7 @@ export function createCodexStore(homeDir = process.env.CODEX_HOME || join(homedi
     // poll; the app-server reports its children's turns directly instead.
     agentsWroteSince: async () => false,
 
-    sessionAddress: (filePath) => addressFromTranscript(codexStore, filePath),
+    sessionAddress: (filePath) => addressFromTranscript(codexStore, filePath, readCodexHeaderCwd),
 
     transcriptPath(_dirName, sessionId) {
       const fileName = descriptor.sessionFile.name(sessionId)

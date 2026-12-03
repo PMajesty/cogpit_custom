@@ -25,12 +25,13 @@ export async function projectSessionFilesFromCatalog(
 export async function addressFromTranscript(
   store: AgentStore,
   filePath: string,
+  readHeaderCwd?: (filePath: string) => Promise<string | null>,
 ): Promise<SessionAddress | null> {
   const root = store.sessionsRoot()
   if (!root) return null
-  const meta = await store.readSessionMeta(filePath, await readTranscriptHead(filePath))
+  const cwd = await readHeaderCwd?.(filePath) ?? (await store.readSessionMeta(filePath, await readTranscriptHead(filePath))).cwd
   return {
-    dirName: store.descriptor.dirName.encode(meta.cwd || ""),
+    dirName: store.descriptor.dirName.encode(cwd || ""),
     fileName: uncompressedTranscriptName(relative(root, filePath)).split(sep).join("/"),
   }
 }

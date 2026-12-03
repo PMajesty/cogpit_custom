@@ -2,7 +2,7 @@
 import { mkdtemp, mkdir, writeFile, utimes, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { expect, it } from "vitest"
+import { expect, it, vi } from "vitest"
 import { createCodexStore } from "../../agents/codexStore"
 
 it("resolves a thread to its latest continuation and keeps a distinct fork separate", async () => {
@@ -26,5 +26,32 @@ it("resolves a thread to its latest continuation and keeps a distinct fork separ
     expect(await store.findSessionFile(root)).toBe(current)
     expect(await store.findSessionFile(alias)).toBe(current)
     expect(await store.findSessionFile(fork)).toBe(branch)
+  } finally { await rm(home, { recursive: true, force: true }) }
+})
+
+it("resolves a chat address from its own complete header and falls back for inherited or partial headers", async () => {
+  const home = await mkdtemp(join(tmpdir(), "cogpit-address-"))
+  try {
+    const directory = join(home, "sessions")
+    await mkdir(directory)
+    const file = join(directory, "rollout.jsonl")
+    const store = createCodexStore(home)
+    const full = vi.spyOn(store, "readSessionMeta")
+    const meta = { type: "session_meta", payload: { cwd: "/own" }, ordinal: 0 }
+    const expected = { dirName: store.descriptor.dirName.encode("/own"), fileName: "rollout.jsonl" }
+    await writeFile(file, JSON.stringify(meta) + "\n" + " ".repeat(100_000))
+    expect(await store.sessionAddress(file)).toEqual(expected)
+    expect(full).not.toHaveBeenCalled()
+
+    const inherited = { ...meta, ordinal: 1, payload: { cwd: "/copied", subagent_history_start_ordinal: 3 } }
+    const own = { type: "turn_context", ordinal: 3, payload: { cwd: "/own" } }
+    await writeFile(file, [inherited, own].map(record => JSON.stringify(record)).join("\n"))
+    expect(await store.sessionAddress(file)).toEqual(expected)
+    expect(full).toHaveBeenCalledTimes(1)
+
+    const invalid = JSON.stringify({ ...meta, payload: { cwd: "/wrong" } }) + " ".repeat(33_000) + "invalid"
+    await writeFile(file, invalid + "\n" + JSON.stringify(meta))
+    expect(await store.sessionAddress(file)).toEqual(expected)
+    expect(full).toHaveBeenCalledTimes(2)
   } finally { await rm(home, { recursive: true, force: true }) }
 })

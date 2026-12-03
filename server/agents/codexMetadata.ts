@@ -4,8 +4,23 @@ import { createInterface } from "node:readline"
 import { codexParentId, createCodexMetadataScan, extractCodexMetadataFromLines, scanCodexMetadata } from "../../shared/session/codex"
 import { isRecord } from "../../shared/objects"
 import { HEAD_BYTES, readHeadLines } from "./transcriptHead"
-import { isCompressedTranscript, transcriptReadStream } from "./transcriptFile"
+import { isCompressedTranscript, readTranscriptStart, transcriptReadStream } from "./transcriptFile"
 import type { SessionIdentity, SessionMeta, TranscriptHead } from "./types"
+
+/** A normal rollout's first session_meta fixes its cwd, including when the file later grows by gigabytes. */
+export async function readCodexHeaderCwd(filePath: string): Promise<string | null> {
+  const bytes = await readTranscriptStart(filePath, HEAD_BYTES)
+  const newline = bytes.indexOf(10)
+  if (newline < 0 && bytes.length === HEAD_BYTES) return null
+  const first = (newline < 0 ? bytes : bytes.subarray(0, newline)).toString("utf8")
+  let record: unknown
+  try { record = JSON.parse(first) } catch { return null }
+  if (!isRecord(record) || record.type !== "session_meta" || !isRecord(record.payload)) return null
+  const { cwd, subagent_history_start_ordinal: boundary } = record.payload
+  // With copied history, a positive ordinal below the boundary may belong to the parent.
+  if (typeof boundary === "number" && typeof record.ordinal === "number" && record.ordinal > 0 && record.ordinal < boundary) return null
+  return typeof cwd === "string" && cwd ? cwd : null
+}
 
 /**
  * Read only the small header needed to place a Codex rollout in the session

@@ -134,6 +134,14 @@ describe("parseCustomToolOutput boundaries", () => {
     ])).toEqual({ text: "Preview", images, isError: false })
   })
 
+  it("preserves multiline data URL bytes and rejects empty image bodies", () => {
+    const output = parseCustomToolOutput([
+      { type: "image_url", image_url: { url: "DATA:IMAGE/PNG;BASE64,one\r\ntwo\n" } },
+      { type: "input_image", image_url: "data:image/png;base64," },
+    ])
+    expect(output.images).toEqual([{ type: "image", source: { type: "base64", media_type: "image/png", data: "one\r\ntwo\n" } }])
+  })
+
   it.each([false, true])("reads content envelopes serialized=%s", (serialized) => {
     const envelope = {
       content: [

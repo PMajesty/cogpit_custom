@@ -4,7 +4,7 @@
  * envelope so the exit status and images the parser reads from it survive,
  * and the output copies of `exec_command_end` events no reader parses.
  */
-import { parseCustomToolOutput, parseToolEnvelope } from "./codex-tool-normalization"
+import { parseCustomToolOutput, parseToolEnvelope, toolImageDataUrl } from "./codex-tool-normalization"
 import { isPlainObject, visitField, visitJoinedText, type ResultVisitor } from "./resultProjection"
 
 const OUTPUT_ITEMS = new Set(["function_call_output", "custom_tool_call_output"])
@@ -19,11 +19,10 @@ function semantics(output: unknown): string {
 function visitImage(block: Record<string, unknown>, visit: ResultVisitor): Record<string, unknown> {
   const source = isPlainObject(block.source) ? { ...block.source } : null
   if (source) return visitField(source, "data", visit, "image") ? { ...block, source } : block
-  if (typeof block.image_url !== "string") return block
-  const match = /^(data:image\/[^;,]+;base64,)(.+)$/is.exec(block.image_url)
-  if (!match) return block
-  const next = visit(match[2]!, "image")
-  return next === match[2] ? block : { ...block, image_url: match[1] + next }
+  const image = toolImageDataUrl(block.image_url)
+  if (!image) return block
+  const next = visit(image.data, "image")
+  return next === image.data ? block : { ...block, image_url: image.prefix + next }
 }
 
 /** A block array as the parser reads it: its text parts joined without a separator into one body, its images one by one. */
