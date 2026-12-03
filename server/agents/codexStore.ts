@@ -42,7 +42,7 @@ export function createCodexStore(homeDir = process.env.CODEX_HOME || join(homedi
   /** The dated tree is `YYYY/MM/DD/<file>`; nothing legitimate sits deeper. */
   const MAX_WALK_DEPTH = 4
 
-  async function listDir(root: string, dir: string, depth: number): Promise<CatalogDirListing> {
+  async function listDir(root: string, dir: string, depth: number, requestedId?: string): Promise<CatalogDirListing> {
     let entries: Dirent[]
     try {
       entries = await readdir(dir, { withFileTypes: true })
@@ -59,6 +59,7 @@ export function createCodexStore(homeDir = process.env.CODEX_HOME || join(homedi
         continue
       }
       if (!isListableTranscript(entry.name, names)) continue
+      if (requestedId && !filePath.toLowerCase().includes(requestedId)) continue
       const stats = await statContainedFile(root, filePath)
       if (!stats) continue
       listing.files.push({
@@ -93,8 +94,12 @@ export function createCodexStore(homeDir = process.env.CODEX_HOME || join(homedi
     // compute up front. Only a whole id may match: a fragment of one would pick
     // whichever rollout the walk met first.
     if (!isSessionUuid(sessionId)) return null
-    const files = await walk()
     const id = sessionId.toLowerCase()
+    // Stat only plausible matches; a single link should not stat every chat in the account.
+    const { files } = await walkStore({
+      ...catalogSource,
+      listDir: (root, dir, depth) => listDir(root, dir, depth, id),
+    }, SESSIONS_DIR)
     const candidates = files.filter(file => file.fileName.match(/[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}/gi)?.some(value => value.toLowerCase() === id))
       .sort((a, b) => b.mtimeMs - a.mtimeMs)
     for (const file of candidates) {

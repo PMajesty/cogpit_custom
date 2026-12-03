@@ -52,6 +52,7 @@ async function readSidebar(requestedScope: string, request: number): Promise<voi
   let nextTag: string | null = null
   try {
     const response = await authFetch("/api/codex-sidebar", {
+      priority: requestedScope === currentScope ? "auto" : "high",
       headers: etag && requestedScope === currentScope ? { "If-None-Match": etag } : undefined,
     })
     if (response.status === 304) return

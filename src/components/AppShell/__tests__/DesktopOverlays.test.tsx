@@ -150,7 +150,7 @@ function makeProps(): Pick<DesktopAppShellProps, "navigation" | "project" | "chr
       onToggleProjectFiles: vi.fn(),
     },
     chrome: {
-      commandPaletteOpen: false,
+      commandPaletteOpen: true,
       onCommandPaletteOpenChange: vi.fn(),
       onFocusComposer: vi.fn(),
       onExpandAll: vi.fn(),
@@ -169,6 +169,18 @@ describe("DesktopOverlays", () => {
     clipboardWrites.length = 0
     setContexts()
     mocks.useDevices.mockReturnValue({ devices: [], activeDeviceId: "local" })
+  })
+
+  it("loads the palette on first demand, including a terminal request while the palette is closed", async () => {
+    const props = makeProps()
+    props.chrome.commandPaletteOpen = false
+    const view = render(<DesktopOverlays {...props} />)
+    expect(screen.queryByTestId("palette-devices")).toBeNull()
+
+    view.rerender(<DesktopOverlays {...props} project={{ ...props.project, launchTerminalRequest: 1 }} />)
+    expect(await screen.findByTestId("palette-devices")).toBeInTheDocument()
+    view.rerender(<DesktopOverlays {...props} />)
+    expect(screen.getByTestId("palette-devices")).toBeInTheDocument()
   })
 
   describe("? opens the keyboard shortcut reference", () => {

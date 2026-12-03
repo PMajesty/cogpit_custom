@@ -1,4 +1,4 @@
-import { lazy, useCallback, useEffect, useMemo, useState, Suspense } from "react"
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react"
 import { AgentCheckHost, openAgentCheck } from "@/components/AgentCheck/AgentCheckHost"
 import { FIND_IN_CONVERSATION_EVENT } from "@/components/ChatArea"
 import type { CommandPaletteDevice, CommandPaletteExtraAction } from "@/components/CommandPalette"
@@ -17,11 +17,11 @@ import { copyToClipboard } from "@/lib/utils"
 import { BUILT_IN_WORKSPACE_PANEL_IDS } from "@/plugins/builtInPanelIds"
 import type { DesktopAppShellProps } from "./desktopTypes"
 
-const CommandPaletteHost = lazy(() => import("@/components/CommandPaletteHost").then((module) => ({ default: module.CommandPaletteHost })))
-const ConfigDialog = lazy(() => import("@/components/ConfigDialog").then((module) => ({ default: module.ConfigDialog })))
-const KeyboardShortcutsDialog = lazy(() => import("@/components/KeyboardShortcutsDialog").then((module) => ({ default: module.KeyboardShortcutsDialog })))
-const ProjectSwitcherModal = lazy(() => import("@/components/ProjectSwitcherModal").then((module) => ({ default: module.ProjectSwitcherModal })))
-const ThemeSelectorModal = lazy(() => import("@/components/ThemeSelectorModal").then((module) => ({ default: module.ThemeSelectorModal })))
+import { CommandPaletteHost } from "@/components/CommandPaletteHost"
+import { ConfigDialog } from "@/components/ConfigDialog"
+import { KeyboardShortcutsDialog } from "@/components/KeyboardShortcutsDialog"
+import { ProjectSwitcherModal } from "@/components/ProjectSwitcherModal"
+import { ThemeSelectorModal } from "@/components/ThemeSelectorModal"
 
 type DesktopOverlaysProps = Pick<
   DesktopAppShellProps,
@@ -33,6 +33,13 @@ declare global {
     /** Opens the shortcuts dialog; the desktop app's Help menu calls it. */
     __cogpitOpenKeyboardShortcuts?: () => void
   }
+}
+
+/** Keep a dialog mounted after first use so its close effects and focus restoration run. */
+function DeferredOverlay({ requested, children }: { requested: boolean; children: ReactNode }) {
+  const [used, setUsed] = useState(requested)
+  useEffect(() => { if (requested) setUsed(true) }, [requested])
+  return requested || used ? children : null
 }
 
 export function DesktopOverlays({
@@ -119,16 +126,16 @@ export function DesktopOverlays({
       {chrome.undoDialog}
       {chrome.branchModal}
 
-      <Suspense fallback={null}>
+      <DeferredOverlay requested={config.showConfigDialog}>
         <ConfigDialog
           open={config.showConfigDialog}
           currentPath={config.claudeDir ?? ""}
           onClose={config.handleCloseConfigDialog}
           onSaved={config.handleConfigSaved}
         />
-      </Suspense>
+      </DeferredOverlay>
 
-      <Suspense fallback={null}>
+      <DeferredOverlay requested={navigation.panels.showProjectSwitcher}>
         <ProjectSwitcherModal
           open={navigation.panels.showProjectSwitcher}
           onClose={navigation.panels.handleCloseProjectSwitcher}
@@ -138,7 +145,7 @@ export function DesktopOverlays({
           currentProjectDirName={sessionSource?.dirName ?? state.pendingDirName ?? null}
           currentProjectCwd={sessionCwd ?? state.pendingCwd ?? null}
         />
-      </Suspense>
+      </DeferredOverlay>
 
       <FolderBrowserHost
         onNewSession={navigation.onStartNewSession}
@@ -146,7 +153,7 @@ export function DesktopOverlays({
         defaultAgentKind={config.defaultAgentKind}
       />
 
-      <Suspense fallback={null}>
+      <DeferredOverlay requested={navigation.panels.showThemeSelector}>
         <ThemeSelectorModal
           open={navigation.panels.showThemeSelector}
           onClose={navigation.panels.handleCloseThemeSelector}
@@ -154,9 +161,9 @@ export function DesktopOverlays({
           onSelectTheme={theme.setTheme}
           onPreviewTheme={theme.setPreview}
         />
-      </Suspense>
+      </DeferredOverlay>
 
-      <Suspense fallback={null}>
+      <DeferredOverlay requested={chrome.commandPaletteOpen || project.launchTerminalRequest > 0}>
         <CommandPaletteHost
           open={chrome.commandPaletteOpen}
           onOpenChange={chrome.onCommandPaletteOpenChange}
@@ -222,16 +229,16 @@ export function DesktopOverlays({
           onProcessStarted={project.processPanel.addProcess}
           launchTerminalRequest={project.launchTerminalRequest}
         />
-      </Suspense>
+      </DeferredOverlay>
 
       <AgentCheckHost />
 
-      <Suspense fallback={null}>
+      <DeferredOverlay requested={chrome.keyboardShortcutsOpen}>
         <KeyboardShortcutsDialog
           open={chrome.keyboardShortcutsOpen}
           onOpenChange={onKeyboardShortcutsOpenChange}
         />
-      </Suspense>
+      </DeferredOverlay>
 
       {canManageDevices && (
         <DevicesDialog
