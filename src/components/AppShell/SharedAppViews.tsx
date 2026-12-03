@@ -1,7 +1,8 @@
-import { lazy, Suspense, useState, type MutableRefObject, type ReactNode } from "react"
+import { Suspense, useState, type MutableRefObject, type ReactNode } from "react"
 import { ArrowLeft } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Dashboard } from "@/components/Dashboard"
+import { MissionHome } from "@/components/home/MissionHome"
 import { SessionBrowser } from "@/components/session-browser"
 import { Spinner } from "@/components/ui/Spinner"
 import { useAppContext } from "@/contexts/AppContext"
@@ -11,8 +12,6 @@ import type { EditionMainView } from "@/edition/contract"
 import type { PendingSessionInfo } from "@/components/session-browser/types"
 import type { useAppHandlers } from "@/hooks/useAppHandlers"
 import type { useSessionActions } from "@/hooks/useSessionActions"
-
-const MissionHome = lazy(() => import("@/components/home/MissionHome").then((module) => ({ default: module.MissionHome })))
 
 export function LazyViewFallback({ label }: { label: string }) {
   return (
