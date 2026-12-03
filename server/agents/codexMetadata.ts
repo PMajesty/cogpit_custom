@@ -1,8 +1,10 @@
+import { createHash } from "node:crypto"
+import { open } from "node:fs/promises"
 import { createInterface } from "node:readline"
-import { codexParentId, extractCodexMetadataFromLines, scanCodexMetadata } from "../../shared/session/codex"
+import { codexParentId, createCodexMetadataScan, extractCodexMetadataFromLines, scanCodexMetadata } from "../../shared/session/codex"
 import { isRecord } from "../../shared/objects"
 import { HEAD_BYTES, readHeadLines } from "./transcriptHead"
-import { transcriptReadStream } from "./transcriptFile"
+import { isCompressedTranscript, transcriptReadStream } from "./transcriptFile"
 import type { SessionIdentity, SessionMeta, TranscriptHead } from "./types"
 
 /**
@@ -56,13 +58,62 @@ async function* transcriptLines(filePath: string): AsyncGenerator<string> {
   }
 }
 
+const scans = new Map<string, { bytes: number; digest: string; scanner: ReturnType<typeof createCodexMetadataScan> }>()
+
+async function scanLargeRollout(filePath: string) {
+  if (isCompressedTranscript(filePath)) return scanCodexMetadata(() => transcriptLines(filePath))
+  const file = await open(filePath, "r")
+  try {
+    const { size } = await file.stat()
+    const previous = scans.get(filePath)
+    // Only one reader may advance a given accumulator.
+    scans.delete(filePath)
+    let hash = createHash("sha256")
+    let scanner = createCodexMetadataScan()
+    let start = 0
+    const range = (from: number, end: number) => file.createReadStream({
+      start: from, end: end - 1, autoClose: false, highWaterMark: 512 * 1024,
+    })
+    if (previous && previous.bytes <= size) {
+      // Verify all prior bytes, including edits in the middle and same-size replacements.
+      for await (const chunk of range(0, previous.bytes)) hash.update(chunk)
+      if (hash.copy().digest("hex") === previous.digest) {
+        scanner = previous.scanner
+        start = previous.bytes
+      } else hash = createHash("sha256")
+    }
+    let bytes = start
+    let terminated = start > 0
+    let firstPass = true
+    async function* lines() {
+      if (start >= size) return
+      const input = range(start, size)
+      if (firstPass) {
+        firstPass = false
+        input.on("data", (chunk: Buffer | string) => {
+          hash.update(chunk)
+          bytes += chunk.length
+          terminated = chunk[chunk.length - 1] === 10
+        })
+      }
+      yield* createInterface({ input, crlfDelay: Infinity })
+    }
+    const result = await scanner.scan(lines)
+    if (bytes === size && terminated && scanner.canResume()) {
+      scans.set(filePath, { bytes, digest: hash.digest("hex"), scanner })
+      if (scans.size > 8) scans.delete(scans.keys().next().value!)
+    }
+    return result
+  } finally { await file.close() }
+}
+
 /** A rollout's last prompt and turn count settle at the end of the file. */
 export async function readCodexSessionMeta(
   filePath: string,
   head: TranscriptHead,
 ): Promise<SessionMeta> {
   const { meta, lineCount } = head.isPartialRead
-    ? await scanCodexMetadata(() => transcriptLines(filePath))
+    ? await scanLargeRollout(filePath)
     : { meta: extractCodexMetadataFromLines(head.lines), lineCount: head.lines.length }
   return {
     ...meta,

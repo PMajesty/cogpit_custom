@@ -743,7 +743,7 @@ function extractMetadataFromRecords(records: CodexRecord[]): CodexMetadata {
 }
 
 /** Scan metadata without retaining the transcript or its parsed tool payloads. */
-export async function scanCodexMetadata(readLines: () => AsyncIterable<string>) {
+export function createCodexMetadataScan() {
   const reader = createMetadataReader()
   let own: ReturnType<typeof createMetadataReader> | undefined
   let sawMeta = false
@@ -755,36 +755,44 @@ export async function scanCodexMetadata(readLines: () => AsyncIterable<string>) 
   const isOwn = (record: CodexRecord) =>
     startOrdinal === undefined || typeof record.ordinal !== "number" || record.ordinal <= 0 || record.ordinal >= startOrdinal
 
-  for await (const line of readLines()) {
-    if (!line) continue
-    lineCount++
-    const record = safeParseLine(line)
-    if (!isCodexRecord(record)) continue
-    if (!sawMeta && record.type === "session_meta") {
-      sawMeta = true
-      const start = record.payload?.subagent_history_start_ordinal
-      if (typeof start === "number") {
-        startOrdinal = start
-        if (!sawEarlierRecord) own = createMetadataReader()
-        if (typeof record.rolloutLastOrdinal === "number") maxOrdinal = Math.max(maxOrdinal, record.rolloutLastOrdinal)
+  async function scan(readLines: () => AsyncIterable<string>) {
+    for await (const line of readLines()) {
+      if (!line) continue
+      lineCount++
+      const record = safeParseLine(line)
+      if (!isCodexRecord(record)) continue
+      if (!sawMeta && record.type === "session_meta") {
+        sawMeta = true
+        const start = record.payload?.subagent_history_start_ordinal
+        if (typeof start === "number") {
+          startOrdinal = start
+          if (!sawEarlierRecord) own = createMetadataReader()
+          if (typeof record.rolloutLastOrdinal === "number") maxOrdinal = Math.max(maxOrdinal, record.rolloutLastOrdinal)
+        }
+      }
+      sawEarlierRecord = true
+      if (typeof record.ordinal === "number") maxOrdinal = Math.max(maxOrdinal, record.ordinal)
+      reader.add(record)
+      if (own && isOwn(record)) own.add(record)
+    }
+
+    if (startOrdinal === undefined || maxOrdinal < startOrdinal) return { meta: reader.result(), lineCount }
+    if (!own) {
+      // Older files can put valid records before session_meta. Re-read only that layout.
+      own = createMetadataReader()
+      for await (const line of readLines()) {
+        const record = safeParseLine(line)
+        if (isCodexRecord(record) && isOwn(record)) own.add(record)
       }
     }
-    sawEarlierRecord = true
-    if (typeof record.ordinal === "number") maxOrdinal = Math.max(maxOrdinal, record.ordinal)
-    reader.add(record)
-    if (own && isOwn(record)) own.add(record)
+    return { meta: own.result(), lineCount }
   }
 
-  if (startOrdinal === undefined || maxOrdinal < startOrdinal) return { meta: reader.result(), lineCount }
-  if (!own) {
-    // Older files can put valid records before session_meta. Re-read only that layout.
-    own = createMetadataReader()
-    for await (const line of readLines()) {
-      const record = safeParseLine(line)
-      if (isCodexRecord(record) && isOwn(record)) own.add(record)
-    }
-  }
-  return { meta: own.result(), lineCount }
+  return { scan, canResume: () => sawMeta && startOrdinal === undefined }
+}
+
+export function scanCodexMetadata(readLines: () => AsyncIterable<string>) {
+  return createCodexMetadataScan().scan(readLines)
 }
 
 export function isCodexSessionText(jsonlText: string): boolean {

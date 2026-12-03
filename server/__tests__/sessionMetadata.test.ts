@@ -1,9 +1,9 @@
 // @vitest-environment node
 import { describe, it, expect, afterEach } from "vitest"
-import { writeFile, rm, mkdtemp } from "node:fs/promises"
+import { appendFile, readFile, writeFile, rm, mkdtemp } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { readCodexSessionIdentity } from "../agents/codexMetadata"
+import { readCodexSessionIdentity, readCodexSessionMeta } from "../agents/codexMetadata"
 import { readCopilotSessionIdentity } from "../agents/copilotMetadata"
 import {
   getSessionMeta,
@@ -742,4 +742,31 @@ describe("searchSessionMessages over raw bytes", () => {
     ])
     await expect(searchSessionMessages(filePath, "Needle")).resolves.toBe("the needle is here")
   })
+})
+
+it("retains exact rollout metadata across appends, a middle rewrite, truncation and a partial last line", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "cogpit-scan-"))
+  const file = join(dir, "rollout.jsonl")
+  const meta = JSON.stringify({ type: "session_meta", payload: { id: "session", cwd: "/tmp" } }) + "\n"
+  const prompt = (text: string) => JSON.stringify({ type: "response_item", payload: { type: "message", role: "user", content: [{ type: "input_text", text }] } })
+  const check = async () => {
+    const lines = (await readFile(file, "utf8")).split("\n").filter(Boolean)
+    const head = { lines, size: 0, isPartialRead: false }
+    const expected = await readCodexSessionMeta(file, head)
+    const actual = await readCodexSessionMeta(file, { ...head, isPartialRead: true })
+    expect(actual).toEqual(expected)
+  }
+  try {
+    await writeFile(file, meta + prompt("old") + "\n")
+    await check()
+    await appendFile(file, prompt("second") + "\n")
+    await check()
+    await writeFile(file, meta + prompt("new") + "\n" + prompt("second") + "\n" + prompt("third") + "\n")
+    await check()
+    await writeFile(file, meta + prompt("split").slice(0, -2))
+    await check()
+    await appendFile(file, prompt("split").slice(-2) + "\n")
+    await check()
+    await Promise.all([check(), check()])
+  } finally { await rm(dir, { recursive: true, force: true }) }
 })

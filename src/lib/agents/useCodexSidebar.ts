@@ -31,6 +31,7 @@ const scope = () => JSON.stringify([getActiveDeviceScope(), getActiveIdentity()]
 let currentScope = ""
 let etag: string | null = null
 let latestRequest = 0
+let pollingScope = ""
 let users = 0
 let timer: ReturnType<typeof setInterval> | undefined
 const listeners = new Set<() => void>()
@@ -64,8 +65,14 @@ export function useCodexSidebar(): CodexSidebarData | null {
   const activeScope = scope()
   const data = useSyncExternalStore(subscribe, () => currentScope === activeScope ? current : null)
   useEffect(() => {
-    void refresh()
-    if (users++ === 0) timer = setInterval(() => { if (!document.hidden) void refresh() }, 5000)
+    if (users++ === 0) {
+      timer = setInterval(() => { if (!document.hidden) void refresh() }, 5000)
+      pollingScope = ""
+    }
+    if (pollingScope !== activeScope) {
+      pollingScope = activeScope
+      void refresh()
+    }
     return () => { if (--users === 0) clearInterval(timer) }
   }, [activeScope])
   return data
