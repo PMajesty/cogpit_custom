@@ -7,7 +7,7 @@
  * naming the CLI itself.
  */
 import { query, type Options, type Query, type SDKUserMessage } from "@anthropic-ai/claude-agent-sdk"
-import { claudeLaunchOptions } from "./claudeExecutable"
+import { claudeControlLaunchOptions } from "./claudeExecutable"
 
 // The SDK warns on every query that bypass mode and allow rules shadow
 // canUseTool. Cogpit registers it anyway, because AskUserQuestion answers
@@ -32,7 +32,7 @@ export async function withControlQuery<T>(
   const q = query({
     // eslint-disable-next-line require-yield
     prompt: (async function* (): AsyncGenerator<SDKUserMessage> { await new Promise(() => {}) })(),
-    options: { ...options, abortController: abort, ...claudeLaunchOptions() },
+    options: { ...options, abortController: abort, ...await claudeControlLaunchOptions() },
   })
   try {
     return await use(q)

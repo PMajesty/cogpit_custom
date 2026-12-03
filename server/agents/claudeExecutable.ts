@@ -57,7 +57,7 @@ export interface NpmProbeEnvironment {
 
 function realIsFile(path: string): boolean {
   try {
-    return statSync(path).isFile()
+    return statSync(path, { throwIfNoEntry: false })?.isFile() === true
   } catch {
     return false
   }
@@ -133,11 +133,13 @@ function findInstalledClaude(): string | undefined {
 export function discoverClaudeExecutables(
   resolveModule: (id: string) => string,
   probes: DiscoveryProbes = {},
+  source?: ExecutableChoice["source"],
 ): ClaudeExecutables {
+  const automatic = source === undefined || source === "auto"
   return {
-    installed: (probes.findOnPath ?? findInstalledClaude)(),
-    npm: (probes.findNpm ?? findNpmClaude)(),
-    bundled: findBundledClaude(resolveModule),
+    installed: automatic || source === "path" ? (probes.findOnPath ?? findInstalledClaude)() : undefined,
+    npm: source === undefined || source === "npm" ? (probes.findNpm ?? findNpmClaude)() : undefined,
+    bundled: automatic || source === "bundled" ? findBundledClaude(resolveModule) : undefined,
   }
 }
 
@@ -160,6 +162,7 @@ function readCliVersionSync(binPath: string): number[] | undefined {
       encoding: "utf-8",
       timeout: VERSION_TIMEOUT_MS,
       stdio: ["ignore", "pipe", "ignore"],
+      windowsHide: true,
     }))
   } catch {
     return undefined
@@ -186,15 +189,14 @@ function chooseAutomatically(
   const bundled = found.bundled ? { source: "bundled" as const, path: found.bundled } : undefined
   if (!found.installed) return bundled
   const installed = { source: "path" as const, path: found.installed }
+  if (!bundled) return installed
 
   const installedVersion = readVersion(found.installed)
-  // Without a version there is nothing to compare, so only reach for the
-  // bundled copy when one exists; otherwise the installed CLI is all there is.
-  if (!installedVersion) return bundled ?? installed
+  if (!installedVersion) return bundled
 
   // Never downgrade: a CLI older than the one the SDK was built against can
   // break the control protocol, not just the model list.
-  const bundledVersion = bundled ? readVersion(bundled.path) : undefined
+  const bundledVersion = readVersion(bundled.path)
   if (bundledVersion && !isAtLeast(installedVersion, bundledVersion)) return bundled
   return installed
 }
@@ -233,6 +235,7 @@ interface Resolution {
   resolved: ResolvedClaudeExecutable | undefined
   version?: number[] | null
 }
+type ClaudeLaunchOptions = Pick<Options, "pathToClaudeCodeExecutable" | "mcpServersDelivery">
 
 let memo: Resolution | undefined
 
@@ -245,7 +248,7 @@ function currentResolution(): Resolution {
       if (!versions.has(path)) versions.set(path, readCliVersionSync(path))
       return versions.get(path)
     }
-    const resolved = chooseClaudeExecutable(choice, discoverClaudeExecutables(resolveModule), readVersion)
+    const resolved = chooseClaudeExecutable(choice, discoverClaudeExecutables(resolveModule, {}, choice.source), readVersion)
     memo = { key, resolved, ...(resolved && versions.has(resolved.path) && { version: versions.get(resolved.path) ?? null }) }
   }
   return memo
@@ -275,10 +278,16 @@ export const INITIALIZE_MCP_DELIVERY_VERSION = [2, 1, 326]
  * choice whenever the binary is new enough. With nothing resolved the SDK runs
  * its own bundled copy, which always is.
  */
-export function claudeLaunchOptions(): Pick<Options, "pathToClaudeCodeExecutable" | "mcpServersDelivery"> {
+export function claudeLaunchOptions(): ClaudeLaunchOptions {
   const resolution = currentResolution()
+  if (resolution.resolved && resolution.version === undefined) {
+    resolution.version = readCliVersionSync(resolution.resolved.path) ?? null
+  }
+  return launchOptions(resolution)
+}
+
+function launchOptions(resolution: Resolution): ClaudeLaunchOptions {
   const { resolved } = resolution
-  if (resolved && resolution.version === undefined) resolution.version = readCliVersionSync(resolved.path) ?? null
   const version = resolution.version
   const initialize = !resolved || (version != null && isAtLeast(version, INITIALIZE_MCP_DELIVERY_VERSION))
   return { pathToClaudeCodeExecutable: resolved?.path, mcpServersDelivery: initialize ? "initialize" : "argv" }
@@ -295,8 +304,13 @@ export async function refreshClaudeExecutable(): Promise<{
   resolved: ResolvedClaudeExecutable | undefined
 }> {
   const choice = configuredChoice()
+  const { resolved } = await freshResolution(choice)
+  return { choice, resolved }
+}
+
+async function freshResolution(choice: ExecutableChoice): Promise<Resolution> {
   const key = JSON.stringify(choice)
-  const found = discoverClaudeExecutables(resolveModule)
+  const found = discoverClaudeExecutables(resolveModule, {}, choice.source)
   // Only the automatic choice compares versions.
   const compared = choice.source === "auto" ? [found.installed, found.bundled] : []
   const versions = new Map(await Promise.all(
@@ -306,10 +320,30 @@ export async function refreshClaudeExecutable(): Promise<{
   ))
   const resolved = chooseClaudeExecutable(choice, found, (path) => versions.get(path))
   // A setting saved while the probes ran makes this answer stale; the memo resolves that one itself.
-  if (JSON.stringify(configuredChoice()) === key) {
-    memo = { key, resolved, ...(resolved && versions.has(resolved.path) && { version: versions.get(resolved.path) ?? null }) }
-  }
-  return { choice, resolved }
+  const resolution = { key, resolved, ...(resolved && versions.has(resolved.path) && { version: versions.get(resolved.path) ?? null }) }
+  if (JSON.stringify(configuredChoice()) === key) memo = resolution
+  return resolution
+}
+
+const pendingOptions = new Map<string, Promise<ClaudeLaunchOptions>>()
+
+/** Account and model queries share their probe without stalling unrelated chat requests. */
+export function claudeControlLaunchOptions(): Promise<ClaudeLaunchOptions> {
+  const choice = configuredChoice()
+  const key = JSON.stringify(choice)
+  const known = memo?.key === key && memo.resolved ? memo : undefined
+  if (known && known.version !== undefined) return Promise.resolve(launchOptions(known))
+  const pending = pendingOptions.get(key)
+  if (pending) return pending
+  const probe = (async () => {
+    const resolution = known ?? await freshResolution(choice)
+    if (resolution.resolved && resolution.version === undefined) {
+      resolution.version = await readCliVersion(resolution.resolved.path) ?? null
+    }
+    return launchOptions(resolution)
+  })().finally(() => pendingOptions.delete(key))
+  pendingOptions.set(key, probe)
+  return probe
 }
 
 /**

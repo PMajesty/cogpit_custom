@@ -68,7 +68,7 @@ async function fetchMe(
   signal: AbortSignal,
 ): Promise<MeResponse | null> {
   try {
-    const res = await fetcher("/api/me", { signal })
+    const res = await fetcher("/api/me", { signal, priority: "high" })
     if (!res.ok) return null
     return withBrowserCapability(await res.json() as MeResponse)
   } catch {

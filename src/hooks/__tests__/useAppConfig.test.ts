@@ -393,6 +393,7 @@ describe("useAppConfig", () => {
         "/api/network-info",
         expect.objectContaining({ signal: expect.any(AbortSignal) }),
       )
+      expect(mockHubFetch).toHaveBeenCalledTimes(1)
       const authTouchedNetwork = mockAuthFetch.mock.calls.some(([input]) => {
         const url = typeof input === "string" ? input : String(input)
         return url.includes("/api/network-info")

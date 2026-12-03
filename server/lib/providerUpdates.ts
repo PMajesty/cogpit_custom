@@ -270,7 +270,7 @@ async function probeProvider(descriptor: AgentDescriptor): Promise<ProviderUpdat
     displayName: descriptor.displayName,
     packageName: descriptor.cli.packageName,
     installCommand: descriptor.cli.install?.command(process.platform) ?? null,
-    signInCommand: agentSignInCommand(descriptor.kind),
+    signInCommand: agentSignInCommand(descriptor.kind, null, executable),
     binaryPath: paths[0] ?? null,
     checkedAt: new Date().toISOString(),
   }

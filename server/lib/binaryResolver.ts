@@ -50,7 +50,7 @@ function probeExecutable(env: ResolveEnvironment): (candidate: string) => boolea
     // launchability comes from the extension, not from a permission bit.
     return (candidate) => {
       try {
-        return statSync(candidate).isFile()
+        return statSync(candidate, { throwIfNoEntry: false })?.isFile() === true
       } catch {
         return false
       }
@@ -88,7 +88,7 @@ export function hasExecutableExtension(fileName: string, env: NodeJS.ProcessEnv 
 /** Whether `path` is a file this OS would run: an execute bit on POSIX, existence on Windows. */
 export function isExecutableFile(path: string, env: ResolveEnvironment = {}): boolean {
   try {
-    if (!statSync(path).isFile()) return false
+    if (!statSync(path, { throwIfNoEntry: false })?.isFile()) return false
   } catch {
     return false
   }
@@ -124,7 +124,7 @@ export function findExecutableOnPath(binName: string, options: FindOptions = {})
     }
   }
 
-  for (const dir of dirs) {
+  for (const dir of new Set(dirs)) {
     if (!dir && !explicitPath) continue
     for (const name of names) {
       const candidate = explicitPath ? path.resolve(name) : path.join(dir, name)

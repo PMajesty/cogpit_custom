@@ -13,7 +13,7 @@ interface SignInTarget {
   env: Record<string, string>
 }
 
-function targetFor(kind: AgentKind, instance: ProviderInstance | null, found?: SpawnedExecutable): SignInTarget | null {
+function targetFor(kind: AgentKind, instance: ProviderInstance | null, found?: SpawnedExecutable | null): SignInTarget | null {
   const { binName, cli } = descriptorFor(kind)
   if (!cli.signIn) return null
   return {
@@ -59,8 +59,8 @@ function commandLine(target: SignInTarget, platform: NodeJS.Platform = process.p
 }
 
 /** The sign-in as a command to copy, for where Cogpit cannot open a terminal. */
-export function agentSignInCommand(kind: AgentKind, instanceId?: string | null): string | null {
-  const target = targetFor(kind, instanceId ? providerInstance(instanceId) : null)
+export function agentSignInCommand(kind: AgentKind, instanceId?: string | null, found?: SpawnedExecutable | null): string | null {
+  const target = targetFor(kind, instanceId ? providerInstance(instanceId) : null, found)
   return target && commandLine(target)
 }
 

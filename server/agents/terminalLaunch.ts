@@ -20,11 +20,12 @@ export interface AgentTerminalLaunch {
  * name: Cogpit's bundled copy, or the executable an instance was given. Null
  * when nothing was found.
  */
-export function accountBinary(kind: AgentKind, instance: ProviderInstance | null, found?: SpawnedExecutable): SpawnedExecutable | null {
+export function accountBinary(kind: AgentKind, instance: ProviderInstance | null, found?: SpawnedExecutable | null): SpawnedExecutable | null {
   if (instance && instance.agent !== kind) {
     throw new AgentRuntimeError(409, "INSTANCE_MISMATCH", "This account belongs to a different agent")
   }
-  return instance?.executable ? { path: instance.executable, source: "custom" } : (found ?? spawnedExecutableFor(kind))
+  if (instance?.executable) return { path: instance.executable, source: "custom" }
+  return found === undefined ? spawnedExecutableFor(kind) : found
 }
 
 /** `args` for `binary`, or for the CLI's name when nothing was found, as cogpit-core spawns them. */

@@ -13,6 +13,7 @@ import {
   __resetServerHelloForTest,
 } from "@/lib/auth"
 import { onGate } from "@/lib/gateEvents"
+import { knownSignIn } from "@/lib/serverSignIn"
 import { GATE_HEADER } from "../../../shared/contracts/identity"
 import { SESSION_ACCESS_CHANGED_EVENT, SESSION_ACCESS_LOST_EVENT } from "@/lib/sessionAccessEvents"
 
@@ -43,6 +44,25 @@ describe("auth", () => {
   afterEach(() => setHostname("localhost"))
 
   describe("getServerHello", () => {
+    it("uses the page's early request once and keeps a newer sign-in refresh authoritative", async () => {
+      let finish!: (response: Response) => void
+      window.__cogpitPublicHello = new Promise(resolve => { finish = resolve })
+      const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+        Response.json({ edition: "team", signIn: "account" }),
+      )
+      const first = getServerHello()
+      expect(getServerHello()).toBe(first)
+      expect(fetchSpy).not.toHaveBeenCalled()
+      expect(window.__cogpitPublicHello).toBeUndefined()
+      const latest = refreshServerHello()
+      await latest
+      finish(Response.json({ edition: "personal", signIn: "password" }))
+      await expect(first).resolves.toMatchObject({ signIn: "account" })
+      expect(getServerHello()).toBe(latest)
+      expect(knownSignIn()).toBe("account")
+      expect(fetchSpy).toHaveBeenCalledOnce()
+    })
+
     it("reports account sign-in and its open setup from the same cached probe", async () => {
       const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
         new Response(JSON.stringify({ edition: "team", signIn: "account", setupRequired: true }), { status: 200 }),

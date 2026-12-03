@@ -133,8 +133,8 @@ export function useAppConfig(): AppConfig {
     return () => window.removeEventListener("cogpit-auth-changed", handler)
   }, [])
 
-  // Fetch network info when claudeDir changes
-  useEffect(() => { refreshNetwork() }, [claudeDir, refreshNetwork])
+  // The hub's network address is independent of the provider directory loaded at startup.
+  useEffect(() => { void refreshNetwork() }, [fetchKey, refreshNetwork])
 
   const handleCloseConfigDialog = useCallback(() => setShowConfigDialog(false), [])
 
@@ -142,13 +142,13 @@ export function useAppConfig(): AppConfig {
     setShowConfigDialog(false)
     if (newPath !== claudeDir) {
       setClaudeDir(newPath)
+      void refreshNetwork()
       window.location.reload()
       return
     }
     // Re-read the config so preference changes (editor routing, provider mode)
     // take effect without a reload.
     setFetchKey((key) => key + 1)
-    refreshNetwork()
   }, [claudeDir, refreshNetwork])
 
   const openConfigDialog = useCallback(() => setShowConfigDialog(true), [])

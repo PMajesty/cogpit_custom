@@ -4,6 +4,7 @@ import { withBase } from "./device"
 import { announceGate } from "./gateEvents"
 import { announceRefusal } from "./sessionAccessEvents"
 import { knownSignIn, rememberSignIn } from "./serverSignIn"
+import { requestPublicHello } from "./publicHello"
 import { MINT_FAILURE_CODES } from "../../shared/contracts/hub"
 import { isCogpitEdition, type CogpitEdition, type SignInMode } from "../../shared/contracts/identity"
 
@@ -50,18 +51,14 @@ const PERSONAL_HELLO: ServerHello = { edition: "personal", signIn: "password", s
 
 let helloPromise: Promise<ServerHello> | null = null
 
-function probeServerHello(): Promise<ServerHello> {
-  return fetch("/api/hello", {
-    method: "GET",
-    credentials: "same-origin",
-    cache: "no-store",
-    headers: { "X-Cogpit-Client": "1" },
-  })
+function probeServerHello(response: Promise<Response | null> = requestPublicHello()): Promise<ServerHello> {
+  const pending: Promise<ServerHello> = response
     .then(async (res) => {
-      if (!res.ok) throw new Error(`Hello handshake failed (${res.status})`)
+      if (!res?.ok) throw new Error("Hello handshake failed")
       const data = await res.json() as { edition?: unknown; signIn?: unknown; setupRequired?: unknown }
+      if (helloPromise && helloPromise !== pending) return helloPromise
       const signIn: SignInMode = data.signIn === "account" ? "account" : "password"
-      rememberSignIn(signIn)
+      if (helloPromise === pending) rememberSignIn(signIn)
       return {
         edition: isCogpitEdition(data.edition) ? data.edition : "personal",
         signIn,
@@ -69,9 +66,11 @@ function probeServerHello(): Promise<ServerHello> {
       }
     })
     .catch(() => {
-      helloPromise = null
+      if (helloPromise && helloPromise !== pending) return helloPromise
+      if (helloPromise === pending) helloPromise = null
       return PERSONAL_HELLO
     })
+  return pending
 }
 
 /**
@@ -82,7 +81,11 @@ function probeServerHello(): Promise<ServerHello> {
  * personal (the no-op path) without being cached so the next caller retries.
  */
 export function getServerHello(): Promise<ServerHello> {
-  helloPromise ??= probeServerHello()
+  if (!helloPromise) {
+    const early = typeof window !== "undefined" ? window.__cogpitPublicHello : undefined
+    if (typeof window !== "undefined") delete window.__cogpitPublicHello
+    helloPromise = probeServerHello(early)
+  }
   return helloPromise
 }
 
@@ -92,6 +95,7 @@ export function getServerHello(): Promise<ServerHello> {
  * cached answer must be discarded rather than trusted for the session.
  */
 export function refreshServerHello(): Promise<ServerHello> {
+  if (typeof window !== "undefined") delete window.__cogpitPublicHello
   helloPromise = probeServerHello()
   return helloPromise
 }

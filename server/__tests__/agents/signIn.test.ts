@@ -123,6 +123,12 @@ describe("sign-in commands to copy", () => {
     expect(posix.endsWith(`'${join(home, "claude").replace(/'/g, "'\\''")}' auth login`)).toBe(true)
   })
 
+  it("reuses a provider probe even when it found no binary", () => {
+    mocks.spawned.mockClear()
+    expect(agentSignInCommand("claude", null, null)).toBe("claude auth login")
+    expect(mocks.spawned).not.toHaveBeenCalled()
+  })
+
   it("names a binary found on PATH the short way, and gives the agent check the same command", () => {
     mocks.spawned.mockReturnValue({ path: "/usr/local/bin/claude", source: "path" })
     expect(onPlatform("darwin", () => agentSignInCommand("claude"))).toBe("claude auth login")

@@ -36,6 +36,7 @@ export function runCli(
     const resolved = resolveAgentCommand(executable, [...args])
     const child = spawn(resolved.command, resolved.args, {
       stdio: ["ignore", "pipe", "pipe"],
+      windowsHide: true,
       ...resolved.spawnOptions,
     })
     let stdout = ""

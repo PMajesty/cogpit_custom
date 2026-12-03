@@ -14,7 +14,12 @@ vi.mock("node:child_process", async (importOriginal) => ({
   }),
 }))
 
-import { claudeLaunchOptions, INITIALIZE_MCP_DELIVERY_VERSION } from "../../agents/claudeExecutable"
+vi.mock("../../lib/cliProcess", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../lib/cliProcess")>()),
+  runCli: vi.fn(),
+}))
+import { runCli, type CliRunResult } from "../../lib/cliProcess"
+import { claudeControlLaunchOptions, claudeLaunchOptions, INITIALIZE_MCP_DELIVERY_VERSION } from "../../agents/claudeExecutable"
 
 function launchWith(path: string, version: string | null) {
   mocks.path = path
@@ -39,6 +44,19 @@ describe("claudeLaunchOptions", () => {
     launchWith("/opt/once/claude", "2.1.326")
     claudeLaunchOptions()
     expect(execFileSync).toHaveBeenCalledOnce()
+  })
+
+  it("shares a pending control probe and keeps its result with the selected binary", async () => {
+    let finish!: (value: CliRunResult) => void
+    vi.mocked(runCli).mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+    mocks.path = "/opt/slow/claude"
+    const first = claudeControlLaunchOptions()
+    expect(claudeControlLaunchOptions()).toBe(first)
+    await vi.waitFor(() => expect(runCli).toHaveBeenCalledOnce())
+    const other = launchWith("/opt/switched/claude", "2.1.326")
+    finish({ code: 0, stdout: "2.1.306", stderr: "", timedOut: false })
+    expect(await first).toEqual({ pathToClaudeCodeExecutable: "/opt/slow/claude", mcpServersDelivery: "argv" })
+    expect(await claudeControlLaunchOptions()).toEqual(other)
   })
 
   it("names the release the installed Agent SDK bundles", () => {
