@@ -37,7 +37,7 @@ import { foldCrewRows, memberStatus, type CrewPendingInput } from "./crew"
 import { AttentionStrip } from "./AttentionStrip"
 import { LiveSessionsFeedback, SessionListOptions, SessionSearchField } from "./LiveSessionsChrome"
 import { SessionCardList, type SessionListSharedProps } from "./SessionCardList"
-import { NativeProjectList, nativeSidebarSessions, useNativeSidebar, useChatPins } from "@/lib/agents/nativeNavigation"
+import { NativeProjectList, nativeSidebarSessions, useNativeSidebarSnapshot, useChatPins } from "@/lib/agents/nativeNavigation"
 import { ProjectScopePicker } from "./ProjectScopePicker"
 import { NewSessionButton } from "./NewSessionButton"
 import { mergeSessions, projectScopeOptions, scopeSessions } from "./projectScope"
@@ -111,7 +111,15 @@ export const LiveSessions = memo(function LiveSessions({ activeSessionKey, onSel
   const [searchOpen, setSearchOpen] = useState(false)
   const searchToggleRef = useRef<HTMLButtonElement>(null)
   const [newSessionPickerOpen, setNewSessionPickerOpen] = useState(false)
-  const nativeSidebar = useNativeSidebar()
+  const nativeSidebar = useNativeSidebarSnapshot()
+  const lookupPending = nativeSidebar === undefined
+  const [useInventoryFallback, setUseInventoryFallback] = useState(false)
+  useEffect(() => {
+    if (!lookupPending) return
+    // A slow device can still use the ordinary inventory while its project lookup finishes.
+    const timer = setTimeout(() => setUseInventoryFallback(true), 600)
+    return () => clearTimeout(timer)
+  }, [lookupPending])
   // Which project the sidebar is focused on; null lists every project. Kept
   // per device, since projects differ between devices and DeviceRoot remounts
   // on a device change.
@@ -127,6 +135,7 @@ export const LiveSessions = memo(function LiveSessions({ activeSessionKey, onSel
   )
   const groupCrewsPreferred = groupCrewsSetting !== false
   const searching = Boolean(searchQuery.trim())
+  const holdLayout = lookupPending && !useInventoryFallback && !searching && !pendingSession && !fetchError
   const searchShown = searchOpen || searching
   function closeSearch(): void {
     setSearchQuery("")
@@ -380,7 +389,7 @@ export const LiveSessions = memo(function LiveSessions({ activeSessionKey, onSel
     ? { onNewSession, onNewFolder, defaultAgentKind }
     : null
 
-  const pins = useChatPins(nativeSidebar)
+  const pins = useChatPins(nativeSidebar ?? null)
   const sessionListProps: SessionListSharedProps = {
     activeSessionKey,
     procBySession,
@@ -422,7 +431,7 @@ export const LiveSessions = memo(function LiveSessions({ activeSessionKey, onSel
   return (
     <div className="flex h-full min-h-0 flex-col" onKeyDown={searching ? handleSearchKeyDown : undefined}>
       <ProjectScopePicker
-        nativeNavigation={Boolean(nativeSidebar)}
+        nativeNavigation={holdLayout || Boolean(nativeSidebar)}
         className={cn(!isMobile && "electron-drag window-inset-start")}
         options={scopeOptions}
         value={projectScope}
@@ -493,11 +502,11 @@ export const LiveSessions = memo(function LiveSessions({ activeSessionKey, onSel
         <div className="flex flex-col gap-4 p-2">
           <LiveSessionsFeedback
             fetchError={pullRequestResults.error ?? fetchError}
-            showEmpty={!conversationSearch.response?.results.length && nativeSessions.length === 0 && !(pendingSession && showPendingSession)
+            showEmpty={!holdLayout && !conversationSearch.response?.results.length && nativeSessions.length === 0 && !(pendingSession && showPendingSession)
               && !loading && !pullRequestResults.loading && !fetchError && !pullRequestResults.error}
             searching={searching}
-            loading={loading || pullRequestResults.loading}
-            sessionCount={pullRequestResults.active ? filteredSessions.length : visibleSessions.length}
+            loading={holdLayout || loading || pullRequestResults.loading}
+            sessionCount={holdLayout ? 0 : pullRequestResults.active ? filteredSessions.length : visibleSessions.length}
             hiddenArchivedCount={hiddenArchivedCount}
             focusedProject={focusedProjectLabel}
             onShowAllProjects={() => setProjectScope(null)}
@@ -510,7 +519,7 @@ export const LiveSessions = memo(function LiveSessions({ activeSessionKey, onSel
             onRetry={pullRequestResults.error ? pullRequestResults.refresh : fetchData}
           />
 
-          {showAttentionStrip && !nativeSidebar && (
+          {showAttentionStrip && !holdLayout && !nativeSidebar && (
             <AttentionStrip
               groups={attention}
               activeSessionKey={activeSessionKey}
@@ -525,7 +534,7 @@ export const LiveSessions = memo(function LiveSessions({ activeSessionKey, onSel
             />
           )}
 
-          {nativeSidebar && projectScope === null && !searching ? <NativeProjectList {...sessionListProps} data={nativeSidebar} sessions={nativeSessions} groupCrews={groupCrews} memberStatusOf={memberStatusOf} canAddProjects={canStartGeneralChat} onNewFolder={onNewFolder} onGeneralChat={sessionStarts && canStartGeneralChat ? startGeneralChat : undefined} /> : <SessionCardList
+          {!holdLayout && (nativeSidebar && projectScope === null && !searching ? <NativeProjectList {...sessionListProps} data={nativeSidebar} sessions={nativeSessions} groupCrews={groupCrews} memberStatusOf={memberStatusOf} canAddProjects={canStartGeneralChat} onNewFolder={onNewFolder} onGeneralChat={sessionStarts && canStartGeneralChat ? startGeneralChat : undefined} /> : <SessionCardList
             {...sessionListProps}
             sessions={nativeSessions}
             pendingSession={showPendingSession ? pendingSession : null}
@@ -540,7 +549,7 @@ export const LiveSessions = memo(function LiveSessions({ activeSessionKey, onSel
               loading: older.loading,
               load: older.load,
             }}
-          />}
+          />)}
 
           <ConversationSearchResults response={conversationSearch.response} onSelectSession={onSelectSession} onOpenQuoteSource={onOpenQuoteSource} />
           {nativeSidebar && <>

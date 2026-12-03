@@ -27,7 +27,8 @@ import type { CodexSidebarData } from "../../../../shared/session/codex-sidebar"
 
 vi.mock("@/lib/agents/nativeNavigation", async (original) => ({
   ...await original<Record<string, unknown>>(),
-  useNativeSidebar: () => mocks.nativeSidebar,
+  useNativeSidebar: () => mocks.nativeSidebar ?? null,
+  useNativeSidebarSnapshot: () => mocks.nativeSidebar,
 }))
 
 /**
@@ -49,7 +50,7 @@ const mocks = vi.hoisted(() => ({
   renameProject: vi.fn(),
   renameSession: vi.fn(),
   setCollapsedGroups: vi.fn(),
-  nativeSidebar: null as CodexSidebarData | null,
+  nativeSidebar: null as CodexSidebarData | null | undefined,
   projectScope: null as string | null,
   setProjectScope: vi.fn(),
   showArchived: false,
@@ -273,6 +274,21 @@ afterEach(() => {
 })
 
 describe("LiveSessions committed-state synchronization", () => {
+  it("keeps the chat header steady during native discovery and releases usable inventory on a slow device", async () => {
+    vi.useFakeTimers()
+    try {
+      mocks.nativeSidebar = undefined
+      writeCachedList(sessionListCacheKeys.activeSessions, [session("cached")])
+      renderLive(<LiveSessions activeSessionKey={null} onSelectSession={vi.fn()} />)
+      expect(screen.getByLabelText("Loading sessions")).toBeInTheDocument()
+      expect(screen.queryByTestId("card-cached")).not.toBeInTheDocument()
+      await act(async () => { await vi.advanceTimersByTimeAsync(600) })
+      expect(screen.getByTestId("card-cached")).toBeInTheDocument()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it("keeps a standalone chat under Chats when an old project scope is stored", () => {
     const id = "00000000-0000-4000-8000-000000000001"
     const fileName = `rollout-${id}.jsonl`

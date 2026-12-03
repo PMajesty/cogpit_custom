@@ -12,15 +12,17 @@ export function useChatPins(data: CodexSidebarData | null) {
   const [choices, setChoices] = useLocalStorage<Record<string, boolean>>(useDeviceScopedKey("chat-pin-choices"), {})
   return useMemo(() => {
     const idOf = (s: ActiveSessionInfo) => (data && canonicalThreadId(s.fileName, data)) ?? s.sessionId
-    const imported = (id: string) => data?.pinned.includes(id) ?? false
+    const imported = new Set(data?.pinned)
+    const hasPins = imported.size > 0 || Object.keys(choices).length > 0
     return {
       isPinned(s: ActiveSessionInfo) {
+        if (!hasPins) return false
         const id = idOf(s)
-        return choices[id] ?? imported(id)
+        return choices[id] ?? imported.has(id)
       },
       onTogglePin(s: ActiveSessionInfo) {
         const id = idOf(s)
-        setChoices(current => ({ ...current, [id]: !(current[id] ?? imported(id)) }))
+        setChoices(current => ({ ...current, [id]: !(current[id] ?? imported.has(id)) }))
       },
     }
   }, [choices, data, setChoices])

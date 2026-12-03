@@ -14,6 +14,7 @@ import { sortSessionsByRecency } from "../../../shared/session-ordering"
 
 import { countCrew, crewActivityAt, crewSessionTitle, foldCrewRows, type MemberStatus } from "./crew"
 import { recencyBucket } from "./recencyBuckets"
+import { createCardObserver, NearbySessionCard } from "./NearbySessionCard"
 import { SessionCard, type CardCrew, type CardLineage, type SessionCardHint } from "./SessionCard"
 import { SessionRow, type SessionRowProps } from "./SessionRow"
 import { sessionGroupKey, splitTeammates } from "./sessionListView"
@@ -48,6 +49,8 @@ type SessionCardListProps = SessionListSharedProps & {
   showProject?: boolean
   hideRecency?: boolean
   compact?: boolean
+  /** Large native sidebars share one startup budget across all their project groups. */
+  deferIdleCards?: boolean
   /** Fold each crew under the session that started it; off lists every session on its own. */
   groupCrews?: boolean
   /** Every listed session, to name a member's parent and root when they are not in this list. */
@@ -71,6 +74,7 @@ export function SessionCardList({
   showProject,
   hideRecency = false,
   compact = false,
+  deferIdleCards = false,
   groupCrews = true,
   lineageSessions,
   memberStatusOf = () => DONE,
@@ -93,6 +97,7 @@ export function SessionCardList({
   onResumeSession,
 }: SessionCardListProps) {
   const permissionsOf = useListedPermissions()
+  const [observeCard] = useState(createCardObserver)
   const [tooltip] = useState(() => Tooltip.createHandle<SessionCardHint>())
   // Shelf labels come out of the same memo as the ordering they describe. A
   // session carrying a crew is placed by the crew's latest activity.
@@ -103,12 +108,17 @@ export function SessionCardList({
       const members = folded.crewOf.get(s.sessionId)
       return members ? crewActivityAt(s, members) : s.lastActivityAt || s.lastModified
     }
-    const placed = new Map(split.topLevelSessions.map((s) => [{ ...s, lastActivityAt: activityAt(s) }, s]))
-    const topLevelSessions = sortSessionsByRecency([...placed.keys()]).map((key) => placed.get(key)!)
+    let topLevelSessions: ActiveSessionInfo[]
+    if (folded.crewOf.size) {
+      const placed = new Map(split.topLevelSessions.map((s) => [{ ...s, lastActivityAt: activityAt(s) }, s]))
+      topLevelSessions = sortSessionsByRecency([...placed.keys()]).map((key) => placed.get(key)!)
+    } else {
+      topLevelSessions = sortSessionsByRecency(split.topLevelSessions)
+    }
     const now = Date.now()
-    const buckets = topLevelSessions.map((s) => recencyBucket(activityAt(s), now))
+    const buckets = hideRecency ? [] : topLevelSessions.map((s) => recencyBucket(activityAt(s), now))
     return { topLevelSessions, teammatesByLead: split.teammatesByLead, crewOf: folded.crewOf, buckets }
-  }, [sessions, groupCrews])
+  }, [sessions, groupCrews, hideRecency])
   // While the pointer is over the list its order holds still; rows still update in place.
   const [frozen, setFrozen] = useState<FrozenOrder | null>(null)
   const { shown, shelves } = useMemo(
@@ -125,7 +135,9 @@ export function SessionCardList({
     })
   }, [setOpenCrews])
   const knownById = useMemo(
-    () => new Map([...(lineageSessions ?? []), ...sessions].map((s) => [s.sessionId, s])),
+    () => sessions.some(s => s.crew)
+      ? new Map([...(lineageSessions ?? []), ...sessions].map((s) => [s.sessionId, s]))
+      : new Map<string, ActiveSessionInfo>(),
     [lineageSessions, sessions],
   )
   const [collapsedTeams, setCollapsedTeams] = useState<Set<string>>(new Set())
@@ -159,6 +171,44 @@ export function SessionCardList({
     }
   }
 
+  const renderCard = (session: ActiveSessionInfo) => {
+    const path = session.cwd ?? dirNameToPath(session.dirName)
+    const worktree = parseWorktreePath(path)
+    const projectLabel = projectNames[session.dirName] ?? sessionGroupKey(session)
+    const teammates = teammatesByLead.get(session.sessionId)
+    const collapsed = collapsedTeams.has(session.sessionId)
+    const members = crewOf.get(session.sessionId)
+    const crew: CardCrew | undefined = members && {
+      members,
+      counts: countCrew(members, memberStatusOf),
+      statusOf: memberStatusOf,
+      activityAt: crewActivityAt(session, members),
+      open: openCrewIds.has(session.sessionId),
+      onToggle: () => toggleCrew(session.sessionId),
+    }
+    // Cards are memoized: only a crew card needs the open session and the names its members show.
+    return (
+      <SessionCard
+        tooltip={tooltip}
+        compact={compact}
+        pinned={isPinned?.(session)}
+        onTogglePin={onTogglePin}
+        {...rowProps(session)}
+        worktreeName={worktree?.worktreeName}
+        projectLabel={projectLabel}
+        projectPath={worktree?.parentPath ?? path}
+        showProject={showProject}
+        teammateCount={teammates?.length}
+        teammatesCollapsed={teammates ? collapsed : undefined}
+        onToggleTeammates={teammates ? toggleTeam : undefined}
+        crew={crew}
+        lineage={lineageOf(session, knownById, sessionNames, onSelectSession)}
+        sessionNames={crew ? sessionNames : undefined}
+        activeSessionKey={crew ? activeSessionKey : undefined}
+      />
+    )
+  }
+
   return (
     <div
       className="flex flex-col gap-0.5"
@@ -169,55 +219,34 @@ export function SessionCardList({
       {pendingSession && <PendingSessionRow firstMessage={pendingSession.firstMessage} />}
       {shown.map((session, index) => {
         const key = sessionKey(session)
-        const path = session.cwd ?? dirNameToPath(session.dirName)
-        const worktree = parseWorktreePath(path)
-        const projectLabel = projectNames[session.dirName] ?? sessionGroupKey(session)
         const teammates = teammatesByLead.get(session.sessionId)
         const collapsed = collapsedTeams.has(session.sessionId)
         const shelf = shelves[index]
-        const members = crewOf.get(session.sessionId)
-        const crew: CardCrew | undefined = members && {
-          members,
-          counts: countCrew(members, memberStatusOf),
-          statusOf: memberStatusOf,
-          activityAt: crewActivityAt(session, members),
-          open: openCrewIds.has(session.sessionId),
-          onToggle: () => toggleCrew(session.sessionId),
-        }
-        // Cards are memoized: only a crew card needs the open session and the names its members show.
-        const card = (
-          <SessionCard
-            tooltip={tooltip}
-            compact={compact}
-            pinned={isPinned?.(session)}
-            onTogglePin={onTogglePin}
-            {...rowProps(session)}
-            worktreeName={worktree?.worktreeName}
-            projectLabel={projectLabel}
-            projectPath={worktree?.parentPath ?? path}
-            showProject={showProject}
-            teammateCount={teammates?.length}
-            teammatesCollapsed={teammates ? collapsed : undefined}
-            onToggleTeammates={teammates ? toggleTeam : undefined}
-            crew={crew}
-            lineage={lineageOf(session, knownById, sessionNames, onSelectSession)}
-            sessionNames={crew ? sessionNames : undefined}
-            activeSessionKey={crew ? activeSessionKey : undefined}
-          />
-        )
         return (
           <Fragment key={key}>
             {shelf && !hideRecency && <RecencyDivider label={shelf} />}
             {teammates && !collapsed ? (
               <div className="flex flex-col gap-px">
-                {card}
+                {renderCard(session)}
                 <div className="ml-3 flex flex-col gap-px border-l pl-1">
                   {teammates.map((teammate) => (
                     <SessionRow key={sessionKey(teammate)} {...rowProps(teammate)} />
                   ))}
                 </div>
               </div>
-            ) : card}
+            ) : compact && deferIdleCards ? (
+              <NearbySessionCard
+                observe={observeCard}
+                defer={activeSessionKey !== key
+                  && !session.archived && !session.isActive && !procBySession.has(session.sessionId)
+                  && session.agentStatus !== "deferred" && !session.crew && !crewOf.has(session.sessionId) && !teammates
+                  && !session.matchedPullRequestNumber && !session.pullRequests?.length}
+                session={session}
+                customName={sessionNames[session.sessionId]}
+                onSelect={onSelectSession}
+                renderCard={renderCard}
+              />
+            ) : renderCard(session)}
           </Fragment>
         )
       })}
@@ -273,7 +302,7 @@ interface FrozenOrder {
 
 function freezeOrder(sessions: readonly ActiveSessionInfo[], buckets: readonly string[]): FrozenOrder {
   const keys = sessions.map(sessionKey)
-  return { keys, bucketOf: new Map(keys.map((key, index) => [key, buckets[index]])) }
+  return { keys, bucketOf: new Map(keys.map((key, index) => [key, buckets[index] ?? ""])) }
 }
 
 /**
@@ -298,12 +327,12 @@ function placeRows(
     sessions.forEach((session, index) => {
       if (!frozen.bucketOf.has(sessionKey(session))) {
         shown.push(session)
-        shownBuckets.push(buckets[index])
+        if (buckets.length) shownBuckets.push(buckets[index])
         return
       }
       const key = held[nextHeld++]
       shown.push(byKey.get(key)!)
-      shownBuckets.push(frozen.bucketOf.get(key)!)
+      if (buckets.length) shownBuckets.push(frozen.bucketOf.get(key)!)
     })
   }
   const labelled = new Set<string>()

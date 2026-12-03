@@ -32,17 +32,24 @@ export function codexSidebarSessions(sessions: readonly ActiveSessionInfo[], dat
   })
   if (includeMissing && !includeArchived) {
     const seen = new Set(listed.map(s => canonicalThreadId(s.fileName, data)))
+    const dirs = new Map<string, string>()
     for (const thread of Object.values(data.threads)) {
       if (seen.has(thread.id) || thread.archived || thread.worker || !thread.relativeFileName || !thread.cwd) continue
       const aliases = thread.fileName.match(/[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}/g) ?? [thread.id]
       const archivedAt = Math.max(...aliases.map(id => data.archived[id] ?? 0))
       const keptAt = Math.max(...aliases.map(id => data.kept[id] ?? 0))
       if (archivedAt > keptAt) continue
-      listed.push({ sessionId: aliases.at(-1)!, dirName: projectDirNameFor("codex", thread.cwd), fileName: thread.relativeFileName,
+      let dirName = dirs.get(thread.cwd)
+      if (dirName === undefined) {
+        dirName = projectDirNameFor("codex", thread.cwd)
+        dirs.set(thread.cwd, dirName)
+      }
+      listed.push({ sessionId: aliases.at(-1)!, dirName, fileName: thread.relativeFileName,
         projectShortName: "", customTitle: thread.name, cwd: thread.cwd, size: 0, lastModified: thread.updatedAt ?? "",
         isActive: thread.running, agentStatus: thread.waitingForInput ? "deferred" : thread.running ? "thinking" : "idle" })
     }
   }
+  if (!listed.some(row => row.crew)) return listed
   const visibleId = new Map<string, string>()
   for (const row of listed) {
     if (!row.archived || !visibleId.has(row.sessionId)) visibleId.set(row.sessionId, row.sessionId)
@@ -67,6 +74,7 @@ const normalizedPath = (path: string) => path.replaceAll("\\", "/").toLowerCase(
 
 export function projectLookup(data: CodexSidebarData) {
   type Project = CodexSidebarData["projects"][number]
+  if (!data.projects.length) return () => null
   const roots = [...data.projects].sort((a, b) => b.path.length - a.path.length)
     .map(project => ({ project, normalized: normalizedPath(project.path) }))
   const matches = new Map<string, Project | null>()
