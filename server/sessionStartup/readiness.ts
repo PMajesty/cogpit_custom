@@ -120,8 +120,10 @@ export class WorktreeStartups {
 
   /** Startups of `scope` still running for the project containing `cwd`. */
   async list(scope: string, cwd: string): Promise<ActiveWorktreeStartup[]> {
+    const candidates = [...this.active.values()].filter(entry => entry.scope === scope)
+    if (!candidates.length) return []
     const identity = await projectIdentity(cwd)
-    return [...this.active.values()].filter((entry) => entry.scope === scope && entry.identity === identity).map((entry) => structuredClone(entry.status))
+    return candidates.filter(entry => this.active.get(entry.status.id) === entry && entry.identity === identity).map((entry) => structuredClone(entry.status))
   }
 
   cancel(scope: string, id: string): void {

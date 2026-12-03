@@ -138,14 +138,14 @@ describe("sessionCache bounds", () => {
     sessionCache.update("-d", fileName, 1, { lastAccessed: at })
   }
 
-  it("keeps at most five entries, releasing the least recently used", () => {
+  it("keeps at most 32 entries, releasing the least recently used", () => {
     const released: string[] = []
     const stop = sessionCache.onRelease((view) => released.push(views.get(view) ?? "?"))
-    for (let index = 0; index < 6; index++) cache(`s${index}.jsonl`, 10, index)
+    for (let index = 0; index < 33; index++) cache(`s${index}.jsonl`, 10, index)
     stop()
     expect(released).toEqual(["s0.jsonl"])
     expect(sessionCache.get("-d", "s0.jsonl")).toBeUndefined()
-    expect(sessionCache.get("-d", "s5.jsonl")).toBeDefined()
+    expect(sessionCache.get("-d", "s32.jsonl")).toBeDefined()
   })
 
   it("leaves an entry alone when a write names an earlier load of it (review #5)", () => {

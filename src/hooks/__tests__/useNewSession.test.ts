@@ -539,6 +539,20 @@ describe("useNewSession", () => {
     expect(body.worktreeName).toBeUndefined()
   })
 
+  it("applies the draft goal only to the thread the first send created", async () => {
+    const { result } = renderHook(() => useNewSession(defaultOpts))
+    act(() => result.current.handleNewSession("codex__L3RtcC9wcm9qZWN0", "/tmp/project"))
+    act(() => result.current.setInitialGoal("  Finish the migration  "))
+    mockedAuthFetch
+      .mockResolvedValueOnce(Response.json({ dirName: "codex__L3RtcC9wcm9qZWN0", fileName: "new.jsonl", sessionId: "new" }))
+      .mockResolvedValueOnce(Response.json({ goal: {} }))
+    await act(async () => { expect(await result.current.createAndSend("First step")).toBe("new") })
+    expect(mockedAuthFetch.mock.calls[1][0]).toBe("/api/codex/goals/new")
+    expect(JSON.parse(String(mockedAuthFetch.mock.calls[1][1]?.body))).toEqual({ objective: "Finish the migration", status: "active" })
+    act(() => result.current.handleNewSession("another"))
+    expect(result.current.initialGoal).toBeNull()
+  })
+
   it("recovers Codex sessions from project listing when create returns the stale exit-0 error", async () => {
     const { result } = renderHook(() => useNewSession(defaultOpts))
 

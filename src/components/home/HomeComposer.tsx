@@ -1,5 +1,6 @@
 import { useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react"
 import { FolderOpen, Send } from "lucide-react"
+import { InitialGoalField, InitialGoalTrigger } from "@/components/goal/InitialGoal"
 import { ChatInputSettings } from "@/components/ChatInput/ChatInputSettings"
 import { ImageDropOverlay, ImageNotice, ImageThumbnails } from "@/components/ChatInput/ImageAttachments"
 import { useImageUpload } from "@/components/ChatInput/useImageUpload"
@@ -43,7 +44,7 @@ export interface HomeStart {
    * dropped images, as its first turn, with the access chosen on the home if
    * any. Resolves whether it was sent.
    */
-  onStart: (dirName: string, cwd: string | undefined, message: string, images?: Array<{ data: string; mediaType: string }>, permissionMode?: PermissionMode) => Promise<boolean>
+  onStart: (dirName: string, cwd: string | undefined, message: string, images?: Array<{ data: string; mediaType: string }>, permissionMode?: PermissionMode, goal?: string) => Promise<boolean>
 }
 
 /** What a getting-started guide above the composer can show and offer. */
@@ -73,6 +74,7 @@ export function HomeComposer({
   guide?: (controls: HomeGuideControls) => ReactNode
   examples?: readonly string[]
 }) {
+  const [goal, setGoal] = useState<string | null>(null)
   const [picked, setPicked] = useState<HomeProject | null>(null)
   const [text, setText] = useState("")
   // Access chosen here, per agent: a draft for the next session, never the open one's.
@@ -82,6 +84,8 @@ export function HomeComposer({
   const chips = (picked && !recent.some((candidate) => sameFolder(candidate, picked)) ? [picked, ...recent] : [...recent]).slice(0, MAX_CHIPS)
   const message = text.trim()
   const agentKind = project ? agentKindForDirName(project.dirName) : start.defaultAgentKind
+  const goalSupported = capabilitiesFor(agentKind).goals === "thread-api"
+  const goalTrigger = goalSupported && <InitialGoalTrigger goal={goal} onChange={setGoal} />
   const skills = useSkillAutocomplete(Boolean(capabilitiesFor(agentKind).skillMentions), project?.cwd, splitInstanceDirName(project?.dirName).instanceId, text, setText, fieldRef)
   const agentInstalled = isAgentInstalled(useAgentAvailability(), agentKind)
   const { imageInput } = useModelCapabilities(agentKind, start.model.selectedModel, splitInstanceDirName(project?.dirName).instanceId)
@@ -105,8 +109,9 @@ export function HomeComposer({
   const submit = async (event?: FormEvent) => {
     event?.preventDefault()
     if (!project || !canStart) return
-    const sent = await start.onStart(project.dirName, project.cwd, message, images.length > 0 ? images.map(({ data, mediaType }) => ({ data, mediaType })) : undefined, accessDraft[agentKind])
+    const sent = await start.onStart(project.dirName, project.cwd, message, images.length > 0 ? images.map(({ data, mediaType }) => ({ data, mediaType })) : undefined, accessDraft[agentKind], goalSupported ? goal?.trim() || undefined : undefined)
     if (!sent) return
+    setGoal(null)
     setText("")
     clearImages()
   }
@@ -164,6 +169,7 @@ export function HomeComposer({
         {picker(false)}
       </div>}
       {project && !agentInstalled && <AgentInstallHelp kind={agentKind} />}
+      {goalSupported && <InitialGoalField goal={goal} onChange={setGoal} />}
       <form
         onSubmit={submit}
         onDragOver={handleDragOver}
@@ -201,6 +207,8 @@ export function HomeComposer({
           />
           <div className="flex shrink-0 items-center gap-1 pb-0.5">
             <ChatInputSettings
+              mobileExtra={goalTrigger}
+              trailingExtra={goalTrigger}
               isNewSession
               agentKind={agentKind}
               onAgentKindChange={switchAgent}

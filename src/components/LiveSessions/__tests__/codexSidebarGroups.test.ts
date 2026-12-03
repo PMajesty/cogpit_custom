@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { codexProjectFor, codexSidebarSessions } from "@/lib/agents/codexSidebarGroups"
+import { groupByCodexProject, codexSidebarSessions } from "@/lib/agents/codexSidebarGroups"
 import type { CodexSidebarData } from "../../../../shared/session/codex-sidebar"
 import type { ActiveSessionInfo } from "../types"
 import { foldCrewRows } from "../crew"
@@ -71,10 +71,11 @@ describe("Codex sidebar navigation", () => {
     expect(codexSidebarSessions([session], { ...archived, kept: { [alias]: 20 }, archived: { [alias]: 30 } }, false)).toHaveLength(0)
   })
   it("groups paths under their closest project without matching a sibling prefix", () => {
-    expect(codexProjectFor(session, data)).toBe("C:\\Work\\app")
-    expect(codexProjectFor({ ...session, cwd: "C:\\Workshop" }, data)).toBeNull()
-    expect(codexProjectFor(session, { ...data, threads: { [root]: { ...data.threads[root], projectPath: null } } })).toBeNull()
-    expect(codexProjectFor(session, { ...data, threads: { [root]: { ...data.threads[root], projectPath: "C:\\Work" } } })).toBe("C:\\Work")
+    const projectFor = (row: typeof session, sidebar: typeof data) => [...groupByCodexProject([row], sidebar).keys()][0]
+    expect(projectFor(session, data)).toBe("C:\\Work\\app")
+    expect(projectFor({ ...session, cwd: "C:\\Workshop" }, data)).toBeNull()
+    expect(projectFor(session, { ...data, threads: { [root]: { ...data.threads[root], projectPath: null } } })).toBeNull()
+    expect(projectFor(session, { ...data, threads: { [root]: { ...data.threads[root], projectPath: "C:\\Work" } } })).toBe("C:\\Work")
   })
   it("keeps worker chats out of the main list and leaves other agents alone", () => {
     const worker = { ...data, threads: { [root]: { ...data.threads[root], worker: true } } }

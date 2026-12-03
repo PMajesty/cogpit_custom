@@ -1,3 +1,5 @@
+import { stat } from "node:fs/promises"
+import { getDataRoot } from "../../config"
 import type { ServerResponse } from "node:http"
 import type { AgentFormat } from "../../../shared/session/agents"
 import { RESULT_PROJECTION } from "../../../shared/contracts/toolResults"
@@ -8,6 +10,27 @@ import { sendJson } from "../../http"
 import { DEFAULT_PAGE_BYTE_BUDGET, DEFAULT_TAIL_BYTE_BUDGET, lineBytes, oldestKeptLine, parseByteBudget } from "./tailBudget"
 import { extractCompleteLines, splitLines, type LineRun } from "./transcriptLines"
 import { readTurnPage } from "./turnPages"
+
+// Shared across windows. Authorization is checked by the route on every read.
+const tails = new Map<string, Buffer>()
+const MAX_TAIL_CACHE_BYTES = 32 * 1024 * 1024
+let tailCacheBytes = 0
+
+async function tailKey(filePath: string, address: TranscriptAddress, turns: number, budget: number): Promise<string> {
+  const { ino, size, mtimeNs, ctimeNs } = await stat(filePath, { bigint: true })
+  return JSON.stringify([getDataRoot(), filePath, address.dirName, address.fileName, turns, budget, String(ino), String(size), String(mtimeNs), String(ctimeNs)])
+}
+
+function keepTail(key: string, body: Buffer): void {
+  if (tails.has(key) || body.length > MAX_TAIL_CACHE_BYTES) return
+  tails.set(key, body)
+  tailCacheBytes += body.length
+  while (tailCacheBytes > MAX_TAIL_CACHE_BYTES || tails.size > 128) {
+    const [oldest, dropped] = tails.entries().next().value!
+    tails.delete(oldest)
+    tailCacheBytes -= dropped.length
+  }
+}
 
 const HEADER_BYTES = 4096
 /** Upper bound for growing the header read when the first line is oversized. */
@@ -200,6 +223,14 @@ export async function serveTranscript(
     }
 
     const requested = Math.max(1, Math.min(parseInt((tailParam ?? countParam) || "") || 30, 200))
+    const budget = parseByteBudget(params.get("maxBytes"), DEFAULT_PAGE_BYTE_BUDGET)
+    const cacheKey = byTurns && projected && tailParam !== null ? await tailKey(filePath, address, requested, budget) : null
+    const cached = cacheKey && tails.get(cacheKey)
+    if (cached) {
+      res.setHeader("Content-Type", "application/json")
+      res.end(cached)
+      return
+    }
     const minLines = Math.max(requested, MIN_PAGE_LINES)
     const initialWindow = requested * PAGE_WINDOW_BYTES_PER_TURN
     const before = tailParam !== null || beforeParam === null ? null : Math.max(0, parseInt(beforeParam) || 0)
@@ -221,14 +252,21 @@ export async function serveTranscript(
       const page = await readTurnPage(filePath, format, {
         before: before ?? "tail",
         turns: requested,
-        budget: parseByteBudget(params.get("maxBytes"), DEFAULT_PAGE_BYTE_BUDGET),
+        budget,
         headerLines: pageHeader,
         send: sendLine,
       })
       const common = { headerLines: pageHeader, byteOffset: page.byteOffset, hasMore: page.hasMore, unit: "turns", cutTurn: page.cutTurn }
-      sendJson(res, 200, before === null
+      const response = before === null
         ? { ...common, tailLines: page.lines, totalSize: page.totalSize, end: page.end }
-        : { ...common, lines: page.lines })
+        : { ...common, lines: page.lines }
+      if (cacheKey) {
+        const body = Buffer.from(JSON.stringify(response))
+        // Appends and rewrites during the read must not publish the page under the old version.
+        if (cacheKey === await tailKey(filePath, address, requested, budget)) keepTail(cacheKey, body)
+        res.setHeader("Content-Type", "application/json")
+        res.end(body)
+      } else sendJson(res, 200, response)
     } else if (before === null) {
       // ?tail=N — return last N turns worth of lines plus header lines,
       // trimmed to a byte budget so big sessions stay cheap over tunnels.

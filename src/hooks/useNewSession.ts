@@ -6,13 +6,16 @@ import { nextLoadId, type SessionSource } from "@/lib/sessionSource"
 import type { LoadedSession, SessionController } from "@/lib/sessionLoader"
 import { EMPTY_SESSION_DIGEST, type SessionView } from "../../shared/session/sessionDigest"
 import { AuthRequiredError, authFetch } from "@/lib/auth"
+import { toast } from "sonner"
+import { readError } from "@/lib/httpJson"
+import { threadGoalPath } from "@/lib/agents/goals"
 import { slugifyWorktreeName } from "@/lib/utils"
 import { agentKindForDirName, descriptorFor, type AgentKind } from "@/lib/agents"
 import { fetchWithModelFallback } from "@/lib/agents/modelFallback"
 import { rename as renameSession } from "@/hooks/useSessionNames"
 import { rememberStartPrompt } from "@/lib/startPrompts"
 import { codeModeTerminalReady, codeModeTerminalStatus, startCodeModeSession, startsInCodeMode } from "@/lib/agents/codeMode"
-import { getActiveDeviceScope } from "@/lib/device"
+import { getActiveDeviceScope, getActiveIdentity } from "@/lib/device"
 import { usePaneLifetime } from "@/contexts/DevicePaneContext"
 import {
   learnListedAccess,
@@ -294,6 +297,7 @@ export function useNewSession({
 }: UseNewSessionOpts) {
   const [creatingSession, setCreatingSession] = useState(false)
   const [createError, setCreateError] = useState<string | null>(null)
+  const [initialGoal, setInitialGoal] = useState<string | null>(null)
   const [worktreeEnabled, setWorktreeEnabled] = useState(false)
   const abortRef = useRef<AbortController | null>(null)
   /** A Code Mode start still waiting for its transcript, which a new draft must not be opened over. */
@@ -308,6 +312,7 @@ export function useNewSession({
   const handleNewSession = useCallback(
     (dirName: string, cwd?: string) => {
       codeModeWaitRef.current?.abort()
+      setInitialGoal(null)
       pendingDirNameRef.current = dirName
       pendingCwdRef.current = cwd ?? null
       setCreateError(null)
@@ -340,6 +345,8 @@ export function useNewSession({
       setCreatingSession(true)
       setCreateError(null)
       onCreateStarted?.(message)
+      const deviceScope = getActiveDeviceScope()
+      const identity = getActiveIdentity()
       const startedAt = Date.now()
       const sessionName = deriveSessionName(message)
 
@@ -349,6 +356,22 @@ export function useNewSession({
         pendingCwdRef.current = null
         rememberCreatedSession(created.sessionId)
         rememberStartPrompt(created.sessionId, message)
+        const objective = initialGoal?.trim()
+        if (objective && descriptorFor(agentKind).capabilities.goals === "thread-api") {
+          try {
+            if (getActiveDeviceScope() !== deviceScope || getActiveIdentity() !== identity) throw new Error("The active account or device changed.")
+            const response = await authFetch(threadGoalPath(created.sessionId), {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ objective, status: "active" }),
+            })
+            if (!response.ok) throw new Error(await readError(response, "Could not set goal"))
+          } catch (error) {
+            toast.error("Chat started, but its goal could not be saved", {
+              description: error instanceof Error ? error.message : "Use Set goal to retry.",
+            })
+          }
+        }
         // A tail read through the worker, like every other open: its offset
         // is where the live stream picks up whatever the agent writes next.
         await sessions.openSession({ dirName: created.dirName, fileName: created.fileName }, {
@@ -432,7 +455,7 @@ export function useNewSession({
         if (!res.ok) {
           // An unconfirmed start is one the server refused to hand over, so a
           // recent session of the caller's would be the wrong one.
-          if (agentKind === "codex" && !worktreeEnabled && errorCode !== "SESSION_UNCONFIRMED") {
+          if (agentKind === "codex" && !initialGoal?.trim() && !worktreeEnabled && errorCode !== "SESSION_UNCONFIRMED") {
             const recovered = await recoverCodexSession(dirName, message, startedAt, controller)
             if (recovered) return await adoptCreatedSession(recovered)
           }
@@ -451,7 +474,7 @@ export function useNewSession({
         }
       }
     },
-    [permissionsConfig, model, effort, contextWindowTokens, fastMode, serviceTier, ultracode, mcpConfig, worktreeEnabled, paneLifetime, dispatch, sessions, isMobile, onSessionFinalized, onCreateStarted, onModelRejected]
+    [initialGoal, permissionsConfig, model, effort, contextWindowTokens, fastMode, serviceTier, ultracode, mcpConfig, worktreeEnabled, paneLifetime, dispatch, sessions, isMobile, onSessionFinalized, onCreateStarted, onModelRejected]
   )
 
   const clearCreateError = useCallback(() => setCreateError(null), [])
@@ -474,6 +497,8 @@ export function useNewSession({
     handleNewSession,
     createAndSend,
     cancelCreation,
+    initialGoal,
+    setInitialGoal,
     worktreeEnabled,
     setWorktreeEnabled,
   }

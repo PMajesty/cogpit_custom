@@ -184,7 +184,13 @@ export async function createServerComposition(
       req.pipe(proxyReq)
     })
   } else {
-    app.use(express.static(staticDir))
+    app.use(express.static(staticDir, {
+      setHeaders(res, path) {
+        if (/[\\/]assets[\\/][^\\/]+-[\w-]{8}\.(?:js|css|woff2?)$/.test(path)) {
+          res.setHeader("Cache-Control", "private, max-age=31536000, immutable")
+        }
+      },
+    }))
     app.get("{*path}", (_req, res) => {
       // Resolve relative to the declared static root. Passing an absolute path
       // makes Express reject valid builds nested under a hidden directory

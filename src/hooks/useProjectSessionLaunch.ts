@@ -90,6 +90,7 @@ export function useProjectSessionLaunch({
      * Null when that agent has never run here; its dirName is then encoded
      * fresh from the cwd, so every provider stays selectable.
      */
+    resolving?: boolean
     discoveredDirName: string | null
     cwd: string
   } | null>(null)
@@ -128,15 +129,14 @@ export function useProjectSessionLaunch({
     const startsInLossyKind = agentKindForDirName(dirName) === DISCOVERED_DIRNAME_KIND
       ? DISCOVERED_DIRNAME_KIND
       : null
-    const discoveredDirName = startsInLossyKind
-      ? projectDirNameFor(startsInLossyKind, normalizedCwd)
-      : await resolveDiscoveredDirName(normalizedCwd)
-
-    setPendingAgentSource({ discoveredDirName, cwd: normalizedCwd })
-    beginNewSession(
-      startsInLossyKind && discoveredDirName ? discoveredDirName : dirName,
-      normalizedCwd,
-    )
+    const discoveredDirName = startsInLossyKind ? projectDirNameFor(startsInLossyKind, normalizedCwd) : null
+    const source = { discoveredDirName, cwd: normalizedCwd, resolving: !startsInLossyKind }
+    setPendingAgentSource(source)
+    beginNewSession(discoveredDirName ?? dirName, normalizedCwd)
+    if (!startsInLossyKind) {
+      const match = await resolveDiscoveredDirName(normalizedCwd)
+      setPendingAgentSource(current => current === source ? { cwd: normalizedCwd, discoveredDirName: match } : current)
+    }
   }, [beginNewSession, fetchProjects, resolveDiscoveredDirName])
 
   const handleStartNewFolder = useCallback((cwd: string) => {
@@ -176,12 +176,14 @@ export function useProjectSessionLaunch({
     clearCreateError: newSession.clearCreateError,
     createAndSend: newSession.createAndSend,
     cancelCreation: newSession.cancelCreation,
+    initialGoal: newSession.initialGoal,
+    setInitialGoal: newSession.setInitialGoal,
     worktreeEnabled: newSession.worktreeEnabled,
     setWorktreeEnabled: newSession.setWorktreeEnabled,
     sessionFinalizedRef,
     liveSessionsRefreshRef,
     pendingSessionInfo,
-    pendingAgentKindChange: pendingAgentSource ? handlePendingSessionAgentChange : undefined,
+    pendingAgentKindChange: pendingAgentSource && !pendingAgentSource.resolving ? handlePendingSessionAgentChange : undefined,
     handleStartNewSession,
     handleStartNewFolder,
   }

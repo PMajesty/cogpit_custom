@@ -442,8 +442,8 @@ async function resolveStartedIdentity(thread: CodexThread): Promise<CodexIdentit
  */
 async function startLegacy(
   req: StartSessionRequest,
-  knownPaths: Set<string>,
 ): Promise<StartedSession> {
+  const knownPaths = new Set((await storeFor("codex").listSessionFiles()).map(file => file.filePath))
   await beforeFirstTurn(req, { cwd: req.cwd })
   const imagePaths = await writeTempImageFiles(req.images)
   const args = legacyArgs(req, imagePaths)
@@ -953,10 +953,7 @@ export const codexRuntime: AgentRuntime = {
     req.signal?.throwIfAborted()
     req = await prepareManagedWorktree(req)
     validateContextWindow(req.contextWindowTokens)
-    const knownPaths = new Set(
-      (await storeFor("codex").listSessionFiles()).map((file) => file.filePath),
-    )
-    if (req.worktreeName) return startLegacy(req, knownPaths)
+    if (req.worktreeName) return startLegacy(req)
     let threadStarted = false
     try {
       const options = prepareHandoff({ ...executionOptions(req), beforeFirstTurn: (identity: { sessionId?: string; cwd: string }) => beforeFirstTurn(req, identity) })
@@ -994,7 +991,7 @@ export const codexRuntime: AgentRuntime = {
         )
       }
     }
-    return startLegacy(req, knownPaths)
+    return startLegacy(req)
   },
 
   async send(sessionId, req) {

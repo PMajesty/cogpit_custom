@@ -18,7 +18,7 @@ export interface CacheEntry {
   lastAccessed: number
 }
 
-const MAX_ENTRIES = 5
+const MAX_ENTRIES = 32
 /**
  * Transcript bytes the entries may cover together. A tail covers well under a
  * megabyte; history paged in above it is what grows, so a few sessions read far

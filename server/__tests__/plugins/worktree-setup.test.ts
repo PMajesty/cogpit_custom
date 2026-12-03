@@ -264,3 +264,7 @@ describe("frame operations", () => {
     } finally { __resetEditionForTest() }
   })
 })
+
+it("reports no pending worktrees for an ordinary chat folder", async () => {
+  await expect(startups.list("local", tmpdir())).resolves.toEqual([])
+})

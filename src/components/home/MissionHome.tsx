@@ -13,7 +13,7 @@ import { sessionGroupKey, sessionTitle } from "@/components/LiveSessions/session
 import type { ActiveSessionInfo } from "@/components/LiveSessions/types"
 import { usePendingHumanInput } from "@/contexts/PendingHumanInputContext"
 import { useSessionInventory } from "@/contexts/SessionInventoryContext"
-import { useNativeSidebar, nativeProjectFor, nativeSidebarSessions } from "@/lib/agents/nativeNavigation"
+import { useNativeSidebar, nativeProjectLookup, nativeSidebarSessions } from "@/lib/agents/nativeNavigation"
 import { useAgentCheck } from "@/hooks/useAgentCheck"
 import { useListedPermissions } from "@/hooks/useListedPermissions"
 import { useProjectNames } from "@/hooks/useProjectNames"
@@ -97,7 +97,8 @@ export function MissionHome({ onOpenSession, onBrowseProjects, start, freshInsta
   }
   const queue = homeQueue(input, sessions, canAnswer)
   const nameOf = (sessionId: string) => crewSessionTitle(sessionId, byId, names)
-  const projectLabel = (session: ActiveSessionInfo) => nativeSidebar ? nativeSidebar.projects.find(project => project.path === nativeProjectFor(session, nativeSidebar))?.label ?? "Chats" : projectNames[session.dirName] ?? sessionGroupKey(session)
+  const projectFor = useMemo(() => nativeSidebar && nativeProjectLookup(nativeSidebar), [nativeSidebar])
+  const projectLabel = (session: ActiveSessionInfo) => projectFor ? projectFor(session)?.label ?? "Chats" : projectNames[session.dirName] ?? sessionGroupKey(session)
   const rows = homeSessionRows(sessions, statusOf)
   const searching = query.trim().length > 0
   const yours = searching

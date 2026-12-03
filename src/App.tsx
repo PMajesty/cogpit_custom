@@ -16,6 +16,7 @@ import { AppStatusToasts } from "@/components/AppStatusToasts"
 import { ChatInputSettings } from "@/components/ChatInput/ChatInputSettings"
 import { TeamMembersBar } from "@/components/TeamMembersBar"
 import { ChatInput, type ChatInputHandle } from "@/components/ChatInput"
+import { InitialGoalField, InitialGoalTrigger } from "@/components/goal/InitialGoal"
 import { RecapButton } from "@/components/RecapButton"
 import { GoalProvider, GoalSection, GoalTrigger } from "@/components/goal"
 import { DelegatedRequests } from "@/components/DelegatedRequests"
@@ -487,6 +488,8 @@ export default function App() {
     clearCreateError,
     createAndSend,
     cancelCreation,
+    initialGoal,
+    setInitialGoal,
     worktreeEnabled,
     setWorktreeEnabled,
     sessionFinalizedRef,
@@ -541,13 +544,14 @@ export default function App() {
   // composer, where the user now is, instead of disappearing.
   const [queuedFirstMessage, setQueuedFirstMessage] = useState<{ message: string; images?: Array<{ data: string; mediaType: string }>; settle: (sent: boolean) => void } | null>(null)
   const setPermissionModeFor = perms.setModeFor
-  const handleStartNewSessionWith = useCallback(async (dirName: string, cwd: string | undefined, message: string, images?: Array<{ data: string; mediaType: string }>, permissionMode?: PermissionMode) => {
+  const handleStartNewSessionWith = useCallback(async (dirName: string, cwd: string | undefined, message: string, images?: Array<{ data: string; mediaType: string }>, permissionMode?: PermissionMode, goal?: string) => {
     await handleStartNewSession(dirName, cwd)
     // Access chosen on the home is the new session's: stored only once the
     // session open behind the home is closed, so it never changes that one.
+    setInitialGoal(goal ?? null)
     if (permissionMode) setPermissionModeFor(agentKindForDirName(dirName), permissionMode)
     return new Promise<boolean>((settle) => setQueuedFirstMessage({ message, images, settle }))
-  }, [handleStartNewSession, setPermissionModeFor])
+  }, [handleStartNewSession, setInitialGoal, setPermissionModeFor])
   const sendQueuedFirstMessage = agentChat.sendMessage
   useEffect(() => {
     if (!queuedFirstMessage || !state.pendingDirName) return
@@ -1166,6 +1170,11 @@ export default function App() {
   const handoffControl = agentCapabilities.modelHandoff && sessionId
     ? <ModelHandoffControl key={sessionId} sessionId={sessionId} canInteract={!isReadOnlySession && sessionPermissions.canInteract} /> : null
 
+  const supportsInitialGoal = isNewSession && agentCapabilities.goals === "thread-api"
+  const goalTrigger = supportsInitialGoal ? (
+    <InitialGoalTrigger goal={initialGoal} onChange={setInitialGoal} disabled={creatingSession} />
+  ) : goalSessionId && <GoalTrigger />
+
   const buildChatInputSettings = (includeGoal: boolean) => (
     <ChatInputSettings
       mobile={isMobile}
@@ -1197,8 +1206,8 @@ export default function App() {
       onMcpAuth={mcpEnabled ? handleMcpAuth : undefined}
       permissionMode={perms.config.mode}
       onPermissionModeChange={perms.setMode}
-      mobileExtra={includeGoal ? <>{goalSessionId && <GoalTrigger />}{handoffControl}{recapControl}</> : undefined}
-      trailingExtra={includeGoal ? <>{goalSessionId && <GoalTrigger />}{handoffControl}{recapControl}</> : undefined}
+      mobileExtra={includeGoal ? <>{goalTrigger}{handoffControl}{recapControl}</> : undefined}
+      trailingExtra={includeGoal ? <>{goalTrigger}{handoffControl}{recapControl}</> : undefined}
     />
   )
   const chatInputSettingsNode = buildChatInputSettings(true)
@@ -1208,6 +1217,9 @@ export default function App() {
     <div className={cn("shrink-0", isMobile && "bg-background")}>
       <DelegatedRequests sessionId={isReadOnlySession ? null : sessionId} />
       <GoalSection />
+      {supportsInitialGoal && initialGoal !== null && (
+        <InitialGoalField goal={initialGoal} onChange={setInitialGoal} disabled={creatingSession} />
+      )}
       <ChatInput
         ref={chatInputRef}
         allowImages={imageInputAvailable}

@@ -41,6 +41,7 @@ export default defineConfig({
     root: ".",
     build: {
       outDir: "out/renderer",
+      minify: "esbuild",
       sourcemap: false,
       rollupOptions: {
         input: "index.html",

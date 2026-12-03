@@ -63,13 +63,34 @@ export function codexSidebarSessions(sessions: readonly ActiveSessionInfo[], dat
     } }
   })
 }
-export function codexProjectFor(session: ActiveSessionInfo, data: CodexSidebarData): string | null {
-  const id = canonicalThreadId(session.fileName, data)
-  const nativePath = id ? data.threads[id]?.projectPath : undefined
-  if (nativePath === null) return null
-  const cwd = (nativePath ?? session.cwd ?? "").replaceAll("\\", "/").toLowerCase().replace(/\/$/, "")
-  return [...data.projects].sort((a, b) => b.path.length - a.path.length).find((project) => {
-    const path = project.path.replaceAll("\\", "/").toLowerCase().replace(/\/$/, "")
-    return cwd === path || cwd.startsWith(path + "/")
-  })?.path ?? null
+const normalizedPath = (path: string) => path.replaceAll("\\", "/").toLowerCase().replace(/\/$/, "")
+
+export function projectLookup(data: CodexSidebarData) {
+  type Project = CodexSidebarData["projects"][number]
+  const roots = [...data.projects].sort((a, b) => b.path.length - a.path.length)
+    .map(project => ({ project, normalized: normalizedPath(project.path) }))
+  const matches = new Map<string, Project | null>()
+  return (session: ActiveSessionInfo): Project | null => {
+    const id = canonicalThreadId(session.fileName, data)
+    const nativePath = id ? data.threads[id]?.projectPath : undefined
+    if (nativePath === null) return null
+    const cwd = normalizedPath(nativePath ?? session.cwd ?? "")
+    const known = matches.get(cwd)
+    if (known !== undefined) return known
+    const project = roots.find(root => cwd === root.normalized || cwd.startsWith(root.normalized + "/"))?.project ?? null
+    matches.set(cwd, project)
+    return project
+  }
+}
+
+export function groupByCodexProject(sessions: readonly ActiveSessionInfo[], data: CodexSidebarData) {
+  const projectFor = projectLookup(data)
+  const groups = new Map<string | null, ActiveSessionInfo[]>()
+  for (const session of sessions) {
+    const path = projectFor(session)?.path ?? null
+    const group = groups.get(path)
+    if (group) group.push(session)
+    else groups.set(path, [session])
+  }
+  return groups
 }

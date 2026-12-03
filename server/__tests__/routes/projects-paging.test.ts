@@ -104,6 +104,20 @@ describe("session file paging (?tail / ?before)", () => {
     return JSON.parse(res._getData()) as T
   }
 
+  it("reuses a projected tail and invalidates it when the transcript grows", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "cogpit-warm-page-"))
+    state.filePath = join(dir, "session.jsonl")
+    const query = "?tail=10&unit=turns&projection=results-v1"
+    try {
+      const row = (text: string) => JSON.stringify({ type: "user", message: { role: "user", content: text } }) + "\n"
+      await writeFile(state.filePath, row("first"))
+      const first = await getJson<TailResponse>(query)
+      expect(await getJson<TailResponse>(query)).toEqual(first)
+      await writeFile(state.filePath, row("first") + row("second"))
+      expect((await getJson<TailResponse>(query)).totalSize).toBeGreaterThan(first.totalSize)
+    } finally { await rm(dir, { recursive: true, force: true }) }
+  })
+
   /**
    * Pages backward from the tail until hasMore=false, asserting byte-exact
    * offsets and strict progress along the way, then reconstructs the file the

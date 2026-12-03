@@ -33,7 +33,8 @@ vi.mock("@/components/ProjectSwitcherList", () => ({
   useProjectList: () => [],
 }))
 vi.mock("@/components/ChatInput/ChatInputSettings", () => ({
-  ChatInputSettings: ({ agentKind, selectedModel, onAgentKindChange, permissionMode, onPermissionModeChange }: {
+  ChatInputSettings: ({ agentKind, selectedModel, onAgentKindChange, permissionMode, onPermissionModeChange, trailingExtra }: {
+    trailingExtra?: import("react").ReactNode
     agentKind: string
     selectedModel: string
     onAgentKindChange?: (kind: "codex") => void
@@ -41,6 +42,7 @@ vi.mock("@/components/ChatInput/ChatInputSettings", () => ({
     onPermissionModeChange?: (mode: "acceptEdits") => void
   }) => (
     <>
+      {trailingExtra}
       <button type="button" onClick={() => onAgentKindChange?.("codex")}>Model {agentKind} {selectedModel || "default"}</button>
       {permissionMode && <button type="button" onClick={() => onPermissionModeChange?.("acceptEdits")}>Access {permissionMode}</button>}
     </>
@@ -170,7 +172,7 @@ describe("MissionHome", () => {
     fireEvent.keyDown(field, { key: "Enter", shiftKey: true })
     expect(starter.onStart).not.toHaveBeenCalled()
     fireEvent.keyDown(field, { key: "Enter" })
-    expect(starter.onStart).toHaveBeenCalledExactlyOnceWith("-workspace", "/workspace", "fix the login form", undefined, undefined)
+    expect(starter.onStart).toHaveBeenCalledExactlyOnceWith("-workspace", "/workspace", "fix the login form", undefined, undefined, undefined)
     await waitFor(() => expect(field).toHaveValue(""))
   })
 
@@ -216,7 +218,7 @@ describe("MissionHome", () => {
       fireEvent.paste(field, { clipboardData: { items: [{ type: "image/png", getAsFile: () => file }] } })
       expect(await screen.findByRole("img", { name: "Upload 1" })).toHaveAttribute("src", "data:image/png;base64,cG5n")
       fireEvent.keyDown(field, { key: "Enter" })
-      expect(starter.onStart).toHaveBeenCalledExactlyOnceWith("-workspace", "/workspace", "", [{ data: "cG5n", mediaType: "image/png" }], undefined)
+      expect(starter.onStart).toHaveBeenCalledExactlyOnceWith("-workspace", "/workspace", "", [{ data: "cG5n", mediaType: "image/png" }], undefined, undefined)
       await waitFor(() => expect(screen.queryByRole("img", { name: "Upload 1" })).not.toBeInTheDocument())
     } finally {
       vi.unstubAllGlobals()
@@ -230,10 +232,12 @@ describe("MissionHome", () => {
     fireEvent.click(screen.getByRole("button", { name: "Model claude default" }))
     expect(screen.getByRole("button", { name: "Model codex default" })).toBeInTheDocument()
     expect(projectChip("workspace")).toHaveAttribute("aria-pressed", "true")
+    fireEvent.click(screen.getByRole("button", { name: "Set goal" }))
+    fireEvent.change(screen.getByLabelText("Long-running goal"), { target: { value: "Finish the audit" } })
     const field = screen.getByRole("textbox", { name: "First message" })
     fireEvent.change(field, { target: { value: "hello" } })
     fireEvent.keyDown(field, { key: "Enter" })
-    expect(starter.onStart).toHaveBeenCalledExactlyOnceWith(expect.not.stringMatching(/^-workspace$/), "/workspace", "hello", undefined, undefined)
+    expect(starter.onStart).toHaveBeenCalledExactlyOnceWith(expect.not.stringMatching(/^-workspace$/), "/workspace", "hello", undefined, undefined, "Finish the audit")
   })
 
   it("keeps the project shown when typing began, even as sessions reorder", () => {
@@ -246,7 +250,7 @@ describe("MissionHome", () => {
     expect(projectChip("workspace")).toHaveAttribute("aria-pressed", "true")
     expect(projectChip("elsewhere")).toHaveAttribute("aria-pressed", "false")
     fireEvent.keyDown(field, { key: "Enter" })
-    expect(starter.onStart).toHaveBeenCalledExactlyOnceWith("-workspace", "/workspace", "ship it", undefined, undefined)
+    expect(starter.onStart).toHaveBeenCalledExactlyOnceWith("-workspace", "/workspace", "ship it", undefined, undefined, undefined)
   })
 
   it("switches where the session starts from a recent-project chip", () => {
@@ -261,7 +265,7 @@ describe("MissionHome", () => {
     const field = screen.getByRole("textbox", { name: "First message" })
     fireEvent.change(field, { target: { value: "go" } })
     fireEvent.keyDown(field, { key: "Enter" })
-    expect(starter.onStart).toHaveBeenCalledExactlyOnceWith("-elsewhere", "/elsewhere", "go", undefined, undefined)
+    expect(starter.onStart).toHaveBeenCalledExactlyOnceWith("-elsewhere", "/elsewhere", "go", undefined, undefined, undefined)
   })
 
   it("marks rows whose session or crew is working or waiting", () => {
@@ -282,7 +286,7 @@ describe("MissionHome", () => {
     expect(projectChip("repo")).toHaveAttribute("aria-pressed", "true")
     fireEvent.change(screen.getByRole("textbox", { name: "First message" }), { target: { value: "hi" } })
     fireEvent.keyDown(screen.getByRole("textbox", { name: "First message" }), { key: "Enter" })
-    expect(starter.onStart).toHaveBeenCalledExactlyOnceWith("-repo", "/repo", "hi", undefined, undefined)
+    expect(starter.onStart).toHaveBeenCalledExactlyOnceWith("-repo", "/repo", "hi", undefined, undefined, undefined)
   })
 
   it("offers to open a folder, straight in the folder browser, when no session suggests one", async () => {
@@ -313,7 +317,7 @@ describe("MissionHome", () => {
     const field = screen.getByRole("textbox", { name: "First message" })
     fireEvent.change(field, { target: { value: "fix the login form" } })
     fireEvent.keyDown(field, { key: "Enter" })
-    expect(starter.onStart).toHaveBeenCalledExactlyOnceWith(expect.not.stringMatching(/^-workspace$/), "/workspace", "fix the login form", undefined, undefined)
+    expect(starter.onStart).toHaveBeenCalledExactlyOnceWith(expect.not.stringMatching(/^-workspace$/), "/workspace", "fix the login form", undefined, undefined, undefined)
   })
 
   it("starts the session with the access chosen for its agent", () => {
@@ -327,7 +331,7 @@ describe("MissionHome", () => {
     const field = screen.getByRole("textbox", { name: "First message" })
     fireEvent.change(field, { target: { value: "fix the login form" } })
     fireEvent.keyDown(field, { key: "Enter" })
-    expect(starter.onStart).toHaveBeenCalledExactlyOnceWith("-workspace", "/workspace", "fix the login form", undefined, "acceptEdits")
+    expect(starter.onStart).toHaveBeenCalledExactlyOnceWith("-workspace", "/workspace", "fix the login form", undefined, "acceptEdits", undefined)
   })
 
   it("explains itself and names its shortcuts", () => {

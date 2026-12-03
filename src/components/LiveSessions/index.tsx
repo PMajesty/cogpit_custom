@@ -275,13 +275,12 @@ export const LiveSessions = memo(function LiveSessions({ activeSessionKey, onSel
   // Idle-warm the LRU cache for the top few recent sessions after the sidebar
   // first loads. Subsequent clicks on any of them become cache hits and the
   // load dispatches synchronously. Bounded to a handful — more would just
-  // push recently-viewed sessions out of the LRU (MAX_ENTRIES=5).
+  // compete with the transcript the user is opening.
   const didWarmUpRef = useRef(false)
   useEffect(() => {
     if (didWarmUpRef.current) return
     if (!onPrefetchSession) return
     if (sessions.length === 0) return
-    didWarmUpRef.current = true
     // Schedule on idle so the main thread is free during the post-boot render.
     const topThree = sortSessionsByRecency(sessions).slice(0, 3)
     const glob = globalThis as unknown as {
@@ -289,6 +288,7 @@ export const LiveSessions = memo(function LiveSessions({ activeSessionKey, onSel
       cancelIdleCallback?: (handle: number) => void
     }
     const run = () => {
+      didWarmUpRef.current = true
       for (const s of topThree) onPrefetchSession(s.dirName, s.fileName)
     }
     let idleHandle: number | null = null

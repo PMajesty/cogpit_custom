@@ -5,6 +5,7 @@ import { DatabaseSync } from "node:sqlite"
 import { agentHomeDir, getDataRoot } from "../../config"
 import { readArchive } from "../../lib/sessionArchive"
 import { absoluteFolderPath, isGeneralChatsPath } from "../../lib/folders"
+import { sendJsonWithEtag } from "../../lib/jsonEtag"
 import { readJsonBody, sendJson, type UseFn } from "../../http"
 import type { CodexSidebarData } from "../../../shared/session/codex-sidebar"
 import { runtimeFor } from "../../agents/runtimes"
@@ -77,6 +78,10 @@ export function registerCodexSidebarRoutes(use: UseFn): void {
       }
       const projectRoots = [...projects].sort((a, b) => b.path.length - a.path.length)
       const runtime = runtimeFor("codex")
+      const waiting = new Set([
+        ...runtime.listPendingQuestions(), ...runtime.listPendingApprovals(), ...(runtime.listPendingPlans?.() ?? []),
+      ].map(request => request.sessionId))
+      const sessionsRoot = join(agentHomeDir("codex"), "sessions")
       for (const row of rows) {
         const id = String(row.id)
         const name = String(row.name || row.title || "Untitled chat")
@@ -85,11 +90,11 @@ export function registerCodexSidebarRoutes(use: UseFn): void {
         const rawCwd = String(row.cwd)
         const cwd = rawCwd.startsWith("\\\\?\\") ? rawCwd.slice(4) : rawCwd
         const projectPath = isGeneralChatsPath(cwd) ? null : roots.get(String(row.project_id)) ?? projectRoots.find(project => cwd.toLowerCase() === project.path.toLowerCase() || cwd.toLowerCase().startsWith(project.path.toLowerCase() + "\\"))?.path ?? null
-        const relativeFileName = relative(join(agentHomeDir("codex"), "sessions"), cleanPath).replaceAll("\\", "/")
+        const relativeFileName = relative(sessionsRoot, cleanPath).replaceAll("\\", "/")
         const fileName = basename(String(row.rollout_path).replaceAll("\\", "/")).replace(/\.zst$/, "")
         result.threads[id] = {
           running: runtime.activity(id).running,
-          waitingForInput: !!(runtime.listPendingQuestions(id).length || runtime.listPendingApprovals(id).length || runtime.listPendingPlans?.(id).length),
+          waitingForInput: waiting.has(id),
           id, name, fileName, archived: Boolean(row.archived), archivedAt: Number(row.archived_at || (row.archived ? 0.001 : 0)) * 1000,
           // App-server user chats can lack thread_source and use the extension source.
           worker: Boolean(row.attached_thread_parent_id) || (row.thread_source == null ? row.source !== "vscode" : row.thread_source !== "user"),
@@ -100,11 +105,10 @@ export function registerCodexSidebarRoutes(use: UseFn): void {
         result.names[id] = name
         for (const alias of fileName.match(/[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}/g) ?? []) result.names[alias] = name
       }
-      res.setHeader("Cache-Control", "no-store")
-      sendJson(res, 200, result)
+      sendJsonWithEtag(req, res, result)
     } catch (error) {
       console.warn("[codex-sidebar] Native navigation unavailable:", error instanceof Error ? error.message : String(error))
-      sendJson(res, 200, null)
+      sendJson(res, 503, { error: "Native navigation temporarily unavailable" })
     } finally { db?.close() }
   })
 }

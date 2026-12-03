@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useMemo, useState } from "react"
 import { ChevronRight, Folder, Pin, Plus } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { useLocalStorage } from "@/hooks/useLocalStorage"
@@ -6,7 +6,7 @@ import { useDeviceScopedKey } from "@/contexts/DevicePaneContext"
 import type { CodexSidebarData } from "../../../shared/session/codex-sidebar"
 import { SessionCardList, type SessionListSharedProps } from "../../components/LiveSessions/SessionCardList"
 import type { ActiveSessionInfo } from "../../components/LiveSessions/types"
-import { codexProjectFor } from "./codexSidebarGroups"
+import { groupByCodexProject } from "./codexSidebarGroups"
 import { CodexAddProjectDialog } from "./CodexAddProjectDialog"
 import type { MemberStatus } from "../../components/LiveSessions/crew"
 
@@ -21,9 +21,12 @@ export function CodexProjectList({ data, sessions, onNewFolder, onGeneralChat, c
 }) {
   const [addingProject, setAddingProject] = useState(false)
   const [closed, setClosed] = useLocalStorage<string[]>(useDeviceScopedKey("codex-collapsed-projects"), [])
-  const pinned = sessions.filter((s) => !s.archived && props.isPinned?.(s))
-  const pinnedIds = new Set(pinned.map((s) => s.sessionId))
-  const unpinned = sessions.filter((s) => !pinnedIds.has(s.sessionId))
+  const { isPinned } = props
+  const { pinned, groups } = useMemo(() => {
+    const pinned = sessions.filter(s => !s.archived && isPinned?.(s))
+    const pinnedIds = new Set(pinned.map(s => s.sessionId))
+    return { pinned, groups: groupByCodexProject(sessions.filter(s => !pinnedIds.has(s.sessionId)), data) }
+  }, [sessions, isPinned, data])
   const list = (items: ActiveSessionInfo[]) => <SessionCardList {...props} sessions={items} lineageSessions={sessions} memberStatusOf={memberStatusOf} showProject={false} hideRecency compact groupCrews={groupCrews} older={{ canLoad: false, loading: false, load: () => {} }} />
   return <div className="flex flex-col gap-3" aria-label="Projects and chats">
     {pinned.length > 0 && <section aria-label="Pinned chats">
@@ -35,7 +38,7 @@ export function CodexProjectList({ data, sessions, onNewFolder, onGeneralChat, c
         {canAddProjects && <Button size="xs" variant="ghost" onClick={() => setAddingProject(true)}><Plus />Add project</Button>}
       </div>
       {data.projects.map((project) => {
-        const items = unpinned.filter((s) => codexProjectFor(s, data) === project.path)
+        const items = groups.get(project.path) ?? []
         const open = !closed.includes(project.path)
         return <div key={project.path}>
           <div className="group flex items-center">
@@ -52,7 +55,7 @@ export function CodexProjectList({ data, sessions, onNewFolder, onGeneralChat, c
       <div className="mb-1 flex items-center justify-between pl-2 text-xs text-muted-foreground">Chats
         {onGeneralChat && <Button size="xs" variant="ghost" aria-label="New chat outside a project" title="Start a chat outside a project" onClick={onGeneralChat}><Plus />New chat</Button>}
       </div>
-      {list(unpinned.filter((s) => codexProjectFor(s, data) === null))}
+      {list(groups.get(null) ?? [])}
     </section>
     {addingProject && <CodexAddProjectDialog paths={data.projects.map(project => project.path)} onClose={() => setAddingProject(false)} />}
   </div>
