@@ -113,7 +113,7 @@ function DesktopMainView({
   if (view === "config") {
     return (
       <Suspense fallback={<LazyViewFallback label="Loading configuration…" />}>
-        <div className="motion-session-enter flex min-h-0 flex-1 pt-10">
+        <div className="flex min-h-0 flex-1 pt-10">
           <ConfigBrowser
             projectPath={resolveDesktopProjectPath({
               sessionCwd,

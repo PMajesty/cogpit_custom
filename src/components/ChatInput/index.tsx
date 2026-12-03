@@ -58,6 +58,7 @@ export interface ChatInputHandle {
 }
 
 interface ChatInputProps {
+  initialGoal?: string | null
   /** Whether the selected provider/model accepts image input. */
   allowImages?: boolean
   agentKind?: AgentKind | null
@@ -167,7 +168,7 @@ export const ChatInput = memo(forwardRef<ChatInputHandle, ChatInputProps>(functi
   return <ScopedChatInput key={scope} {...props} scope={scope} ref={ref} />
 }))
 
-const ScopedChatInput = forwardRef<ChatInputHandle, ChatInputProps & { scope: string }>(function ScopedChatInput({ scope, allowImages = true, agentKind, projectCwd, leadingAccessory, footer, compact = false, composerIdentity }, ref) {
+const ScopedChatInput = forwardRef<ChatInputHandle, ChatInputProps & { scope: string }>(function ScopedChatInput({ scope, allowImages = true, agentKind, projectCwd, leadingAccessory, footer, compact = false, composerIdentity, initialGoal }, ref) {
   const recovery = useMemo(() => unsentRecovery(scope), [scope])
   const snapshot = useSyncExternalStore(recovery.subscribe, recovery.getSnapshot)
   const initial = useRef(snapshot.draft).current
@@ -509,7 +510,8 @@ const ScopedChatInput = forwardRef<ChatInputHandle, ChatInputProps & { scope: st
     updateMultiline(false)
     if (textareaRef.current) textareaRef.current.style.height = "auto"
   }, [images, context, allowImages, onSend, updateMultiline, pendingInteraction, submitUserQuestion, submitPlanResponse, sessionId, uploading, recovery, draftNow, applyDraft, composer, composerScope, agentKind, signInTarget])
-  const handleSubmit = useCallback(() => submitText(text), [submitText, text])
+  const firstMessage = text.trim() ? text : initialGoal?.trim() || text
+  const handleSubmit = useCallback(() => submitText(firstMessage), [submitText, firstMessage])
 
   // Spoken text continues the draft; sending it sends the whole draft.
   const dictation = useComposerDictation(useCallback((spoken: string, send: boolean) => {
@@ -602,7 +604,7 @@ const ScopedChatInput = forwardRef<ChatInputHandle, ChatInputProps & { scope: st
   // With session controls inside the card the message always gets its own
   // row, so the inline single-line grid only applies to the mobile composer.
   const stacked = Boolean(footer)
-  const hasContent = (text.trim().length > 0 || images.length > 0 || context.length > 0) && !hasUnsupportedAttachments
+  const hasContent = (firstMessage.trim().length > 0 || images.length > 0 || context.length > 0) && !hasUnsupportedAttachments
   const queueEnabled = useComposerQueue()
   const isQueuing = queueEnabled && canInterrupt
   const isSteering = !queueEnabled && capabilitiesFor(agentKind ?? DEFAULT_AGENT_KIND).midTurnSteering && canInterrupt

@@ -240,6 +240,16 @@ describe("MissionHome", () => {
     expect(starter.onStart).toHaveBeenCalledExactlyOnceWith(expect.not.stringMatching(/^-workspace$/), "/workspace", "hello", undefined, undefined, "Finish the audit")
   })
 
+  it("starts from just the goal when no separate first message is needed", () => {
+    const starter = start()
+    render(<MissionHome onOpenSession={vi.fn()} start={starter} />)
+    fireEvent.click(screen.getByRole("button", { name: "Model claude default" }))
+    fireEvent.click(screen.getByRole("button", { name: "Set goal" }))
+    fireEvent.change(screen.getByLabelText("Long-running goal"), { target: { value: "  Audit  " } })
+    fireEvent.click(screen.getByRole("button", { name: "Start session" }))
+    expect(starter.onStart).toHaveBeenCalledExactlyOnceWith(expect.any(String), "/workspace", "Audit", undefined, undefined, "Audit")
+  })
+
   it("keeps the project shown when typing began, even as sessions reorder", () => {
     const starter = start()
     const { rerender } = render(<MissionHome onOpenSession={vi.fn()} start={starter} />)

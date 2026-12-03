@@ -85,12 +85,13 @@ export function HomeComposer({
   const message = text.trim()
   const agentKind = project ? agentKindForDirName(project.dirName) : start.defaultAgentKind
   const goalSupported = capabilitiesFor(agentKind).goals === "thread-api"
+  const firstMessage = message || (goalSupported ? goal?.trim() ?? "" : "")
   const goalTrigger = goalSupported && <InitialGoalTrigger goal={goal} onChange={setGoal} />
   const skills = useSkillAutocomplete(Boolean(capabilitiesFor(agentKind).skillMentions), project?.cwd, splitInstanceDirName(project?.dirName).instanceId, text, setText, fieldRef)
   const agentInstalled = isAgentInstalled(useAgentAvailability(), agentKind)
   const { imageInput } = useModelCapabilities(agentKind, start.model.selectedModel, splitInstanceDirName(project?.dirName).instanceId)
   const { images, uploading, isDragOver, imageError, hasUnsupportedAttachments, dismissImageError, removeImage, clearImages, handleDragOver, handleDragLeave, handleDrop, handlePaste } = useImageUpload(imageInput)
-  const canStart = Boolean(project && (message || images.length > 0)) && !uploading && !hasUnsupportedAttachments
+  const canStart = Boolean(project && (firstMessage || images.length > 0)) && !uploading && !hasUnsupportedAttachments
 
   const choose = (dirName: string, cwd?: string) => {
     setPicked({ dirName, cwd, name: cwd ? projectName(cwd) : dirName })
@@ -109,7 +110,7 @@ export function HomeComposer({
   const submit = async (event?: FormEvent) => {
     event?.preventDefault()
     if (!project || !canStart) return
-    const sent = await start.onStart(project.dirName, project.cwd, message, images.length > 0 ? images.map(({ data, mediaType }) => ({ data, mediaType })) : undefined, accessDraft[agentKind], goalSupported ? goal?.trim() || undefined : undefined)
+    const sent = await start.onStart(project.dirName, project.cwd, firstMessage, images.length > 0 ? images.map(({ data, mediaType }) => ({ data, mediaType })) : undefined, accessDraft[agentKind], goalSupported ? goal?.trim() || undefined : undefined)
     if (!sent) return
     setGoal(null)
     setText("")

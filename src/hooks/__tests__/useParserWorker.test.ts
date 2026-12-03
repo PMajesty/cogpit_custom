@@ -6,7 +6,7 @@ import { SessionHandleLostError, WORKER_REQUEST_TIMEOUT_MS, useParserWorker } fr
 import { EMPTY_SESSION_DIGEST, type SessionView } from "../../../shared/session/sessionDigest"
 import type { Turn } from "../../../shared/session/types"
 import type { SessionDelta } from "@/workers/session-parser.worker"
-import { sessionCache } from "@/lib/sessionCache"
+import { MAX_CACHED_SESSIONS, sessionCache } from "@/lib/sessionCache"
 
 class FakeWorker {
   static instances: FakeWorker[] = []
@@ -248,7 +248,7 @@ describe("useParserWorker releases", () => {
     const open = await cached(hook, 1)
     sessionCache.show(screen, { dirName: "-d", fileName: "1.jsonl", view: open })
 
-    for (const handle of [2, 3, 4, 5, 6]) await cached(hook, handle)
+    for (let handle = 2; handle <= MAX_CACHED_SESSIONS + 1; handle++) await cached(hook, handle)
     expect(sessionCache.get("-d", "1.jsonl")).toBeDefined()
     expect(releases()).toEqual([2])
 

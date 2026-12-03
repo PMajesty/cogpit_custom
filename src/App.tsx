@@ -1226,6 +1226,7 @@ export default function App() {
         agentKind={currentAgentKind}
         projectCwd={currentCwd}
         composerIdentity={state.pendingDirName}
+        initialGoal={supportsInitialGoal ? initialGoal : null}
         footer={chatInputSettingsNode}
       />
     </div>

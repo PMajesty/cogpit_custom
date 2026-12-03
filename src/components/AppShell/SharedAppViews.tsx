@@ -114,7 +114,7 @@ export function MissionControlView({ navigation, showProjectHistory = false }: {
   const [browsing, setBrowsing] = useState(false)
   return (
     <Suspense fallback={<LazyViewFallback label="Loading Mission Control…" />}>
-      <div className="motion-session-enter flex min-h-0 flex-1 flex-col">
+      <div className="flex min-h-0 flex-1 flex-col">
         {browsing || (showProjectHistory && state.dashboardProject) ? (
           <>
             <div className="px-4 pt-12">
@@ -142,7 +142,7 @@ export function ExtensionMainView({ view, onClose }: { view: EditionMainView; on
   const { Component } = view
   return (
     <Suspense fallback={<LazyViewFallback label={`Loading ${view.label}…`} />}>
-      <div className="motion-session-enter flex min-h-0 flex-1 flex-col">
+      <div className="flex min-h-0 flex-1 flex-col">
         <Component onClose={onClose} />
       </div>
     </Suspense>

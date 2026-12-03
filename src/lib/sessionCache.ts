@@ -18,7 +18,7 @@ export interface CacheEntry {
   lastAccessed: number
 }
 
-const MAX_ENTRIES = 32
+export const MAX_CACHED_SESSIONS = 32
 /**
  * Transcript bytes the entries may cover together. A tail covers well under a
  * megabyte; history paged in above it is what grows, so a few sessions read far
@@ -169,7 +169,7 @@ class SessionCache {
     let bytes = 0
     for (const entry of this.cache.values()) bytes += coveredBytes(entry)
     const kept = new Set([keep, ...[...this.screens.values()].map(({ key }) => key)])
-    while (this.cache.size > MAX_ENTRIES || bytes > MAX_CACHED_TRANSCRIPT_BYTES) {
+    while (this.cache.size > MAX_CACHED_SESSIONS || bytes > MAX_CACHED_TRANSCRIPT_BYTES) {
       const key = this.leastRecentlyUsed(kept)
       if (key === undefined) return
       bytes -= coveredBytes(this.cache.get(key)!)
