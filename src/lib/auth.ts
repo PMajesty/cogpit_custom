@@ -50,6 +50,12 @@ export interface ServerHello {
 const PERSONAL_HELLO: ServerHello = { edition: "personal", signIn: "password", setupRequired: false }
 
 let helloPromise: Promise<ServerHello> | null = null
+let resolvedHello: ServerHello | null = null
+
+/** The current public handshake, when it has already finished before a pane mounts. */
+export function getResolvedServerHello(): ServerHello | null {
+  return resolvedHello
+}
 
 function probeServerHello(response: Promise<Response | null> = requestPublicHello()): Promise<ServerHello> {
   const pending: Promise<ServerHello> = response
@@ -58,12 +64,16 @@ function probeServerHello(response: Promise<Response | null> = requestPublicHell
       const data = await res.json() as { edition?: unknown; signIn?: unknown; setupRequired?: unknown }
       if (helloPromise && helloPromise !== pending) return helloPromise
       const signIn: SignInMode = data.signIn === "account" ? "account" : "password"
-      if (helloPromise === pending) rememberSignIn(signIn)
-      return {
+      const hello = {
         edition: isCogpitEdition(data.edition) ? data.edition : "personal",
         signIn,
         setupRequired: signIn === "account" && data.setupRequired === true,
+      } satisfies ServerHello
+      if (helloPromise === pending) {
+        resolvedHello = hello
+        rememberSignIn(signIn)
       }
+      return hello
     })
     .catch(() => {
       if (helloPromise && helloPromise !== pending) return helloPromise
@@ -96,6 +106,7 @@ export function getServerHello(): Promise<ServerHello> {
  */
 export function refreshServerHello(): Promise<ServerHello> {
   if (typeof window !== "undefined") delete window.__cogpitPublicHello
+  resolvedHello = null
   helloPromise = probeServerHello()
   return helloPromise
 }
@@ -107,6 +118,7 @@ export function getServerSignIn(): Promise<SignInMode> {
 
 export function __resetServerHelloForTest(): void {
   helloPromise = null
+  resolvedHello = null
   rememberSignIn(null)
 }
 

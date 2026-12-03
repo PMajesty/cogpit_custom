@@ -5,9 +5,12 @@ import { DeviceRoot } from './components/DeviceRoot.tsx'
 import { SharedRoot } from './components/SharedSession/SharedRoot.tsx'
 import { AppErrorBoundary } from './components/AppErrorBoundary.tsx'
 import { isSharedPath } from './lib/sharePath.ts'
+import { getServerHello } from './lib/auth.ts'
 
 const rootEl = document.getElementById('root')
 if (!rootEl) throw new Error('Root element not found')
+const shared = isSharedPath(window.location.pathname)
+if (!shared) void getServerHello()
 
 // Branched at the root, not inside App: a guest must never mount the login
 // gate, the setup gate, device switching, the sidebar or the command palette,
@@ -15,7 +18,7 @@ if (!rootEl) throw new Error('Root element not found')
 createRoot(rootEl).render(
   <StrictMode>
     <AppErrorBoundary>
-      {isSharedPath(window.location.pathname) ? <SharedRoot /> : <DeviceRoot />}
+      {shared ? <SharedRoot /> : <DeviceRoot />}
     </AppErrorBoundary>
   </StrictMode>,
 )

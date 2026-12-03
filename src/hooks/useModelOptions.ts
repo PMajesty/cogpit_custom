@@ -115,25 +115,30 @@ export function resetModelCatalogFetch() {
  * replaced by the live CLI catalog once /api/models responds, and kept current
  * while the app stays open.
  */
-export function useModelOptions(agentKind: AgentKind, instanceId = "default"): readonly ModelOption[] {
+export function useModelOptions(agentKind: AgentKind, instanceId = "default", loadModels = true): readonly ModelOption[] {
   // A background pane keeps showing its own machine's models, not the active one's.
   const paneScope = JSON.stringify([deviceScope(useDeviceId()), getActiveIdentity()])
   const key = JSON.stringify([scopeKey(), agentKind, instanceId])
-  const catalog = useMemo(() => instanceCatalogFor(key, agentKind, instanceId), [key, agentKind, instanceId])
+  const catalog = useMemo(
+    () => loadModels && instanceId !== "default" ? instanceCatalogFor(key, agentKind, instanceId) : null,
+    [loadModels, key, agentKind, instanceId],
+  )
   useEffect(() => {
-    if (instanceId !== "default") return
+    if (!loadModels || instanceId !== "default") return
     void loadModelCatalog()
     return refreshModelCatalogOnFocus()
-  }, [agentKind, instanceId])
+  }, [agentKind, instanceId, loadModels])
   const defaults = useSyncExternalStore(
     subscribeModelOptions,
     () => rememberedCatalogs.get(paneScope)?.get(agentKind) ?? getModelOptions(agentKind),
   )
-  const options = useSyncExternalStore(catalog.subscribe, catalog.snapshot)
+  const options = useSyncExternalStore(catalog?.subscribe ?? noSubscription, catalog?.snapshot ?? defaultInstanceModels)
   return instanceId === "default" ? defaults : options
 }
 
 const INSTANCE_DEFAULT_MODELS: readonly ModelOption[] = [{ value: "", label: "Provider default" }]
+const defaultInstanceModels = () => INSTANCE_DEFAULT_MODELS
+const noSubscription = () => () => {}
 const instanceCatalogs = new Map<string, InstanceCatalog>()
 class InstanceCatalog {
   private options: readonly ModelOption[] = INSTANCE_DEFAULT_MODELS

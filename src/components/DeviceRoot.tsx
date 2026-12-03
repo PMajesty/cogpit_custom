@@ -14,7 +14,7 @@ import { matchDeviceSwitchIndex, matchDeviceCycle } from "@/lib/keybindings"
 import { useMachineSwipe } from "@/lib/machineSwipe"
 import { revealSessionPath } from "@/lib/revealSession"
 import { applyTheme } from "@/lib/themes"
-import { deviceTheme, useDevices, type TestResult } from "@/hooks/useDevices"
+import { DeviceRegistryProvider, deviceTheme, useDevices, type TestResult } from "@/hooks/useDevices"
 import type { MintFailureCode } from "../../shared/contracts/hub"
 import { SessionInventoryProvider } from "@/contexts/SessionInventoryContext"
 import { PendingHumanInputProvider } from "@/contexts/PendingHumanInputContext"
@@ -153,7 +153,8 @@ export function DeviceRoot() {
   const [retries, setRetries] = useState<Readonly<Record<string, number>>>({})
   const [problem, setProblem] = useState<DeviceProblem | null>(null)
   const [retrying, setRetrying] = useState(false)
-  const { devices, loading: devicesLoading, testDevice } = useDevices()
+  const registry = useDevices()
+  const { devices, loading: devicesLoading, testDevice } = registry
   const swipeEnabled = useMachineSwipe()
 
   useEffect(() => {
@@ -343,15 +344,17 @@ export function DeviceRoot() {
           </div>
         </Alert>
       )}
-      <MachinesProvider value={machines}>
-        <DeviceStage
-          panes={panes}
-          activeDeviceId={activeDeviceId}
-          machines={machines}
-          swipeEnabled={swipeEnabled}
-          renderPane={renderPane}
-        />
-      </MachinesProvider>
+      <DeviceRegistryProvider value={registry}>
+        <MachinesProvider value={machines}>
+          <DeviceStage
+            panes={panes}
+            activeDeviceId={activeDeviceId}
+            machines={machines}
+            swipeEnabled={swipeEnabled}
+            renderPane={renderPane}
+          />
+        </MachinesProvider>
+      </DeviceRegistryProvider>
     </>
   )
 }

@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { act, renderHook, waitFor } from "@testing-library/react"
-import { useDevices } from "@/hooks/useDevices"
+import { createElement, type ReactNode } from "react"
+import { DeviceRegistryProvider, useDevices } from "@/hooks/useDevices"
 import {
   __resetDeviceRevisionsForTest,
   getActiveDeviceId,
@@ -50,6 +51,23 @@ describe("useDevices", () => {
     expect(result.current.devices[0].name).toBe("Studio")
     // The local device is active by default (jsdom path "/"), so no active remote.
     expect(result.current.activeDevice).toBeUndefined()
+  })
+
+  it("uses one registry for the window and refreshes it once after a change", async () => {
+    function WindowRegistry({ children }: { children: ReactNode }) {
+      return createElement(DeviceRegistryProvider, { value: useDevices() }, children)
+    }
+    const { result } = renderHook(() => ({
+      menu: useDevices(), dialog: useDevices(), disabled: useDevices({ enabled: false }),
+    }), { wrapper: WindowRegistry })
+    await waitFor(() => expect(result.current.menu.loading).toBe(false))
+    expect(result.current.menu).toBe(result.current.dialog)
+    expect(result.current.disabled.devices).toEqual([])
+    expect(mocks.hubFetch).toHaveBeenCalledTimes(1)
+    mocks.hubFetch.mockResolvedValue(json({ devices: [] }))
+    act(() => window.dispatchEvent(new Event("cogpit-devices-changed")))
+    await waitFor(() => expect(result.current.dialog.devices).toEqual([]))
+    expect(mocks.hubFetch).toHaveBeenCalledTimes(2)
   })
 
   it("settles on an empty list when the hub refuses the device list, as it does a team member", async () => {

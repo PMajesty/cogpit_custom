@@ -8,6 +8,7 @@ import { isUltracodeCapableModel } from "@/lib/utils"
 
 interface UseComposerSettingsOptions {
   agentKind: AgentKind | undefined
+  loadModels?: boolean
   /** The model the open session last ran, if one is open. */
   sessionModel: string | undefined
   /** The open session's latest model fallback. */
@@ -23,6 +24,7 @@ interface UseComposerSettingsOptions {
  */
 export function useComposerSettings({
   agentKind,
+  loadModels = true,
   sessionModel,
   modelFallback: fallback,
   sessionSource,
@@ -45,7 +47,12 @@ export function useComposerSettings({
     serviceTiers,
     imageInput: imageInputAvailable,
     normalizeEffort,
-  } = useModelCapabilities(effectiveAgentKind, selectedModel, splitInstanceDirName(sessionSource?.dirName ?? pendingDirName).instanceId)
+  } = useModelCapabilities(
+    effectiveAgentKind,
+    selectedModel,
+    splitInstanceDirName(sessionSource?.dirName ?? pendingDirName).instanceId,
+    loadModels,
+  )
   const ultracodeAvailable = isUltracodeCapableModel(
     effectiveAgentKind,
     selectedModel || sessionModel,

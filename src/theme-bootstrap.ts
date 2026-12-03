@@ -8,6 +8,9 @@ applyTheme(shownDeviceTheme(getActiveDeviceId()))
 
 if (!isSharedPath(location.pathname)) {
   window.__cogpitPublicHello = requestPublicHello().catch(() => null)
+  // The host's first frame uses these faces for labels and counters.
+  void document.fonts?.load('14px "Geist Variable"', "Cogpit").catch(() => {})
+  void document.fonts?.load('14px "Geist Mono Variable"', "0").catch(() => {})
 }
 
 if (navigator.userAgent.includes("Electron")) {

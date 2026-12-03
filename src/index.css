@@ -210,18 +210,6 @@ html[data-view-transition-kind="fade"]::view-transition-new(app-view) {
   from { opacity: 0; }
 }
 
-@keyframes motion-panel-left-in {
-  from { opacity: 0; transform: translate3d(calc(var(--motion-distance-lg) * -1), 0, 0); }
-}
-
-@keyframes motion-panel-right-in {
-  from { opacity: 0; transform: translate3d(var(--motion-distance-lg), 0, 0); }
-}
-
-@keyframes motion-panel-bottom-in {
-  from { opacity: 0; transform: translate3d(0, var(--motion-distance-lg), 0); }
-}
-
 /* Finite, opt-in entrances. These classes do not run decorative idle loops. */
 .motion-enter {
   animation: motion-enter var(--motion-duration-base) var(--motion-ease-enter) backwards;
@@ -301,18 +289,6 @@ html[data-view-transition-kind="fade"]::view-transition-new(app-view) {
   stroke-dasharray: 24;
   stroke-dashoffset: 0;
   animation: status-icon-complete-draw calc(var(--motion-duration-base) * 2) var(--motion-ease-enter) backwards;
-}
-
-.panel-enter {
-  animation: motion-panel-left-in var(--motion-duration-base) var(--motion-ease-enter) backwards;
-}
-
-.panel-enter-right {
-  animation: motion-panel-right-in var(--motion-duration-base) var(--motion-ease-enter) backwards;
-}
-
-.panel-enter-bottom {
-  animation: motion-panel-bottom-in var(--motion-duration-base) var(--motion-ease-enter) backwards;
 }
 
 @keyframes motion-enter {

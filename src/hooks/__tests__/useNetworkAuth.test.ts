@@ -5,6 +5,7 @@ vi.mock("@/lib/auth", () => ({
   isRemoteClient: vi.fn(),
   checkAuthSession: vi.fn(),
   logoutSession: vi.fn(),
+  getResolvedServerHello: vi.fn(),
   getServerHello: vi.fn(),
   refreshServerHello: vi.fn(),
 }))
@@ -13,6 +14,7 @@ import {
   isRemoteClient,
   checkAuthSession,
   logoutSession,
+  getResolvedServerHello,
   getServerHello,
   refreshServerHello,
 } from "@/lib/auth"
@@ -35,9 +37,26 @@ describe("useNetworkAuth", () => {
     vi.resetAllMocks()
     __resetIdentityForTest()
     mockedCheckAuthSession.mockResolvedValue(false)
+    vi.mocked(getResolvedServerHello).mockReturnValue(null)
     mockedLogoutSession.mockResolvedValue()
     mockedGetServerHello.mockResolvedValue(PERSONAL_HELLO)
     mockedRefreshServerHello.mockResolvedValue(PERSONAL_HELLO)
+  })
+
+  it("uses a finished local handshake on the first render", () => {
+    mockedIsRemoteClient.mockReturnValue(false)
+    vi.mocked(getResolvedServerHello).mockReturnValue(PERSONAL_HELLO)
+    const { result } = renderHook(() => useNetworkAuth())
+    expect(result.current).toMatchObject({ authenticated: true, authChecked: true, edition: "personal" })
+  })
+
+  it("still verifies the session for a finished account handshake", () => {
+    mockedIsRemoteClient.mockReturnValue(false)
+    vi.mocked(getResolvedServerHello).mockReturnValue(ACCOUNT_HELLO)
+    mockedGetServerHello.mockResolvedValue(ACCOUNT_HELLO)
+    const { result } = renderHook(() => useNetworkAuth())
+    expect(result.current).toMatchObject({ authenticated: false, authChecked: false, edition: "team" })
+    expect(mockedCheckAuthSession).toHaveBeenCalledOnce()
   })
 
   it("trusts a direct local client on a personal server without checking a cookie", async () => {

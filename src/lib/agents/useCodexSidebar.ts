@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useSyncExternalStore } from "react"
+import { useLayoutEffect, useMemo, useSyncExternalStore } from "react"
 import { useLocalStorage } from "@/hooks/useLocalStorage"
 import { useDeviceScopedKey } from "@/contexts/DevicePaneContext"
 import type { ActiveSessionInfo } from "@/components/LiveSessions/types"
@@ -85,7 +85,8 @@ export async function addCodexProject(path: string): Promise<void> {
 export function useCodexSidebarSnapshot(): CodexSidebarData | null | undefined {
   const activeScope = scope()
   const data = useSyncExternalStore(subscribe, () => currentScope === activeScope ? current : undefined)
-  useEffect(() => {
+  // Start the read while the surrounding workspace is still measuring its panels.
+  useLayoutEffect(() => {
     if (users++ === 0) {
       timer = setInterval(() => { if (!document.hidden) void refresh() }, 5000)
       pollingScope = ""

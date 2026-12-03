@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from "react"
 import {
   checkAuthSession,
+  getResolvedServerHello,
   getServerHello,
   isRemoteClient,
   logoutSession,
@@ -30,9 +31,10 @@ export function useNetworkAuth(): NetworkAuth {
   // requests must carry a session (always for remote clients, and for local
   // browsers on a server with account sign-in) and whether the first account
   // still has to be created before anyone can sign in at all.
-  const [hello, setHello] = useState<ServerHello | null>(null)
-  const [authenticated, setAuthenticated] = useState(false)
-  const [sessionChecked, setSessionChecked] = useState(false)
+  const [hello, setHello] = useState<ServerHello | null>(getResolvedServerHello)
+  const trustedLocal = !remote && hello?.signIn === "password"
+  const [authenticated, setAuthenticated] = useState(trustedLocal)
+  const [sessionChecked, setSessionChecked] = useState(trustedLocal)
   const authVersionRef = useRef(0)
 
   useEffect(() => {

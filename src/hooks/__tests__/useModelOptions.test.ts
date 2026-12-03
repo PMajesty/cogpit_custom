@@ -1,4 +1,5 @@
 import { describe, it, expect, afterEach, beforeEach, vi } from "vitest"
+import { act, renderHook } from "@testing-library/react"
 import { fallbackModelsFor } from "@/lib/agents/models"
 import {
   CATALOG_RETRY_MS,
@@ -6,6 +7,7 @@ import {
   loadModelCatalog,
   refreshModelCatalogOnFocus,
   resetModelCatalogFetch,
+  useModelOptions,
 } from "../useModelOptions"
 import {
   getModelOptions,
@@ -35,6 +37,17 @@ afterEach(() => {
 })
 
 describe("loadModelCatalog", () => {
+  it.each(["default", "studio"])("waits for the composer to be available before discovering %s models", async instance => {
+    mockedAuthFetch.mockResolvedValue(jsonResponse({ codex: [{ value: "local", label: "Local" }] }))
+    const view = renderHook(({ ready }) => useModelOptions("codex", instance, ready), { initialProps: { ready: false } })
+    window.dispatchEvent(new Event("focus"))
+    expect(mockedAuthFetch).not.toHaveBeenCalled()
+    await act(async () => { view.rerender({ ready: true }) })
+    expect(mockedAuthFetch).toHaveBeenCalledOnce()
+    expect(view.result.current).toEqual([{ value: "local", label: "Local" }])
+    view.unmount()
+  })
+
   it("swaps in dynamic catalogs from /api/models", async () => {
     const claude = [
       { value: "", label: "Default" },

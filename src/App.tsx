@@ -417,6 +417,7 @@ export default function App() {
     handleModelRejected,
   } = useComposerSettings({
     agentKind: currentAgentKind,
+    loadModels: networkAuth.authenticated && identityReady && !me.gate,
     sessionModel,
     modelFallback: useSessionSelector(sessionStore, selectModelFallback, sameModelFallback),
     sessionSource: state.sessionSource,

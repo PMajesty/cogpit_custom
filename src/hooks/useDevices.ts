@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react"
 import { hubFetch } from "@/lib/auth"
 import {
   getActiveDeviceId,
@@ -194,6 +194,10 @@ export function deviceSignIn(device: PublicDevice): SignInMode | undefined {
 
 // ── Hook ─────────────────────────────────────────────────────────────────────
 
+/** All panes and controls use the same hub registry owned by DeviceRoot. */
+const DeviceRegistryContext = createContext<UseDevices | null>(null)
+export const DeviceRegistryProvider = DeviceRegistryContext.Provider
+
 /**
  * Fetches and mutates the hub device registry. Fetches once on mount and
  * re-fetches on demand via {@link UseDevices.refresh} or after any mutation —
@@ -202,6 +206,8 @@ export function deviceSignIn(device: PublicDevice): SignInMode | undefined {
  * `enabled` false it reads nothing, for a caller who may not use the hub.
  */
 export function useDevices({ enabled = true }: { enabled?: boolean } = {}): UseDevices {
+  const inherited = useContext(DeviceRegistryContext)
+  const usesSharedRegistry = enabled && inherited !== null
   const [devices, setDevices] = useState<PublicDevice[]>([])
   const [loading, setLoading] = useState(true)
   const [activeDeviceId, setActiveDeviceId] = useState<string>(() => getActiveDeviceId())
@@ -237,14 +243,17 @@ export function useDevices({ enabled = true }: { enabled?: boolean } = {}): UseD
   }, [enabled])
 
   useEffect(() => {
+    if (usesSharedRegistry) return
     void refresh()
-  }, [refresh])
+    return () => { refreshSequence.current++ }
+  }, [refresh, usesSharedRegistry])
 
   // Re-read the active device id on switch / browser navigation, and re-sync the
   // list whenever any consumer mutates the registry or the hub identity changes.
   // DeviceRoot survives App's auth-keyed remount, so without these auth events
   // its shortcut inventory would stay at the unauthenticated boot result.
   useEffect(() => {
+    if (usesSharedRegistry) return
     const updateActive = () => setActiveDeviceId(getActiveDeviceId())
     const resync = () => void refresh()
     const resyncFromStorage = (event: StorageEvent) => {
@@ -290,7 +299,7 @@ export function useDevices({ enabled = true }: { enabled?: boolean } = {}): UseD
       window.removeEventListener("cogpit-identity-changed", resetAndResync)
       window.removeEventListener("cogpit-auth-required", clearForAuthentication)
     }
-  }, [refresh])
+  }, [refresh, usesSharedRegistry])
 
   const activeDevice = useMemo(
     () =>
@@ -443,7 +452,7 @@ export function useDevices({ enabled = true }: { enabled?: boolean } = {}): UseD
     }
   }, [])
 
-  return {
+  return usesSharedRegistry ? inherited : {
     devices,
     activeDeviceId,
     activeDevice,

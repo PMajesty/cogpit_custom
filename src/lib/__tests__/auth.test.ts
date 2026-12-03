@@ -8,6 +8,7 @@ import {
   hubFetch,
   authUrl,
   getServerHello,
+  getResolvedServerHello,
   getServerSignIn,
   refreshServerHello,
   __resetServerHelloForTest,
@@ -51,6 +52,7 @@ describe("auth", () => {
         Response.json({ edition: "team", signIn: "account" }),
       )
       const first = getServerHello()
+      expect(getResolvedServerHello()).toBeNull()
       expect(getServerHello()).toBe(first)
       expect(fetchSpy).not.toHaveBeenCalled()
       expect(window.__cogpitPublicHello).toBeUndefined()
@@ -60,6 +62,7 @@ describe("auth", () => {
       await expect(first).resolves.toMatchObject({ signIn: "account" })
       expect(getServerHello()).toBe(latest)
       expect(knownSignIn()).toBe("account")
+      expect(getResolvedServerHello()?.signIn).toBe("account")
       expect(fetchSpy).toHaveBeenCalledOnce()
     })
 

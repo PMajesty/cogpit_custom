@@ -30,8 +30,13 @@ export interface ModelCapabilities {
  * calling the helpers with a store lookup: the React Compiler memoises on
  * arguments, and the catalog has to be one of them.
  */
-export function useModelCapabilities(agentKind: AgentKind, model: string | null | undefined, instanceId = "default"): ModelCapabilities {
-  const options = useModelOptions(agentKind, instanceId)
+export function useModelCapabilities(
+  agentKind: AgentKind,
+  model: string | null | undefined,
+  instanceId = "default",
+  loadModels = true,
+): ModelCapabilities {
+  const options = useModelOptions(agentKind, instanceId, loadModels)
   return {
     options,
     effortOptions: getEffortOptions(agentKind, options, model),
