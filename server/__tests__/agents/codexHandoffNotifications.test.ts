@@ -4,7 +4,7 @@ const f = vi.hoisted(() => ({
   row: vi.fn(() => ({ name: "porter", cwd: "C:/project" }) as Record<string, string> | undefined),
   deliver: vi.fn(),
 }))
-vi.mock("node:sqlite", () => ({ DatabaseSync: class { prepare() { return { get: f.row } } close() {} } }))
+vi.mock("../../orchestration/database", () => ({ openDatabase: () => ({ prepare: () => ({ get: f.row }), close() {} }) }))
 vi.mock("../../config", () => ({ agentHomeDir: () => "/account" }))
 vi.mock("../../lib/notificationDelivery", () => ({ deliverNotification: f.deliver }))
 import { notifyModelHandoff } from "../../agents/codexHandoffNotifications"
