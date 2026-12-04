@@ -17,6 +17,7 @@ import { isRecord } from "../../shared/objects"
 import { orchestrationStore } from "../orchestration/storage"
 import { pluginSkillContext } from "../plugins/skillContext"
 import type { CodexAsyncQuestion } from "./codexQuestions"
+import type { ThreadGoalResponse } from "./codexAppServerProtocol"
 import type { UsageCostRecord } from "./usageScanners"
 import * as streamBus from "../lib/streamBus"
 import { AgentRuntimeError, NO_ACTIVITY, reportSessionId, type AgentRuntime, type PendingApproval, type PendingQuestion, type PendingPlan, type RuntimeActivity, type SendOutcome, type StartSessionRequest, type TurnResult } from "./runtimeTypes"
@@ -123,7 +124,7 @@ export function createInstanceRuntime(instance: ProviderInstance, dataRoot: stri
       const call = pending.get(id)
       if (!call) return
       pending.delete(id); clearTimeout(call.timer)
-      if (typeof message.error === "string") call.reject(call.startupError ?? new AgentRuntimeError(Number(message.status) || 502, typeof message.code === "string" ? message.code : "INSTANCE_ERROR", message.error))
+      if (typeof message.error === "string") call.reject(call.startupError ?? new AgentRuntimeError(Number(message.status) || 502, typeof message.code === "string" ? message.code : "INSTANCE_ERROR", message.error, isRecord(message.details) ? message.details : undefined))
       else call.resolve(message.value)
     })
     return worker
@@ -143,6 +144,15 @@ export function createInstanceRuntime(instance: ProviderInstance, dataRoot: stri
     return { id, value }
   }
   const rpc = async <T>(method: string, args: unknown[]): Promise<T> => (await call<T>(method, args)).value
+  async function threadRpc<T>(method: string, id: string, args: unknown[] = []): Promise<T> {
+    const nativeId = native(id)
+    if (method !== "thread.getGoal") watched.add(nativeId)
+    return rpc(method, [nativeId, ...args])
+  }
+  async function scopedGoal(method: string, id: string, args?: unknown[]): Promise<ThreadGoalResponse> {
+    const result = await threadRpc<ThreadGoalResponse>(method, id, args)
+    return result.goal ? { ...result, goal: { ...result.goal, threadId: qualified(result.goal.threadId) } } : result
+  }
   return {
     kind: instance.agent, instanceId: instance.id, descriptor,
     isBusy: () => pending.size > 0 || completions.size > 0 || active.length > 0,
@@ -169,6 +179,15 @@ export function createInstanceRuntime(instance: ProviderInstance, dataRoot: stri
     deleteSession: (id, path) => rpc("deleteSession", [native(id), path]),
     activity: (id) => splitInstanceSessionId(id).instanceId === instance.id ? activity[native(id)] ?? NO_ACTIVITY : NO_ACTIVITY,
     ...(descriptor.capabilities.goals === "thread-api" && { goalIsOpen: (id: string) => rpc<boolean>("goalIsOpen", [native(id)]) }),
+    ...(descriptor.capabilities.goals === "thread-api" && {
+      threadControl: {
+        getGoal: (id) => scopedGoal("thread.getGoal", id),
+        setGoal: (id, update, loadThread) => scopedGoal("thread.setGoal", id, [update, loadThread]),
+        clearGoal: (id) => threadRpc("thread.clearGoal", id),
+        steerTurn: (id, input, turnId) => threadRpc("thread.steerTurn", id, [input, turnId]),
+        interruptTurn: (id, turnId) => threadRpc("thread.interruptTurn", id, [turnId]),
+      },
+    }),
     ...(descriptor.capabilities.skillMentions && { listSkills: (cwd?: string) => rpc<SlashSuggestion[]>("listSkills", [cwd]) }),
     hasSession: (id) => { const parts = splitInstanceSessionId(id); return parts.instanceId === instance.id && Boolean(activity[parts.nativeId]?.live || activity[parts.nativeId]?.running || [...approvals, ...questions, ...plans].some((request) => request.sessionId === parts.nativeId)) },
     listActive: () => active.map((s) => ({ ...s, sessionId: qualified(s.sessionId) })),

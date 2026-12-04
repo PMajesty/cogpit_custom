@@ -229,6 +229,8 @@ export interface RuntimeActivity {
 export const NO_ACTIVITY: RuntimeActivity = Object.freeze({ live: false, running: false, agentsRunning: false })
 
 export interface AgentRuntime {
+  /** Direct operations for runtimes exposing a native thread API. */
+  threadControl?: import("./codexAppServerProtocol").ThreadControl
   modelHandoff?: {
     status(sessionId: string): import("../../shared/contracts/modelHandoff").ModelHandoffStatus
     prepare?(sessionId: string): Promise<boolean>

@@ -1,9 +1,9 @@
 import type { IncomingMessage, ServerResponse } from "node:http"
 import { GOAL_OBJECTIVE_LIMIT, goalObjectiveLength } from "../../../shared/session/goalObjective"
-import type { JsonObject, ThreadGoalResponse } from "../../agents/codexAppServer"
+import type { JsonObject, ThreadControl, ThreadGoalResponse } from "../../agents/codexAppServerProtocol"
 import { handPrompt, reportSessionEvent, type ActivitySessionRef } from "../../edition"
 import { sendJson } from "../../http"
-import { authorizeThread, readJsonObject, RequestError, threadModelHandoff, type CodexThreadClient } from "./request"
+import { authorizeThread, readJsonObject, RequestError, threadTarget } from "./request"
 
 const GOAL_STATUSES = new Set([
   "active",
@@ -66,24 +66,20 @@ function parseGoalUpdate(body: JsonObject): GoalUpdate {
  */
 async function setGoal(
   req: IncomingMessage,
-  client: CodexThreadClient,
+  defaultThread: ThreadControl,
   session: ActivitySessionRef,
   update: GoalUpdate,
   receivedAt: number,
 ): Promise<ThreadGoalResponse> {
   const { objective, ...settings } = update
+  const { thread, handoff } = threadTarget(session, defaultThread)
   const set = async () => {
-    const control = threadModelHandoff(session)
-    if (update.status && update.status !== "active" && objective === undefined) await control?.cancelPending(session.sessionId)
-    else await control?.supersede(session.sessionId)
-    // A cold app-server persists goal changes, but only a loaded thread schedules continuations.
-    if (update.status === "active" || (objective !== undefined && !update.status)) {
-      if (!await control?.prepare?.(session.sessionId) && !client.getActiveTurnId(session.sessionId)) {
-        await client.resumeThread(session.sessionId, { excludeTurns: true })
-      }
-    }
-    const result = await client.setGoal(session.sessionId, { ...update, origin: "user" })
-    if (update.status === "active" || objective !== undefined) control?.resume(session.sessionId)
+    if (update.status && update.status !== "active" && objective === undefined) await handoff?.cancelPending(session.sessionId)
+    else await handoff?.supersede(session.sessionId)
+    const shouldRun = update.status === "active" || (objective !== undefined && !update.status)
+    const loadThread = shouldRun && !await handoff?.prepare?.(session.sessionId)
+    const result = await thread.setGoal(session.sessionId, update, loadThread)
+    if (update.status === "active" || objective !== undefined) handoff?.resume(session.sessionId)
     return result
   }
   const result = objective === undefined
@@ -96,25 +92,26 @@ async function setGoal(
 export async function handleGoal(
   req: IncomingMessage,
   res: ServerResponse,
-  client: CodexThreadClient,
+  defaultThread: ThreadControl,
   threadId: string,
 ): Promise<void> {
   if (req.method === "GET") {
     const session = await authorizeThread(req, res, threadId, "view")
-    if (session) sendJson(res, 200, await client.getGoal(session.sessionId))
+    if (session) sendJson(res, 200, await threadTarget(session, defaultThread).thread.getGoal(session.sessionId))
     return
   }
   if (req.method === "POST") {
     const update = parseGoalUpdate(await readJsonObject(req))
     const receivedAt = Date.now()
     const session = await authorizeThread(req, res, threadId, "interact")
-    if (session) sendJson(res, 200, await setGoal(req, client, session, update, receivedAt))
+    if (session) sendJson(res, 200, await setGoal(req, defaultThread, session, update, receivedAt))
     return
   }
   const session = await authorizeThread(req, res, threadId, "interact")
   if (!session) return
-  await threadModelHandoff(session)?.cancelPending(session.sessionId)
-  const result = await client.clearGoal(session.sessionId, "user")
+  const { thread, handoff } = threadTarget(session, defaultThread)
+  await handoff?.cancelPending(session.sessionId)
+  const result = await thread.clearGoal(session.sessionId)
   if (result.cleared) reportSessionEvent(req, "session.goal", session, { cleared: true })
   sendJson(res, 200, result)
 }

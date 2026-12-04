@@ -2,11 +2,13 @@
 import { EventEmitter } from "node:events"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import type { Middleware, UseFn } from "../../helpers"
-import type { AgentRuntime } from "../../agents/runtimeTypes"
-const handoff = vi.hoisted(() => ({ current: undefined as AgentRuntime["modelHandoff"] }))
+import { AgentRuntimeError, type AgentRuntime } from "../../agents/runtimeTypes"
+import { instanceSessionId } from "../../../shared/session/instances"
+const handoff = vi.hoisted(() => ({ current: undefined as AgentRuntime["modelHandoff"], scoped: vi.fn() }))
 vi.mock("../../agents/runtimes", () => ({
-  runtimeFor: () => ({ modelHandoff: handoff.current }),
-  runtimeForDirName: () => ({ modelHandoff: handoff.current }),
+  runtimeFor: (_kind: string, instanceId: string) => instanceId === "default"
+    ? { modelHandoff: handoff.current }
+    : handoff.scoped(instanceId),
 }))
 import {
   registerCodexThreadRoutes,
@@ -83,6 +85,7 @@ describe("Codex thread routes", () => {
 
   beforeEach(() => {
     handoff.current = undefined
+    handoff.scoped.mockReset()
     client = createClient()
     handlers = register(client)
   })
@@ -130,6 +133,47 @@ describe("Codex thread routes", () => {
     })
     expect(remove.response.json()).toEqual({ cleared: true })
     expect(client.clearGoal).toHaveBeenCalledWith("thread-1", "user")
+  })
+
+  it("uses the authorized account worker for every scoped goal and turn operation", async () => {
+    const scopedId = instanceSessionId("work", "thread-1")
+    const threadControl = {
+      getGoal: vi.fn(async () => ({ goal: null })),
+      setGoal: vi.fn(async () => ({ goal: { threadId: scopedId, objective: "Ship it" } })),
+      clearGoal: vi.fn(async () => ({ cleared: true })),
+      steerTurn: vi.fn(async () => ({ turnId: "turn-1" })),
+      interruptTurn: vi.fn(async () => ({})),
+    }
+    handoff.scoped.mockReturnValue({ threadControl })
+    const goals = handlers.get("/api/codex/goals")!
+    const turns = handlers.get("/api/codex/threads")!
+    const url = "/" + scopedId
+    expect((await invoke(goals, { method: "GET", url })).response.statusCode).toBe(200)
+    expect((await invoke(goals, { method: "POST", url, body: { objective: "Ship it", status: "active" } })).response.json())
+      .toEqual({ goal: { threadId: scopedId, objective: "Ship it" } })
+    expect((await invoke(goals, { method: "DELETE", url })).response.statusCode).toBe(200)
+    expect((await invoke(turns, { method: "POST", url: url + "/steer", body: { input: "Focus on tests" } })).response.statusCode).toBe(200)
+    expect((await invoke(turns, { method: "POST", url: url + "/interrupt", body: { turnId: "turn-1" } })).response.statusCode).toBe(200)
+
+    expect(handoff.scoped.mock.calls).toEqual(Array.from({ length: 5 }, () => ["work"]))
+    expect(threadControl.getGoal).toHaveBeenCalledWith(scopedId)
+    expect(threadControl.setGoal).toHaveBeenCalledWith(scopedId, { objective: "Ship it", status: "active" }, true)
+    expect(threadControl.clearGoal).toHaveBeenCalledWith(scopedId)
+    expect(threadControl.steerTurn).toHaveBeenCalledWith(scopedId, "Focus on tests", undefined)
+    expect(threadControl.interruptTurn).toHaveBeenCalledWith(scopedId, "turn-1")
+    for (const operation of Object.values(client)) expect(operation).not.toHaveBeenCalled()
+  })
+
+  it("does not fall back to the default account when a scoped account no longer exists", async () => {
+    handoff.scoped.mockImplementation(() => { throw new AgentRuntimeError(404, "INSTANCE_NOT_FOUND", "Provider instance not found") })
+    const result = await invoke(handlers.get("/api/codex/goals")!, {
+      method: "POST",
+      url: "/" + instanceSessionId("removed", "thread-1"),
+      body: { objective: "Ship it", status: "active" },
+    })
+    expect(result.response.statusCode).toBe(404)
+    expect(result.response.json()).toMatchObject({ code: "INSTANCE_NOT_FOUND" })
+    expect(client.resumeThread).not.toHaveBeenCalled()
   })
 
   it("matches the native 4,000 code-point limit for goal objectives", async () => {

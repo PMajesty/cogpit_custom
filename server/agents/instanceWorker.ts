@@ -6,6 +6,8 @@ import { isRecord } from "../../shared/objects"
 import * as streamBus from "../lib/streamBus"
 import { installCogpitSkill } from "./skills"
 import { registerPluginSkills } from "../plugins/skillContext"
+import { codexThreadFailure } from "./codexThreadControl"
+import { AgentRuntimeError } from "./runtimeTypes"
 
 const kind = process.env.COGPIT_WORKER_AGENT as AgentKind
 const dataRoot = process.env.COGPIT_WORKER_DATA_ROOT
@@ -20,6 +22,13 @@ const startups = new Map<number, AbortController>()
 const readiness = new Map<number, { resolve: () => void; reject: (error: Error) => void }>()
 const answers = new Map<string, () => void>()
 const methods = new Set(["start", "send", "interrupt", "stop", "stopAll", "deleteSession", "respondToApproval", "respondToAllApprovals", "respondToPlan", "answerQuestion", "describeRuntime", "listModels", "liveUsageRecords", "fork", "shutdown", "snapshot", "commitAnswer", "goalIsOpen", "listSkills"])
+const threadMethods = {
+  "thread.getGoal": "getGoal",
+  "thread.setGoal": "setGoal",
+  "thread.clearGoal": "clearGoal",
+  "thread.steerTurn": "steerTurn",
+  "thread.interruptTurn": "interruptTurn",
+} as const
 function send(message: unknown) { if (process.connected) process.send?.(message) }
 let skillRequestId = 0
 const skillRequests = new Map<number, { resolve: (value: string) => void; timer: ReturnType<typeof setTimeout> }>()
@@ -67,9 +76,23 @@ process.on("message", (message: unknown) => {
     if (request) { clearTimeout(request.timer); skillRequests.delete(message.requestId); request.resolve(typeof message.instructions === "string" && Buffer.byteLength(message.instructions) <= 131072 ? message.instructions : "") }
     return
   }
-  if (!isRecord(message) || typeof message.id !== "number" || typeof message.method !== "string" || !methods.has(message.method) || !Array.isArray(message.args)) return
+  if (!isRecord(message) || typeof message.id !== "number" || typeof message.method !== "string" || !Array.isArray(message.args)) return
   const { id, method, args } = message
+  const threadMethod = Object.hasOwn(threadMethods, method) ? threadMethods[method as keyof typeof threadMethods] : undefined
+  if (!threadMethod && !methods.has(method)) return
   void (async () => {
+    if (threadMethod) {
+      const control = runtime.threadControl
+      if (!control) throw new AgentRuntimeError(501, "THREAD_CONTROL_UNAVAILABLE", "This agent does not expose native thread controls")
+      if (threadMethod !== "getGoal" && typeof args[0] === "string") watch(args[0])
+      try {
+        return await Reflect.apply(control[threadMethod], control, args)
+      } catch (error) {
+        const failure = codexThreadFailure(error)
+        if (!failure || !(error instanceof Error)) throw error
+        throw new AgentRuntimeError(failure.status, failure.code, error.message, failure.details)
+      }
+    }
     if (method === "snapshot") return snapshot()
     if (method === "commitAnswer") { answers.get(JSON.stringify(args))?.(); answers.delete(JSON.stringify(args)); return true }
     if (method === "liveUsageRecords") { args[0] = new Map((args[0] as Array<[string, Array<[string, unknown]>]>).map(([id, models]) => [id, new Map(models)])); args[1] = Array.isArray(args[1]) ? new Set(args[1]) : undefined }
@@ -109,7 +132,7 @@ process.on("message", (message: unknown) => {
       return { ...result, completion: undefined, hasCompletion: Boolean(completion) }
     }
     return result
-  })().finally(() => { startups.delete(id); readiness.delete(id) }).then((value) => send({ id, value }), (error: unknown) => send({ id, error: error instanceof Error ? error.message : "Instance operation failed", status: isRecord(error) ? error.status : undefined, code: isRecord(error) ? error.code : undefined }))
+  })().finally(() => { startups.delete(id); readiness.delete(id) }).then((value) => send({ id, value }), (error: unknown) => send({ id, error: error instanceof Error ? error.message : "Instance operation failed", status: isRecord(error) ? error.status : undefined, code: isRecord(error) ? error.code : undefined, details: isRecord(error) ? error.details : undefined }))
 })
 async function close() { clearInterval(poll); unregisterSkills(); for (const request of skillRequests.values()) { clearTimeout(request.timer); request.resolve("") }; skillRequests.clear(); await runtime.shutdown(); process.disconnect?.() }
 process.on("disconnect", () => { void close().finally(() => process.exit(0)) })

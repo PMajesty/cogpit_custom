@@ -19,6 +19,7 @@ import {
   type McpToolCallRequest,
   type PendingApproval as CodexApproval,
 } from "./codexAppServer"
+import { createCodexThreadControl } from "./codexThreadControl"
 import {
   createInterface,
   join,
@@ -946,6 +947,7 @@ async function describeCodexRuntime(): Promise<unknown> {
 export const codexRuntime: AgentRuntime = {
   kind: "codex",
   descriptor,
+  threadControl: createCodexThreadControl(codexAppServer),
   listSkills: listCodexSkills,
 
   async start(req) {

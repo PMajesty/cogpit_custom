@@ -1,0 +1,36 @@
+import { CodexAppServerError, CodexAppServerRpcError, type CodexAppServer } from "./codexAppServer"
+import type { ThreadControl } from "./codexAppServerProtocol"
+
+export type CodexThreadClient = Pick<CodexAppServer,
+  "resumeThread" | "getActiveTurnId" | "getGoal" | "setGoal" | "clearGoal" | "steerTurn" | "interruptTurn"
+>
+
+export function createCodexThreadControl(client: CodexThreadClient): ThreadControl {
+  return {
+    getGoal: (id) => client.getGoal(id),
+    async setGoal(id, update, loadThread) {
+      // Saving to a cold app-server persists the goal but won't schedule it.
+      if (loadThread && !client.getActiveTurnId(id)) await client.resumeThread(id, { excludeTurns: true })
+      return client.setGoal(id, { ...update, origin: "user" })
+    },
+    clearGoal: (id) => client.clearGoal(id, "user"),
+    steerTurn: (id, input, turnId) => client.steerTurn(id, input, turnId),
+    interruptTurn: (id, turnId) => client.interruptTurn(id, turnId),
+  }
+}
+
+/** Keep the same status and error code when a native operation crosses worker IPC. */
+export function codexThreadFailure(error: unknown) {
+  if (error instanceof CodexAppServerRpcError) {
+    return {
+      status: error.code === -32602 ? 400 : error.code === -32601 ? 501 : 502,
+      code: "CODEX_RPC_ERROR",
+      details: { rpcCode: error.code },
+    }
+  }
+  if (error instanceof CodexAppServerError) {
+    const idle = error.message.startsWith("No active turn is known")
+    return { status: idle ? 409 : 503, code: idle ? "NO_ACTIVE_TURN" : "CODEX_UNAVAILABLE" }
+  }
+  return undefined
+}
