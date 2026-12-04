@@ -1,13 +1,20 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import type { PendingHumanInput } from "@/contexts/PendingHumanInputContext"
 import type { ActiveSessionInfo } from "@/components/LiveSessions/types"
+import type { ProviderAccount } from "@/lib/agents/providerAccounts"
+import { instanceDirName } from "../../../../shared/session/instances"
 
 const state = vi.hoisted(() => ({
   nativePending: false, inventoryLoading: false, sessions: [] as ActiveSessionInfo[], input: {} as PendingHumanInput, canInteract: true,
   processes: [] as Array<{ pid: number; sessionId: string | null }>,
   agents: null as unknown[] | null, recheck: vi.fn(),
+  accounts: [] as ProviderAccount[],
   fetchProviderUpdates: vi.fn(async () => [] as unknown[]),
+}))
+vi.mock("@/lib/agents/providerAccounts", () => ({
+  useProviderAccounts: () => ({ listing: { instances: state.accounts, administer: true } }),
 }))
 vi.mock("@/lib/providerUpdates", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/providerUpdates")>()),
@@ -78,6 +85,7 @@ beforeEach(() => {
   state.inventoryLoading = false
   state.processes = []
   state.agents = null
+  state.accounts = []
   state.sessions = [row("lead"), row("lane", { crew: { rootId: "lead", parentId: "lead", startedAt: 1 } })]
   state.canInteract = true
   state.input = {
@@ -89,6 +97,25 @@ beforeEach(() => {
 })
 
 describe("MissionHome", () => {
+  it("starts a conversation in the selected named account and keeps the selected folder", async () => {
+    state.sessions = [row("lead")]
+    state.accounts = [
+      { id: "work", agent: "claude", label: "Work" },
+      { id: "retired", agent: "claude", label: "Retired", retired: true },
+      { id: "other", agent: "codex", label: "Another agent" },
+    ]
+    const user = userEvent.setup()
+    const launch = start()
+    render(<MissionHome onOpenSession={vi.fn()} start={launch} />)
+    fireEvent.change(screen.getByRole("textbox", { name: "First message" }), { target: { value: "Read this" } })
+    await user.click(screen.getByRole("combobox", { name: "Agent account" }))
+    expect(screen.queryByRole("option", { name: "Retired" })).not.toBeInTheDocument()
+    expect(screen.queryByRole("option", { name: "Another agent" })).not.toBeInTheDocument()
+    await user.click(screen.getByRole("option", { name: "Work" }))
+    await user.click(screen.getByRole("button", { name: "Start session" }))
+    expect(launch.onStart).toHaveBeenCalledExactlyOnceWith(instanceDirName("work", "-workspace"), "/workspace", "Read this", undefined, undefined, undefined)
+  })
+
   it("waits for both chat lists before showing a new user's empty state", () => {
     state.sessions = []
     state.nativePending = true

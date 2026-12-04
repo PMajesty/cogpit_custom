@@ -9,6 +9,7 @@ import { AuthRequiredError, authFetch } from "@/lib/auth"
 import { toast } from "sonner"
 import { readError } from "@/lib/httpJson"
 import { GOAL_OBJECTIVE_LIMIT, goalObjectiveLength } from "../../shared/session/goalObjective"
+import { instanceDirName, splitInstanceDirName } from "../../shared/session/instances"
 import { threadGoalPath } from "@/lib/agents/goals"
 import { slugifyWorktreeName } from "@/lib/utils"
 import { agentKindForDirName, descriptorFor, type AgentKind } from "@/lib/agents"
@@ -323,6 +324,16 @@ export function useNewSession({
     [dispatch, isMobile]
   )
 
+  const setPendingAccount = useCallback((instanceId: string) => {
+    if (!pendingDirNameRef.current || creatingSession) return
+    const pending = splitInstanceDirName(pendingDirNameRef.current)
+    if (pending.instanceId === instanceId) return
+    const dirName = instanceDirName(instanceId, pending.nativeDirName)
+    pendingDirNameRef.current = dirName
+    setCreateError(null)
+    dispatch({ type: "SET_PENDING_DIR_NAME", dirName })
+  }, [creatingSession, dispatch])
+
   /**
    * Create the session on the backend and send the first message.
    * Called from usePtyChat when the user submits their first message.
@@ -500,6 +511,7 @@ export function useNewSession({
     createError,
     clearCreateError,
     handleNewSession,
+    setPendingAccount,
     createAndSend,
     cancelCreation,
     initialGoal,

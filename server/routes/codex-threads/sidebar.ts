@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs"
 import { stat } from "node:fs/promises"
 import { join, basename, relative, isAbsolute } from "node:path"
-import { DatabaseSync } from "node:sqlite"
+import { openDatabase, type SqliteDatabase } from "../../orchestration/database"
 import { agentHomeDir, getDataRoot } from "../../config"
 import { readArchive } from "../../lib/sessionArchive"
 import { absoluteFolderPath, isGeneralChatsPath } from "../../lib/folders"
@@ -71,12 +71,12 @@ export function registerCodexSidebarRoutes(use: UseFn): void {
   use("/api/codex-sidebar", async (req, res, next) => {
     if (req.method !== "GET") return next()
     if (process.env.COGPIT_CODEX_SIDEBAR !== "1") return sendJson(res, 200, null)
-    let db: DatabaseSync | undefined
+    let db: SqliteDatabase | undefined
     try {
       const archive = await readArchive()
       const prefs = readPreferences()
       const home = agentHomeDir("codex")
-      db = new DatabaseSync(join(home, "state_5.sqlite"), { readOnly: true })
+      db = openDatabase(join(home, "state_5.sqlite"), { readOnly: true })
       const threads = String(db.prepare(threadSnapshotSql).get()!.snapshot)
       const rootRows = db.prepare("SELECT project_id, path FROM project_roots WHERE position=0").all()
       const runtime = runtimeFor("codex")

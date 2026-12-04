@@ -28,6 +28,17 @@ async function until(predicate: () => boolean, timeout = 10000) { const deadline
 describe("provider instance environment", () => {
   afterEach(() => { resetServerPortForTest(); vi.unstubAllEnvs() })
 
+  it("uses a separate credential file and the same Codex home for login and execution", async () => {
+    vi.stubEnv("CODEX_HOME", "/default-account")
+    const work = await createProviderInstance({ agent: "codex", label: "Work" })
+    const personal = await createProviderInstance({ agent: "codex", label: "Personal" })
+    expect(work.homeDir).not.toBe(personal.homeDir)
+    expect(instanceAuthEnvironment(work).CODEX_HOME).toBe(work.homeDir)
+    expect(providerInstanceEnvironment(work, process.env.COGPIT_ORCHESTRATION_ROOT!).CODEX_HOME).toBe(work.homeDir)
+    expect(await readFile(join(work.homeDir, "config.toml"), "utf8")).toContain('cli_auth_credentials_store = "file"')
+    expect(process.env.CODEX_HOME).toBe("/default-account")
+  })
+
   it("gives the worker this server's port, never one it inherited", async () => {
     const { configuration } = await instance("Port")
     vi.stubEnv("COGPIT_PORT", "19384")

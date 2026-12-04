@@ -16,7 +16,7 @@ import { providerInstanceEnvironment } from "./instanceRuntime"
 export function instanceAuthEnvironment(instance: ProviderInstance): Record<string, string> {
   const env = providerInstanceEnvironment(instance, process.env.COGPIT_ORCHESTRATION_ROOT || getDataRoot())
   const descriptor = descriptorFor(instance.agent)
-  const keys = ["HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME", descriptor.cli.homeEnvVar, descriptor.cli.bundledBySdk ? "CLAUDE_CONFIG_DIR" : null, ...Object.keys(descriptor.cli.instanceEnv ?? {})].filter((key): key is string => key !== null)
+  const keys = ["HOME", ...(process.platform === "win32" ? ["USERPROFILE"] : []), "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME", descriptor.cli.homeEnvVar, descriptor.cli.bundledBySdk ? "CLAUDE_CONFIG_DIR" : null, ...Object.keys(descriptor.cli.instanceEnv ?? {})].filter((key): key is string => key !== null)
   return Object.fromEntries(keys.flatMap((key) => env[key] ? [[key, env[key]!]] : []))
 }
 
@@ -44,6 +44,9 @@ export async function createProviderInstance(input: { agent?: unknown; label?: u
   if (process.platform !== "win32") await chmod(homeDir, 0o700)
   const instance: ProviderInstance = { id, agent: descriptor.kind, label: input.label.trim(), homeDir, executable, args: input.args as string[] | undefined, createdAt: Date.now() }
   await writeFile(join(homeDir, "config.json"), JSON.stringify({ providerInstance: { id, agent: descriptor.kind }, claudeDir: homeDir, claudeDirIsPlaceholder: descriptor.cli.homeIsDiscoverable, ...(descriptor.cli.bundledBySdk && executable ? { agentExecutable: { source: "custom", path: executable } } : {}) }), { mode: 0o600 })
+  if (descriptor.kind === "codex") {
+    await writeFile(join(homeDir, "config.toml"), 'cli_auth_credentials_store = "file"\n', { mode: 0o600, flag: "wx" })
+  }
   orchestrationStore().putInstance(instance)
   return instance
 }

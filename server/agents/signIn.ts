@@ -48,8 +48,8 @@ const bare = (value: string) => (/^[\w@%+=:,./-]+$/.test(value) ? value : posixQ
  */
 function commandLine(target: SignInTarget, platform: NodeJS.Platform = process.platform): string {
   const { binary } = target
-  const byName = !binary || binary.source === "path" || binary.source === "npm"
   const entries = Object.entries(target.env)
+  const byName = !binary || (entries.length === 0 && (binary.source === "path" || binary.source === "npm"))
   if (platform === "win32") {
     const head = byName ? target.binName : `& ${powershellQuote(binary.path)}`
     return [...entries.map(([key, value]) => `$env:${key}=${powershellQuote(value)}`), [head, ...target.args].join(" ")].join("; ")

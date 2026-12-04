@@ -2,6 +2,7 @@ import { act, renderHook, waitFor } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { defaultPermissions } from "@/lib/permissions"
 import { descriptorFor, type AgentKind } from "@/lib/agents"
+import { instanceDirName } from "../../../shared/session/instances"
 
 const encodeCodexDirName = (cwd: string) => descriptorFor("codex").dirName.encode(cwd)
 import type { SessionAction } from "@/hooks/useSessionState"
@@ -78,6 +79,23 @@ describe("useProjectSessionLaunch", () => {
       cwd: "/repo",
       isMobile: false,
     })
+  })
+
+  it("keeps the first-turn goal and sends on the selected account", async () => {
+    const dirName = encodeCodexDirName("/repo")
+    const scoped = instanceDirName("work", dirName)
+    mockAuthFetch.mockResolvedValue(new Response("[]", { status: 200 }))
+    const { result } = renderHook(() => useProjectSessionLaunch(baseOptions))
+    await act(async () => result.current.handleStartNewSession(dirName, "/repo"))
+    act(() => result.current.setInitialGoal("Inspect the repository"))
+    act(() => result.current.pendingAccountChange?.("work"))
+    expect(result.current.initialGoal).toBe("Inspect the repository")
+    expect(dispatch).toHaveBeenLastCalledWith({ type: "SET_PENDING_DIR_NAME", dirName: scoped })
+
+    mockAuthFetch.mockResolvedValue(new Response(JSON.stringify({ error: "Fixture stopped before launch" }), { status: 400 }))
+    await act(async () => result.current.createAndSend("First turn"))
+    const call = mockAuthFetch.mock.calls.find(([url]) => url === "/api/create-and-send")
+    expect(JSON.parse(String(call?.[1]?.body))).toMatchObject({ dirName: scoped, message: "First turn" })
   })
 
   it("resolves the Claude peer before starting a Codex project", async () => {

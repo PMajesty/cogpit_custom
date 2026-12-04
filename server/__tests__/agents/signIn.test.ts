@@ -102,6 +102,16 @@ describe("sign-in commands to copy", () => {
     expect(onPlatform("win32", () => agentSignInCommand("claude", "work"))).toMatch(/^\$env:HOME='.+'; .+; & '.+claude' auth login$/)
   })
 
+  it("uses the worker's Windows home and the same executable for a named Codex login", () => {
+    const work = instance({ agent: "codex" })
+    const executable = "C:\\Local bin\\codex.cmd"
+    mocks.spawned.mockReturnValue({ path: executable, source: "path" })
+    const command = onPlatform("win32", () => providerSetupCommand(work))
+    expect(command).toContain(`$env:USERPROFILE='${join(work.homeDir, "user")}'`)
+    expect(command).toContain(`$env:CODEX_HOME='${work.homeDir}'`)
+    expect(command.endsWith(`& '${executable}' login`)).toBe(true)
+  })
+
   it("quotes an apostrophe the way each shell needs, in the executable and in instance paths", () => {
     mocks.spawned.mockReturnValue({ path: "C:\\Users\\O'Brien\\AppData\\Roaming\\npm\\codex.cmd", source: "custom" })
     expect(onPlatform("win32", () => agentSignInCommand("codex")))

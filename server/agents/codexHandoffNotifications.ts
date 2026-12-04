@@ -1,5 +1,5 @@
 import { join } from "node:path"
-import { DatabaseSync } from "node:sqlite"
+import { openDatabase, type SqliteDatabase } from "../orchestration/database"
 import { agentHomeDir } from "../config"
 import { deliverNotification } from "../lib/notificationDelivery"
 import { projectDirNameFor } from "../../shared/session/agent-descriptors"
@@ -12,10 +12,10 @@ function modelName(model: string): string {
 export async function notifyModelHandoff(threadId: string, transition: "fallback" | "returned", preferredModel: string, cwd?: string): Promise<void> {
   let title = `Chat ${threadId.slice(0, 8)}`
   let project = cwd
-  let db: DatabaseSync | undefined
+  let db: SqliteDatabase | undefined
   try {
     // Reading the indexed row avoids scanning a potentially huge transcript.
-    db = new DatabaseSync(join(agentHomeDir("codex"), "state_5.sqlite"), { readOnly: true })
+    db = openDatabase(join(agentHomeDir("codex"), "state_5.sqlite"), { readOnly: true })
     const row = db.prepare("SELECT name, title, cwd FROM threads WHERE id = ?").get(threadId)
     if (row) {
       title = String(row.name || row.title || title).split("\n")[0].slice(0, 80)

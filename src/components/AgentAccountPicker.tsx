@@ -1,0 +1,29 @@
+import { Users } from "lucide-react"
+import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import type { AgentKind } from "@/lib/agents"
+import { useProviderAccounts } from "@/lib/agents/providerAccounts"
+
+export function AgentAccountPicker({ kind, instanceId, onChange, disabled }: {
+  kind: AgentKind
+  instanceId: string
+  onChange: (instanceId: string) => void
+  disabled?: boolean
+}) {
+  const accounts = useProviderAccounts(true)?.listing?.instances ?? []
+  const choices = accounts.filter((account) => account.agent === kind && !account.retired)
+  if (!choices.length && instanceId === "default") return null
+  const selected = choices.find((account) => account.id === instanceId)
+  const label = instanceId === "default" ? "Default" : selected?.label ?? "Unavailable account"
+  return (
+    <Select value={instanceId} onValueChange={(id) => id && onChange(id)} disabled={disabled}>
+      <SelectTrigger size="sm" aria-label="Agent account" title={`Agent account: ${label}`} className="max-w-36">
+        <Users className="size-3.5 shrink-0" />
+        <SelectValue className="truncate">{label}</SelectValue>
+      </SelectTrigger>
+      <SelectContent align="end"><SelectGroup>
+        <SelectItem value="default">Default</SelectItem>
+        {choices.map((account) => <SelectItem key={account.id} value={account.id}>{account.label}</SelectItem>)}
+      </SelectGroup></SelectContent>
+    </Select>
+  )
+}

@@ -36,12 +36,13 @@ import { AccountSection } from "./AccountSection"
 import { SearchSection } from "./SearchSection"
 import { SlackSection } from "./SlackSection"
 import { AgentsSection } from "./AgentsSection"
+import { ProviderAccountsSection } from "./ProviderAccountsSection"
 import {
   DEFAULT_EXECUTABLE_CHOICE,
   parseExecutableChoice,
   type ExecutableChoice,
 } from "../../../shared/contracts/agentExecutable"
-import { allDescriptors } from "../../../shared/session/agent-descriptors"
+import { allDescriptors, type AgentKind } from "../../../shared/session/agent-descriptors"
 import { PASSWORD_MIN_LENGTH } from "../../../shared/contracts/password"
 import { useRuntimePlugins } from "@/plugins/useRuntimePlugins"
 
@@ -96,11 +97,12 @@ function ValidationStatus({ status, error }: { status: string; error: string | n
 interface ConfigDialogProps {
   open: boolean
   currentPath: string
+  defaultAgentKind?: AgentKind
   onClose: () => void
   onSaved: (newPath: string) => void
 }
 
-export function ConfigDialog({ open, currentPath, onClose, onSaved }: ConfigDialogProps) {
+export function ConfigDialog({ open, currentPath, defaultAgentKind, onClose, onSaved }: ConfigDialogProps) {
   const can = useCan()
   useReportFeature("settings.open", open)
   const [path, setPath] = useState(currentPath)
@@ -264,6 +266,7 @@ export function ConfigDialog({ open, currentPath, onClose, onSaved }: ConfigDial
         <FieldGroup>
           {/* Close for the sign-in terminal, unless that would drop unsaved settings. */}
           <AgentsSection active={open} onSignInStarted={canSave ? undefined : onClose} />
+          <ProviderAccountsSection active={open} defaultAgent={defaultAgentKind} onSignInStarted={canSave ? undefined : onClose} />
 
           {canWriteConfig && <Field>
             <FieldLabel>Plugins</FieldLabel>

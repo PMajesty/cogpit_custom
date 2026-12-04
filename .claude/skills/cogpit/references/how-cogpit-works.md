@@ -16,6 +16,10 @@
   ⌘K → "Check agent setup", which show each CLI's state and the command that
   fixes it. `GET /api/agent-check` returns the same as JSON, read from local
   state without calling a model.
+- **Accounts.** In Settings → Agent accounts, add a named profile and sign in
+  through the agent's CLI. Each profile keeps its own login, settings and
+  history. Choose the account before sending the first message of a new chat.
+  The provider handoff action starts a continuation under another account.
 - **Devices.** One Cogpit can switch between other machines that run Cogpit,
   from the device menu, ⌃⌘1–9 (Ctrl+Alt+1–9) or a two-finger sideways swipe. Machines already
   opened stay loaded, so switching back finds them as they were. Each session

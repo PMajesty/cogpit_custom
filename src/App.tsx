@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/empty"
 import { AppStatusToasts } from "@/components/AppStatusToasts"
 import { ChatInputSettings } from "@/components/ChatInput/ChatInputSettings"
+import { AgentAccountPicker } from "@/components/AgentAccountPicker"
 import { TeamMembersBar } from "@/components/TeamMembersBar"
 import { ChatInput, type ChatInputHandle } from "@/components/ChatInput"
 import { InitialGoalField, InitialGoalTrigger } from "@/components/goal/InitialGoal"
@@ -65,6 +66,7 @@ import type { SessionConfig } from "@/lib/sessionConfig"
 import { useProjectWorkspace } from "@/hooks/useProjectWorkspace"
 import { useProjectSessionLaunch } from "@/hooks/useProjectSessionLaunch"
 import { detectPendingInteraction } from "../shared/session/parser"
+import { splitInstanceDirName } from "../shared/session/instances"
 import { dirNameToPath, parseSubAgentPath } from "@/lib/format"
 import { OPEN_SUBAGENT_EVENT } from "@/components/FileChangesPanel/file-change-indicators"
 import { FOCUS_FILE_EVENT } from "@/components/FileChangesPanel"
@@ -497,6 +499,7 @@ export default function App() {
     liveSessionsRefreshRef,
     pendingSessionInfo,
     pendingAgentKindChange,
+    pendingAccountChange,
     handleStartNewSession,
     handleStartNewFolder,
   } = useProjectSessionLaunch({
@@ -1175,11 +1178,16 @@ export default function App() {
   const goalTrigger = supportsInitialGoal ? (
     <InitialGoalTrigger goal={initialGoal} onChange={setInitialGoal} disabled={creatingSession} />
   ) : goalSessionId && <GoalTrigger />
+  const { instanceId } = splitInstanceDirName(source?.dirName ?? state.pendingDirName)
+  const accountPicker = isNewSession && pendingAccountChange && (
+    <AgentAccountPicker kind={currentAgentKind} instanceId={instanceId} onChange={pendingAccountChange} disabled={creatingSession} />
+  )
 
   const buildChatInputSettings = (includeGoal: boolean) => (
     <ChatInputSettings
       mobile={isMobile}
       agentKind={currentAgentKind}
+      instanceId={instanceId}
       onAgentKindChange={isNewSession ? pendingAgentKindChange : undefined}
       selectedModel={selectedModel}
       onModelChange={setSelectedModel}
@@ -1207,8 +1215,8 @@ export default function App() {
       onMcpAuth={mcpEnabled ? handleMcpAuth : undefined}
       permissionMode={perms.config.mode}
       onPermissionModeChange={perms.setMode}
-      mobileExtra={includeGoal ? <>{goalTrigger}{handoffControl}{recapControl}</> : undefined}
-      trailingExtra={includeGoal ? <>{goalTrigger}{handoffControl}{recapControl}</> : undefined}
+      mobileExtra={includeGoal ? <>{accountPicker}{goalTrigger}{handoffControl}{recapControl}</> : undefined}
+      trailingExtra={includeGoal ? <>{accountPicker}{goalTrigger}{handoffControl}{recapControl}</> : undefined}
     />
   )
   const chatInputSettingsNode = buildChatInputSettings(true)

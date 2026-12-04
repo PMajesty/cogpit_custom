@@ -74,10 +74,14 @@ require a stable `commandId`. Hosts supporting these operations advertise
 
 ## Provider accounts and ACP
 
-The provider account dialog creates a separate home, settings, history and worker
-process. Existing credentials are not copied. It shows the environment and command
-for signing in through the provider's own CLI. Removing an instance retires it;
-history and login files stay available. Busy instances cannot be retired.
+Open Settings → Agent accounts to add a named profile for a provider, then use
+Sign in to complete that profile's CLI login. When the sign-in terminal is
+unavailable, copy the sign-in command and run it on the Cogpit host. Choose the
+account when starting a chat from Home or in the new chat composer. To continue
+an existing conversation under another account, use the provider handoff action.
+Each profile has its own home, settings, history and worker process. Retiring a
+profile keeps its history and login files for when you restore it. Finish its
+active work before retiring it.
 Workers publish current activity and pending requests before reporting a turn's
 completion, so completed turns cannot leave the parent displaying stale busy state.
 

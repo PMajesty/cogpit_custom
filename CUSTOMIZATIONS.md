@@ -22,6 +22,7 @@ An unofficial, local Windows customization of [Cogpit v3.8.2](https://github.com
 ## Local configuration
 
 Install and sign in to Codex CLI normally. Reuse its existing `CODEX_HOME`; no auth files need to be copied into this repository.
+Settings → Agent accounts can add separate signed-in profiles. A custom Codex wrapper must honor an explicitly supplied `CODEX_HOME` so named profiles use their own login and history.
 
 The custom mode is enabled with `COGPIT_CODEX_SIDEBAR=1`. Put a **local, untracked** `codex-sidebar.json` in Cogpit's data root (the desktop app uses `%APPDATA%/cogpit`):
 

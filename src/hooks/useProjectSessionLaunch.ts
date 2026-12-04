@@ -180,6 +180,7 @@ export function useProjectSessionLaunch({
     setInitialGoal: newSession.setInitialGoal,
     worktreeEnabled: newSession.worktreeEnabled,
     setWorktreeEnabled: newSession.setWorktreeEnabled,
+    pendingAccountChange: pendingAgentSource ? newSession.setPendingAccount : undefined,
     sessionFinalizedRef,
     liveSessionsRefreshRef,
     pendingSessionInfo,

@@ -12,14 +12,15 @@ import { Textarea } from "@/components/ui/textarea"
 import { useModelCapabilities } from "@/hooks/useModelCapabilities"
 import { useSkillAutocomplete } from "@/hooks/useSkillAutocomplete"
 import { SlashSuggestions } from "@/components/SlashSuggestions"
-import { agentKindForDirName, capabilitiesFor, projectDirNameFor, type AgentKind } from "@/lib/agents"
+import { agentKindForDirName, capabilitiesFor, descriptorFor, projectDirNameFor, type AgentKind } from "@/lib/agents"
 import { isAgentInstalled, useAgentAvailability } from "@/lib/agents/availability"
 import { AgentInstallHelp } from "@/components/AgentSetupHelp"
+import { AgentAccountPicker } from "@/components/AgentAccountPicker"
 import { projectName } from "@/lib/format"
 import type { PermissionMode } from "@/lib/permissions"
 import { cn } from "@/lib/utils"
 import { GOAL_OBJECTIVE_LIMIT, goalObjectiveLength } from "../../../shared/session/goalObjective"
-import { splitInstanceDirName } from "../../../shared/session/instances"
+import { instanceDirName, splitInstanceDirName } from "../../../shared/session/instances"
 
 export interface HomeProject {
   dirName: string
@@ -85,13 +86,14 @@ export function HomeComposer({
   const chips = (picked && !recent.some((candidate) => sameFolder(candidate, picked)) ? [picked, ...recent] : [...recent]).slice(0, MAX_CHIPS)
   const message = text.trim()
   const agentKind = project ? agentKindForDirName(project.dirName) : start.defaultAgentKind
+  const { instanceId, nativeDirName } = splitInstanceDirName(project?.dirName)
   const goalSupported = capabilitiesFor(agentKind).goals === "thread-api"
   const firstMessage = message || (goalSupported ? goal?.trim() ?? "" : "")
   const goalTooLong = goalSupported && goal !== null && goalObjectiveLength(goal) > GOAL_OBJECTIVE_LIMIT
   const goalTrigger = goalSupported && <InitialGoalTrigger goal={goal} onChange={setGoal} />
-  const skills = useSkillAutocomplete(Boolean(capabilitiesFor(agentKind).skillMentions), project?.cwd, splitInstanceDirName(project?.dirName).instanceId, text, setText, fieldRef)
+  const skills = useSkillAutocomplete(Boolean(capabilitiesFor(agentKind).skillMentions), project?.cwd, instanceId, text, setText, fieldRef)
   const agentInstalled = isAgentInstalled(useAgentAvailability(), agentKind)
-  const { imageInput } = useModelCapabilities(agentKind, start.model.selectedModel, splitInstanceDirName(project?.dirName).instanceId)
+  const { imageInput } = useModelCapabilities(agentKind, start.model.selectedModel, instanceId)
   const { images, uploading, isDragOver, imageError, hasUnsupportedAttachments, dismissImageError, removeImage, clearImages, handleDragOver, handleDragLeave, handleDrop, handlePaste } = useImageUpload(imageInput)
   const canStart = Boolean(project && (firstMessage || images.length > 0)) && !uploading && !hasUnsupportedAttachments && !goalTooLong
 
@@ -170,6 +172,10 @@ export function HomeComposer({
           )
         })}
         {picker(false)}
+        {project && (cwd || !descriptorFor(agentKind).dirName.lossy) && (
+          <AgentAccountPicker kind={agentKind} instanceId={instanceId}
+            onChange={(id) => setPicked({ ...project, dirName: instanceDirName(id, nativeDirName) })} />
+        )}
       </div>}
       {project && !agentInstalled && <AgentInstallHelp kind={agentKind} />}
       {goalSupported && <InitialGoalField goal={goal} onChange={setGoal} />}
@@ -214,6 +220,7 @@ export function HomeComposer({
               trailingExtra={goalTrigger}
               isNewSession
               agentKind={agentKind}
+              instanceId={instanceId}
               onAgentKindChange={switchAgent}
               selectedModel={start.model.selectedModel}
               onModelChange={start.model.onModelChange}

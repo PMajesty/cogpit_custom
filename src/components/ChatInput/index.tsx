@@ -150,7 +150,8 @@ export const ChatInput = memo(forwardRef<ChatInputHandle, ChatInputProps>(functi
   const { sessionSource } = useSessionControls()
   const sessionId = useOpenSession((open) => open?.sessionId ?? null)
   const sessionCwd = useOpenSession((open) => open?.cwd)
-  const identity = JSON.stringify([sessionSource?.dirName ?? props.composerIdentity ?? props.agentKind ?? "", sessionId ?? "pending"])
+  const pendingDirName = props.composerIdentity ? splitInstanceDirName(props.composerIdentity).nativeDirName : props.agentKind
+  const identity = JSON.stringify([sessionSource?.dirName ?? pendingDirName ?? "", sessionId ?? "pending"])
   const composerKey = useDeviceScopedKey("composer-v1")
   const scope = JSON.stringify([composerKey, props.projectCwd ?? sessionCwd ?? "", identity])
   const terminals = useOptionalPty()?.sessions

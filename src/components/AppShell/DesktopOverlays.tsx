@@ -130,6 +130,7 @@ export function DesktopOverlays({
         <ConfigDialog
           open={config.showConfigDialog}
           currentPath={config.claudeDir ?? ""}
+          defaultAgentKind={config.defaultAgentKind}
           onClose={config.handleCloseConfigDialog}
           onSaved={config.handleConfigSaved}
         />
