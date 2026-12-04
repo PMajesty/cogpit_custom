@@ -43,6 +43,21 @@ afterEach(() => {
 })
 
 describe("conversation handoff navigation", () => {
+  it("preselects the account from the meter and waits for confirmation to start", async () => {
+    const originalFetch = mocks.fetch.getMockImplementation()!
+    mocks.fetch.mockImplementation((url: string, init?: RequestInit) => url === "/api/provider-instances"
+      ? Promise.resolve(Response.json({ instances: [{ id: "work", agent: "codex", label: "Work" }] }))
+      : originalFetch(url, init))
+    render(<HandoffActions sessionId="source" initialTarget="work" onOpen={mocks.navigate} />)
+    fireEvent.click(screen.getByRole("button", { name: "Open provider handoff" }))
+    await waitFor(() => expect(screen.getByRole("combobox", { name: "Handoff provider" })).toHaveTextContent("Work"))
+    expect(mocks.fetch.mock.calls.some(([url]) => url === "/api/conversation-transition")).toBe(false)
+    fireEvent.click(screen.getByRole("button", { name: "Start context handoff" }))
+    await waitFor(() => expect(mocks.navigate).toHaveBeenCalledOnce())
+    const request = mocks.fetch.mock.calls.find(([url]) => url === "/api/conversation-transition")
+    expect(JSON.parse(String(request?.[1]?.body))).toMatchObject({ agent: "codex", instanceId: "work", mode: "handoff" })
+  })
+
   it.each([false, true])("finishes closing the dialog before navigating and replacing its session (browser animations: %s)", async (browserAnimations) => {
     if (browserAnimations) {
       Object.defineProperty(HTMLElement.prototype, "getAnimations", { configurable: true, value: () => [] })

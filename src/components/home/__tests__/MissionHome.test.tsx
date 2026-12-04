@@ -112,7 +112,11 @@ describe("MissionHome", () => {
     expect(screen.queryByRole("option", { name: "Retired" })).not.toBeInTheDocument()
     expect(screen.queryByRole("option", { name: "Another agent" })).not.toBeInTheDocument()
     await user.click(screen.getByRole("option", { name: "Work" }))
-    expect(launch.onUsageAccountChange).toHaveBeenLastCalledWith(instanceDirName("work", "-workspace"))
+    expect(launch.onUsageAccountChange).toHaveBeenLastCalledWith({
+      agentKind: "claude",
+      instanceId: "work",
+      onChange: expect.any(Function),
+    })
     await user.click(screen.getByRole("button", { name: "Start session" }))
     expect(launch.onStart).toHaveBeenCalledExactlyOnceWith(instanceDirName("work", "-workspace"), "/workspace", "Read this", undefined, undefined, undefined)
   })

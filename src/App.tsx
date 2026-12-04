@@ -820,13 +820,17 @@ export default function App() {
   const currentSessionId = sessionId
   const canHandoff = currentSessionId !== null && readOnlyReason === null
     && state.mainView === "sessions" && (!isMobile || state.mobileTab === "chat")
-  const [providerHandoffSessionId, setProviderHandoffSessionId] = useState<string | null>(null)
-  useEffect(() => { setProviderHandoffSessionId(null) }, [currentSessionId, canHandoff])
+  const [providerHandoff, setProviderHandoff] = useState<{ sessionId: string; target?: string } | null>(null)
+  useEffect(() => { setProviderHandoff(null) }, [currentSessionId, canHandoff])
   const handleProviderHandoff = useCallback(() => {
-    if (canHandoff) setProviderHandoffSessionId(currentSessionId)
+    if (canHandoff) setProviderHandoff({ sessionId: currentSessionId })
   }, [currentSessionId, canHandoff])
+  const handleAccountHandoff = useCallback((instanceId: string) => {
+    if (!canHandoff || !sessionPermissions.send) return
+    setProviderHandoff({ sessionId: currentSessionId, target: instanceId === "default" ? currentAgentKind : instanceId })
+  }, [canHandoff, currentSessionId, currentAgentKind, sessionPermissions.send])
   const handleProviderHandoffOpenChange = useCallback((open: boolean) => {
-    setProviderHandoffSessionId((owner) => open ? currentSessionId : owner === currentSessionId ? null : owner)
+    if (!open) setProviderHandoff((owner) => owner?.sessionId === currentSessionId ? null : owner)
   }, [currentSessionId])
 
   // Collect all error messages for toast display — first non-null wins
@@ -912,6 +916,7 @@ export default function App() {
       handleToggleExpandAll,
       handleLoadSession: handlers.handleLoadSessionScrollAware,
       handleProviderHandoff: canHandoff ? handleProviderHandoff : undefined,
+      handleAccountHandoff: canHandoff && sessionPermissions.send ? handleAccountHandoff : undefined,
       handleAddComposerContext,
       handleOpenQuoteSource,
     },
@@ -924,7 +929,7 @@ export default function App() {
     handlers.handleStopSession, configAdminEnabled, panels.handleEditConfig, handleEditCommand, handleExpandCommand,
     handlers.handleOpenBranches, handlers.handleBranchFromHere, handleToggleExpandAll,
     handlers.handleLoadSessionScrollAware,
-    canHandoff, handleProviderHandoff, handleAddComposerContext, handleOpenQuoteSource,
+    canHandoff, handleProviderHandoff, handleAccountHandoff, handleAddComposerContext, handleOpenQuoteSource,
   ])
 
   // The chat's status and actions; the provider pairs them with its scroll state.
@@ -1246,7 +1251,8 @@ export default function App() {
       sessionId={sessionId}
       readOnly={isReadOnlySession || !sessionPermissions.send}
       onOpen={actions.handleDashboardSelect}
-      handoffOpen={canHandoff && providerHandoffSessionId === currentSessionId}
+      handoffOpen={canHandoff && providerHandoff?.sessionId === currentSessionId}
+      handoffTarget={providerHandoff?.sessionId === currentSessionId ? providerHandoff?.target : undefined}
       onHandoffOpenChange={handleProviderHandoffOpenChange}
       crewOpen={crewPanelOpen}
       onOpenCrew={openCrewPanel}
@@ -1400,6 +1406,7 @@ export default function App() {
             onStartNewFolder: handleStartNewFolder,
             onSelectProject: handleSelectProject,
             onOpenPaletteProject: handleOpenPaletteProject,
+            onPendingAccountChange: pendingAccountChange,
             liveSessionsRefreshRef,
             onPrefetchSession: prefetchSession,
           }}

@@ -1,6 +1,7 @@
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { useState } from "react"
 
 vi.mock("@/lib/auth", () => ({ authFetch: vi.fn() }))
 
@@ -41,6 +42,32 @@ describe("TokenUsageIndicator", () => {
   afterEach(() => {
     cleanup()
     vi.restoreAllMocks()
+  })
+
+  it("switches between existing Codex profiles even when a profile has no usage", async () => {
+    vi.mocked(authFetch).mockImplementation(async (url) => {
+      if (url === "/api/provider-instances") return Response.json({ instances: [
+        { id: "work", agent: "codex", label: "Work" },
+        { id: "old", agent: "codex", label: "Old account", retired: true },
+        { id: "other", agent: "claude", label: "Other provider" },
+      ] })
+      if (url === "/api/codex/runtime?instanceId=work") return Response.json({ available: false })
+      return Response.json({ available: true, rateLimits: { rateLimits: { primary: { usedPercent: 96 } } } })
+    })
+    function Usage() {
+      const [instanceId, setInstanceId] = useState("default")
+      return <TokenUsageIndicator agentKind="codex" instanceId={instanceId} onAccountChange={setInstanceId} />
+    }
+    render(<Usage />)
+    await openUsage(await screen.findByRole("button", { name: "Usage, 4% remaining" }))
+    expect(screen.getByRole("button", { name: "Default" })).toHaveAttribute("aria-pressed", "true")
+    expect(screen.queryByRole("button", { name: /Old account|Other provider/ })).not.toBeInTheDocument()
+    const user = userEvent.setup()
+    await user.click(screen.getByRole("button", { name: "Work" }))
+    await openUsage(await screen.findByRole("button", { name: "Usage for Work" }))
+    expect(await screen.findByText("Usage unavailable")).toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: "Default" }))
+    expect(await screen.findByRole("button", { name: "Usage, 4% remaining" })).toBeVisible()
   })
 
   it("shows remaining credits for an account without plan windows", async () => {

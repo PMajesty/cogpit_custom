@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react"
+import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react"
 import { FolderOpen, Send } from "lucide-react"
 import { InitialGoalField, InitialGoalTrigger } from "@/components/goal/InitialGoal"
 import { ChatInputSettings } from "@/components/ChatInput/ChatInputSettings"
@@ -14,6 +14,7 @@ import { useSkillAutocomplete } from "@/hooks/useSkillAutocomplete"
 import { SlashSuggestions } from "@/components/SlashSuggestions"
 import { agentKindForDirName, capabilitiesFor, descriptorFor, projectDirNameFor, type AgentKind } from "@/lib/agents"
 import { isAgentInstalled, useAgentAvailability } from "@/lib/agents/availability"
+import type { UsageAccountSelection } from "@/lib/agents/providerAccounts"
 import { AgentInstallHelp } from "@/components/AgentSetupHelp"
 import { AgentAccountPicker } from "@/components/AgentAccountPicker"
 import { projectName } from "@/lib/format"
@@ -41,7 +42,7 @@ export interface HomeModelControls {
 export interface HomeStart {
   defaultAgentKind: AgentKind
   model: HomeModelControls
-  onUsageAccountChange?: (dirName: string | null) => void
+  onUsageAccountChange?: (account: UsageAccountSelection | null) => void
   /**
    * Start a session in the project and send the message, with any pasted or
    * dropped images, as its first turn, with the access chosen on the home if
@@ -82,18 +83,23 @@ export function HomeComposer({
   const [text, setText] = useState("")
   // Access chosen here, per agent: a draft for the next session, never the open one's.
   const [accessDraft, setAccessDraft] = useState<Partial<Record<AgentKind, PermissionMode>>>({})
+  const [accounts, setAccounts] = useState<Partial<Record<AgentKind, string>>>({})
   const fieldRef = useRef<HTMLTextAreaElement>(null)
   const project = picked ?? recent[0] ?? null
-  const usageDirName = project?.dirName ?? null
-  const { onUsageAccountChange } = start
-  useEffect(() => {
-    onUsageAccountChange?.(usageDirName)
-    return () => onUsageAccountChange?.(null)
-  }, [onUsageAccountChange, usageDirName])
   const chips = (picked && !recent.some((candidate) => sameFolder(candidate, picked)) ? [picked, ...recent] : [...recent]).slice(0, MAX_CHIPS)
   const message = text.trim()
   const agentKind = project ? agentKindForDirName(project.dirName) : start.defaultAgentKind
-  const { instanceId, nativeDirName } = splitInstanceDirName(project?.dirName)
+  const { instanceId: projectInstanceId, nativeDirName } = splitInstanceDirName(project?.dirName)
+  const canChooseAccount = !project || Boolean(project.cwd) || !descriptorFor(agentKind).dirName.lossy
+  const instanceId = (canChooseAccount ? accounts[agentKind] : undefined) ?? projectInstanceId
+  const chooseAccount = useCallback((id: string) => {
+    setAccounts((current) => ({ ...current, [agentKind]: id }))
+  }, [agentKind])
+  const { onUsageAccountChange } = start
+  useEffect(() => {
+    onUsageAccountChange?.({ agentKind, instanceId, onChange: canChooseAccount ? chooseAccount : undefined })
+    return () => onUsageAccountChange?.(null)
+  }, [onUsageAccountChange, agentKind, instanceId, chooseAccount, canChooseAccount])
   const goalSupported = capabilitiesFor(agentKind).goals === "thread-api"
   const firstMessage = message || (goalSupported ? goal?.trim() ?? "" : "")
   const goalTooLong = goalSupported && goal !== null && goalObjectiveLength(goal) > GOAL_OBJECTIVE_LIMIT
@@ -121,7 +127,7 @@ export function HomeComposer({
   const submit = async (event?: FormEvent) => {
     event?.preventDefault()
     if (!project || !canStart) return
-    const sent = await start.onStart(project.dirName, project.cwd, firstMessage, images.length > 0 ? images.map(({ data, mediaType }) => ({ data, mediaType })) : undefined, accessDraft[agentKind], goalSupported ? goal?.trim() || undefined : undefined)
+    const sent = await start.onStart(instanceDirName(instanceId, nativeDirName), project.cwd, firstMessage, images.length > 0 ? images.map(({ data, mediaType }) => ({ data, mediaType })) : undefined, accessDraft[agentKind], goalSupported ? goal?.trim() || undefined : undefined)
     if (!sent) return
     setGoal(null)
     setText("")
@@ -179,9 +185,8 @@ export function HomeComposer({
           )
         })}
         {picker(false)}
-        {project && (cwd || !descriptorFor(agentKind).dirName.lossy) && (
-          <AgentAccountPicker kind={agentKind} instanceId={instanceId}
-            onChange={(id) => setPicked({ ...project, dirName: instanceDirName(id, nativeDirName) })} />
+        {project && canChooseAccount && (
+          <AgentAccountPicker kind={agentKind} instanceId={instanceId} onChange={chooseAccount} />
         )}
       </div>}
       {project && !agentInstalled && <AgentInstallHelp kind={agentKind} />}

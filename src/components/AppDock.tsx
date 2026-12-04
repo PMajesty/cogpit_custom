@@ -12,11 +12,12 @@ import { useSessionControls } from "@/contexts/SessionContext"
 import { useSessionInventoryOptional } from "@/contexts/SessionInventoryContext"
 import { useEditionUi } from "@/edition/hooks"
 import { agentKindForDirName } from "@/lib/agents"
+import type { UsageAccountSelection } from "@/lib/agents/providerAccounts"
 import { splitInstanceDirName } from "../../shared/session/instances"
 
 interface AppDockProps {
-  /** Account selected in the visible start flow, or null for the default account. */
-  usageDirName?: string | null
+  /** The visible draft's account. Undefined uses the open session. */
+  usageAccount?: UsageAccountSelection | null
   killing: boolean
   onKillAll: () => void
   onOpenSettings: () => void
@@ -38,7 +39,7 @@ interface AppDockProps {
  * something to say, so at rest this is a terminal toggle and a menu.
  */
 export function AppDock({
-  usageDirName,
+  usageAccount,
   killing,
   onKillAll,
   onOpenSettings,
@@ -52,20 +53,22 @@ export function AppDock({
   onOpenMainView,
 }: AppDockProps) {
   const { config: { defaultAgentKind } } = useAppContext()
-  const { sessionSource } = useSessionControls()
+  const { sessionSource, actions } = useSessionControls()
   const inventory = useSessionInventoryOptional()
   const { AccountControl } = useEditionUi()
   const [monitorOpen, setMonitorOpen] = useState(false)
-  const dirName = usageDirName === undefined ? sessionSource?.dirName : usageDirName
-  const activeAgentKind = usageDirName === undefined && sessionSource?.agentKind
-    ? sessionSource.agentKind
-    : dirName ? agentKindForDirName(dirName) : defaultAgentKind
+  const sessionAccount = sessionSource && {
+    agentKind: sessionSource.agentKind ?? agentKindForDirName(sessionSource.dirName),
+    instanceId: splitInstanceDirName(sessionSource.dirName).instanceId,
+    onChange: actions.handleAccountHandoff,
+  }
+  const account = usageAccount === undefined ? sessionAccount : usageAccount
 
   return (
     <>
       {/* The scan sees every agent process on the machine; before any session it can only be another app's. */}
       {(!inventory || inventory.sessions.length > 0) && <LeakIndicator onReview={() => setMonitorOpen(true)} />}
-      <TokenUsageIndicator agentKind={activeAgentKind} instanceId={splitInstanceDirName(dirName).instanceId} />
+      <TokenUsageIndicator agentKind={account?.agentKind ?? defaultAgentKind} instanceId={account?.instanceId} onAccountChange={account?.onChange} />
       <DeviceSwitcher />
       <UpdatesMenu />
       {onToggleTerminal && (

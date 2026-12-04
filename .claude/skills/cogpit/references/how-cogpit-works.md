@@ -20,8 +20,8 @@
   through the agent's CLI. Each profile keeps its own login, settings and
   history. The profile's sign-in status refreshes when you open Settings or
   use Check sign-in. Choose the account before sending a new chat's first message.
-  The desktop usage meter follows the account selected for a new or open chat.
-  The provider handoff action starts a continuation under another account.
+  Click the desktop Codex usage meter to pick an account. In an open chat the
+  meter opens the handoff dialog with that account selected for confirmation.
 - **Devices.** One Cogpit can switch between other machines that run Cogpit,
   from the device menu, ⌃⌘1–9 (Ctrl+Alt+1–9) or a two-finger sideways swipe. Machines already
   opened stay loaded, so switching back finds them as they were. Each session

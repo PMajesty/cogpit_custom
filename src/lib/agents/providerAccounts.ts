@@ -11,6 +11,12 @@ export type ProviderAccount = Pick<ProviderInstance, "id" | "agent" | "label" | 
   signedIn?: SignInState
 }
 
+export interface UsageAccountSelection {
+  agentKind: ProviderAccount["agent"]
+  instanceId: string
+  onChange?: (instanceId: string) => void
+}
+
 interface AccountListing {
   instances: ProviderAccount[]
   administer: boolean

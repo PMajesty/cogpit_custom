@@ -10,11 +10,17 @@ import { Input } from "@/components/ui/input"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 
-export function ConversationActions({ sessionId, onOpen, open, onOpenChange }: { sessionId: string; onOpen: (dirName: string, fileName: string) => void; open: boolean; onOpenChange: (open: boolean) => void }) {
+export function ConversationActions({ sessionId, onOpen, open, initialTarget, onOpenChange }: {
+  sessionId: string
+  onOpen: (dirName: string, fileName: string) => void
+  open: boolean
+  initialTarget?: string
+  onOpenChange: (open: boolean) => void
+}) {
   const owner = useMemo(() => conversationStateFor(sessionId), [sessionId])
   const state = useSyncExternalStore(owner.subscribe, owner.snapshot)
   const [instances, setInstances] = useState<ProviderInstance[]>([])
-  const [target, setTarget] = useState(AGENT_KINDS.at(-1)! as string)
+  const [target, setTarget] = useState(initialTarget ?? AGENT_KINDS.at(-1)!)
   const [message, setMessage] = useState("")
   const [busy, setBusy] = useState(false)
   const [recoveredSessionId, setRecoveredSessionId] = useState("")
@@ -23,7 +29,11 @@ export function ConversationActions({ sessionId, onOpen, open, onOpenChange }: {
   const [pendingDestination, setPendingDestination] = useState<{ dirName: string; fileName: string; epoch: number } | null>(null)
   const [closeCompleted, setCloseCompleted] = useState(!open)
   const ownerEpoch = useRef(0)
-  useEffect(() => { if (open) setCloseCompleted(false) }, [open])
+  useEffect(() => {
+    if (!open) return
+    setCloseCompleted(false)
+    if (initialTarget) setTarget(initialTarget)
+  }, [open, initialTarget])
   useEffect(() => {
     const epoch = ownerEpoch.current
     return () => { ownerEpoch.current = epoch + 1 }
@@ -43,12 +53,13 @@ export function ConversationActions({ sessionId, onOpen, open, onOpenChange }: {
     setPendingDestination(null)
     onOpen(pendingDestination.dirName, pendingDestination.fileName)
   }, [closeCompleted, pendingDestination, onOpen])
+  const targetInstance = instances.find((instance) => instance.id === target)
+  const validTarget = Boolean(targetInstance || AGENT_KINDS.includes(target as AgentKind))
   async function transition(mode: "resume" | "handoff") {
-    if (!state.conversation) return
+    if (!state.conversation || (mode === "handoff" && !validTarget)) return
     const epoch = ownerEpoch.current
-    const instance = instances.find((value) => value.id === target)
     const binding = state.conversation.binding
-    const body = { sessionId, expectedRevision: state.conversation.revision, mode, agent: mode === "resume" ? binding.agent : instance?.agent ?? target as AgentKind, instanceId: mode === "resume" ? binding.instanceId : instance?.id ?? "default", message }
+    const body = { sessionId, expectedRevision: state.conversation.revision, mode, agent: mode === "resume" ? binding.agent : targetInstance?.agent ?? target as AgentKind, instanceId: mode === "resume" ? binding.instanceId : targetInstance?.id ?? "default", message }
     const payload = JSON.stringify(body)
     if (!attempt.current || attempt.current.payload !== payload) attempt.current = { id: crypto.randomUUID(), payload }
     setBusy(true); setError(null)
@@ -82,9 +93,9 @@ export function ConversationActions({ sessionId, onOpen, open, onOpenChange }: {
     {(open || !closeCompleted) && <Dialog open={open} onOpenChange={(next) => { if (next) setCloseCompleted(false); onOpenChange(next) }} onOpenChangeComplete={(isOpen) => {
       setCloseCompleted(!isOpen)
     }}><DialogContent><DialogHeader><DialogTitle>Continue this conversation</DialogTitle><DialogDescription>Native resume keeps the current provider and account. Context handoff starts a new native session with up to 12 recent turns and 24,000 characters of text context. Files remain in the same project.</DialogDescription></DialogHeader><FieldDescription>Conversation: {state.conversation?.id || "Loading…"}</FieldDescription>{error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}<FieldGroup>
-      <Field><FieldLabel>Target provider or account</FieldLabel><Select value={target} onValueChange={(value) => value && setTarget(value)}><SelectTrigger aria-label="Handoff provider"><SelectValue>{instances.find((instance) => instance.id === target)?.label || descriptorFor(target as AgentKind)?.displayName}</SelectValue></SelectTrigger><SelectContent><SelectGroup>{AGENT_KINDS.map((kind) => <SelectItem key={kind} value={kind}>{descriptorFor(kind).displayName} · Default profile</SelectItem>)}{instances.map((instance) => <SelectItem key={instance.id} value={instance.id}>{instance.label}</SelectItem>)}</SelectGroup></SelectContent></Select></Field>
+      <Field><FieldLabel>Target provider or account</FieldLabel><Select value={target} onValueChange={(value) => value && setTarget(value)}><SelectTrigger aria-label="Handoff provider"><SelectValue>{targetInstance?.label ?? (validTarget ? descriptorFor(target as AgentKind).displayName : "Select an account")}</SelectValue></SelectTrigger><SelectContent><SelectGroup>{AGENT_KINDS.map((kind) => <SelectItem key={kind} value={kind}>{descriptorFor(kind).displayName} · Default profile</SelectItem>)}{instances.map((instance) => <SelectItem key={instance.id} value={instance.id}>{instance.label}</SelectItem>)}</SelectGroup></SelectContent></Select></Field>
       <Field><FieldLabel htmlFor="handoff-message">Next request</FieldLabel><Input id="handoff-message" value={message} onChange={(event) => setMessage(event.target.value)} /><FieldDescription>Tool state and permissions are established by the new provider.</FieldDescription></Field>
-      <Button disabled={busy || !state.conversation} onClick={() => void transition("handoff")}>Start context handoff</Button><Button variant="outline" disabled={busy || !state.conversation} onClick={() => void transition("resume")}>Keep current native session</Button>
+      <Button disabled={busy || !state.conversation || !validTarget} onClick={() => void transition("handoff")}>Start context handoff</Button><Button variant="outline" disabled={busy || !state.conversation} onClick={() => void transition("resume")}>Keep current native session</Button>
     </FieldGroup></DialogContent></Dialog>}
     {!open && error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
   </div>

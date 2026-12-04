@@ -10,13 +10,14 @@ import type { ActiveSessionInfo } from "@/components/LiveSessions/types"
 const mocks = vi.hoisted(() => ({
   sessionSource: null as { dirName: string; fileName: string; agentKind?: AgentKind } | null,
   inventorySessions: [] as ActiveSessionInfo[],
+  handoff: vi.fn(),
 }))
 
 vi.mock("@/contexts/AppContext", () => ({
   useAppContext: () => ({ config: { defaultAgentKind: "claude", networkUrl: null } }),
 }))
 vi.mock("@/contexts/SessionContext", () => ({
-  useSessionControls: () => ({ sessionSource: mocks.sessionSource }),
+  useSessionControls: () => ({ sessionSource: mocks.sessionSource, actions: { handleAccountHandoff: mocks.handoff } }),
 }))
 vi.mock("@/contexts/SessionInventoryContext", () => ({
   useSessionInventoryOptional: () => ({ sessions: mocks.inventorySessions }),
@@ -26,8 +27,8 @@ vi.mock("@/components/LeakIndicator", () => ({
   LeakIndicator: ({ onReview }: { onReview: () => void }) => <button onClick={onReview}>Leak monitor</button>,
 }))
 vi.mock("@/components/TokenUsageWidget", () => ({
-  TokenUsageIndicator: ({ agentKind, instanceId }: { agentKind: string; instanceId: string }) =>
-    <span>Usage for {agentKind}{instanceId !== "default" && ` · ${instanceId}`}</span>,
+  TokenUsageIndicator: ({ agentKind, instanceId = "default", onAccountChange }: { agentKind: string; instanceId?: string; onAccountChange?: (id: string) => void }) =>
+    <button onClick={() => onAccountChange?.("alternate")}>Usage for {agentKind}{instanceId !== "default" && ` · ${instanceId}`}</button>,
 }))
 vi.mock("@/components/DeviceSwitcher", () => ({ DeviceSwitcher: () => null }))
 vi.mock("@/components/UpdatesMenu", () => ({ UpdatesMenu: () => null }))
@@ -102,12 +103,16 @@ describe("AppDock", () => {
     expect(screen.getByText("Usage for codex")).toBeInTheDocument()
   })
 
-  it("follows the account selected on Home and the open chat when Home closes", () => {
+  it("switches the draft account on Home and opens a handoff for an open chat", async () => {
     mocks.sessionSource = { dirName: "instance__work__codex__L3RtcA", fileName: "s.jsonl" }
-    const { rerender } = render(<AppDock {...PROPS} usageDirName="instance__personal__codex__L3RtcA" />)
-    expect(screen.getByText("Usage for codex · personal")).toBeInTheDocument()
+    const changeDraft = vi.fn()
+    const { rerender } = render(<AppDock {...PROPS} usageAccount={{ agentKind: "codex", instanceId: "personal", onChange: changeDraft }} />)
+    await userEvent.click(screen.getByRole("button", { name: "Usage for codex · personal" }))
+    expect(changeDraft).toHaveBeenCalledWith("alternate")
+    expect(mocks.handoff).not.toHaveBeenCalled()
     rerender(<AppDock {...PROPS} />)
-    expect(screen.getByText("Usage for codex · work")).toBeInTheDocument()
+    await userEvent.click(screen.getByRole("button", { name: "Usage for codex · work" }))
+    expect(mocks.handoff).toHaveBeenCalledWith("alternate")
   })
 
   it("offers the terminal toggle only with a handler", async () => {

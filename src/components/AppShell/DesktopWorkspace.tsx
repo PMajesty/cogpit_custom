@@ -25,10 +25,13 @@ import { useIsRemoteDevice } from "@/contexts/DevicePaneContext"
 import { isBuiltInEditorEnabled, openProject, revealInFolder } from "@/lib/fileOpener"
 import { dirNameToPath } from "@/lib/format"
 import { shortcutLabel } from "@/lib/keybindings"
+import { agentKindForDirName } from "@/lib/agents"
+import type { UsageAccountSelection } from "@/lib/agents/providerAccounts"
 import { cn } from "@/lib/utils"
 import { BUILT_IN_WORKSPACE_PANEL_IDS } from "@/plugins/builtInPanelIds"
 import type { ProjectPromptContext, WorkspacePanelContext } from "@/plugin-api"
 import type { ComposerAttachment, ComposerContextItem } from "../../../shared/session/composerContext"
+import { splitInstanceDirName } from "../../../shared/session/instances"
 import { useRuntimePlugins } from "@/plugins/useRuntimePlugins"
 import { RuntimePluginContributions } from "@/plugins/RuntimePluginContributions"
 import { useRuntimeWorkspacePanels } from "@/plugins/runtimeWorkspacePanels"
@@ -106,7 +109,7 @@ function DesktopMainView({
   view: DesktopMainView
   extensionView: EditionMainView | null
   floatingChrome: ReactNode
-  onUsageAccountChange: (dirName: string | null) => void
+  onUsageAccountChange: (account: UsageAccountSelection | null) => void
 }) {
   const can = useCan()
   const { state, config } = useAppContext()
@@ -260,7 +263,7 @@ export function DesktopWorkspace({
   const [pluginsOpen, setPluginsOpen] = useState(() => new URLSearchParams(window.location.search).get("pluginSafeMode") === "1")
   const [pluginSettingsId, setPluginSettingsId] = useState<string>()
   const [promptSlot, setPromptSlot] = useState<HTMLElement | null>(null)
-  const [homeUsageDirName, setHomeUsageDirName] = useState<string | null>(null)
+  const [homeUsageAccount, setHomeUsageAccount] = useState<UsageAccountSelection | null>(null)
   const openPluginSettings = useCallback((pluginId: string) => { setPluginSettingsId(pluginId); setPluginsOpen(true) }, [])
   const runtimePlugins = useRuntimePlugins(can("configWrite"))
   const workspacePanels = useRuntimeWorkspacePanels({ ...runtimePlugins, projectPath: project.currentCwd ?? null, openSettings: openPluginSettings })
@@ -425,7 +428,11 @@ export function DesktopWorkspace({
         ]}
         railFooter={(
           <AppDock
-            usageDirName={isHome ? homeUsageDirName : view === "pending" ? state.pendingDirName : undefined}
+            usageAccount={isHome ? homeUsageAccount : view === "pending" && state.pendingDirName ? {
+              agentKind: agentKindForDirName(state.pendingDirName),
+              instanceId: splitInstanceDirName(state.pendingDirName).instanceId,
+              onChange: navigation.creatingSession ? undefined : navigation.onPendingAccountChange,
+            } : undefined}
             killing={chrome.killing}
             onKillAll={chrome.onKillAll}
             onOpenSettings={config.openConfigDialog}
@@ -450,7 +457,7 @@ export function DesktopWorkspace({
               view={view}
               extensionView={extensionView}
               floatingChrome={floatingChrome}
-              onUsageAccountChange={setHomeUsageDirName}
+              onUsageAccountChange={setHomeUsageAccount}
             />
           </StickyPromptSlot.Provider>
         </main>
