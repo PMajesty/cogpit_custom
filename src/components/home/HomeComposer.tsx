@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react"
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react"
 import { FolderOpen, Send } from "lucide-react"
 import { InitialGoalField, InitialGoalTrigger } from "@/components/goal/InitialGoal"
 import { ChatInputSettings } from "@/components/ChatInput/ChatInputSettings"
@@ -41,6 +41,7 @@ export interface HomeModelControls {
 export interface HomeStart {
   defaultAgentKind: AgentKind
   model: HomeModelControls
+  onUsageAccountChange?: (dirName: string | null) => void
   /**
    * Start a session in the project and send the message, with any pasted or
    * dropped images, as its first turn, with the access chosen on the home if
@@ -83,6 +84,12 @@ export function HomeComposer({
   const [accessDraft, setAccessDraft] = useState<Partial<Record<AgentKind, PermissionMode>>>({})
   const fieldRef = useRef<HTMLTextAreaElement>(null)
   const project = picked ?? recent[0] ?? null
+  const usageDirName = project?.dirName ?? null
+  const { onUsageAccountChange } = start
+  useEffect(() => {
+    onUsageAccountChange?.(usageDirName)
+    return () => onUsageAccountChange?.(null)
+  }, [onUsageAccountChange, usageDirName])
   const chips = (picked && !recent.some((candidate) => sameFolder(candidate, picked)) ? [picked, ...recent] : [...recent]).slice(0, MAX_CHIPS)
   const message = text.trim()
   const agentKind = project ? agentKindForDirName(project.dirName) : start.defaultAgentKind

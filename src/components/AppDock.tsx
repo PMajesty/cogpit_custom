@@ -12,8 +12,11 @@ import { useSessionControls } from "@/contexts/SessionContext"
 import { useSessionInventoryOptional } from "@/contexts/SessionInventoryContext"
 import { useEditionUi } from "@/edition/hooks"
 import { agentKindForDirName } from "@/lib/agents"
+import { splitInstanceDirName } from "../../shared/session/instances"
 
 interface AppDockProps {
+  /** Account selected in the visible start flow, or null for the default account. */
+  usageDirName?: string | null
   killing: boolean
   onKillAll: () => void
   onOpenSettings: () => void
@@ -35,6 +38,7 @@ interface AppDockProps {
  * something to say, so at rest this is a terminal toggle and a menu.
  */
 export function AppDock({
+  usageDirName,
   killing,
   onKillAll,
   onOpenSettings,
@@ -52,15 +56,16 @@ export function AppDock({
   const inventory = useSessionInventoryOptional()
   const { AccountControl } = useEditionUi()
   const [monitorOpen, setMonitorOpen] = useState(false)
-  const activeAgentKind = sessionSource
-    ? sessionSource.agentKind ?? agentKindForDirName(sessionSource.dirName)
-    : defaultAgentKind
+  const dirName = usageDirName === undefined ? sessionSource?.dirName : usageDirName
+  const activeAgentKind = usageDirName === undefined && sessionSource?.agentKind
+    ? sessionSource.agentKind
+    : dirName ? agentKindForDirName(dirName) : defaultAgentKind
 
   return (
     <>
       {/* The scan sees every agent process on the machine; before any session it can only be another app's. */}
       {(!inventory || inventory.sessions.length > 0) && <LeakIndicator onReview={() => setMonitorOpen(true)} />}
-      <TokenUsageIndicator agentKind={activeAgentKind} />
+      <TokenUsageIndicator agentKind={activeAgentKind} instanceId={splitInstanceDirName(dirName).instanceId} />
       <DeviceSwitcher />
       <UpdatesMenu />
       {onToggleTerminal && (

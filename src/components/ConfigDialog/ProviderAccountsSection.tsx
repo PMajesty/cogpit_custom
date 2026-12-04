@@ -30,7 +30,8 @@ export function ProviderAccountsSection({ active, defaultAgent, onSignInStarted 
   const [label, setLabel] = useState("")
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
-  const report = useProviderAccounts(active && open)
+  const [signInCheck, recheck] = useState(0)
+  const report = useProviderAccounts(active && open, signInCheck)
   const canRun = useCanRunSignIn()
   const listing = report?.listing
 
@@ -67,13 +68,19 @@ export function ProviderAccountsSection({ active, defaultAgent, onSignInStarted 
                 <li key={account.id} className="flex flex-wrap items-center gap-2 px-3 py-2">
                   <div className="min-w-0 flex-1">
                     <p className="break-words text-sm font-medium">{account.label}</p>
-                    <p className="text-xs text-muted-foreground">{descriptorFor(account.agent).displayName}{account.retired && " · Retired"}</p>
+                    <p className="text-xs text-muted-foreground" aria-live="polite">
+                      {descriptorFor(account.agent).displayName}
+                      {account.retired && " · Retired"}
+                      {account.signedIn === true && " · Signed in"}
+                      {account.signedIn === false && " · Signed out"}
+                      {account.signedIn === "unknown" && " · Sign-in status unavailable"}
+                    </p>
                   </div>
                   {listing.administer && <>
                     {!account.retired && account.setupCommand && descriptorFor(account.agent).cli.signIn &&
-                      (canRun ? <Button type="button" size="xs" variant="outline" aria-label={`Sign in to ${account.label}`} onClick={() => {
+                      (canRun ? <Button type="button" size="xs" variant="outline" aria-label={`${account.signedIn === true ? "Sign in again" : "Sign in"} to ${account.label}`} onClick={() => {
                         if (startAgentSignIn({ kind: account.agent, instanceId: account.id })) onSignInStarted?.()
-                      }}>Sign in</Button> : <CopyLogin command={account.setupCommand} />)}
+                      }}>{account.signedIn === true ? "Sign in again" : "Sign in"}</Button> : <CopyLogin command={account.setupCommand} />)}
                     <Button type="button" size="xs" variant="ghost" disabled={busy}
                       aria-label={`${account.retired ? "Restore" : "Retire"} ${account.label}`}
                       onClick={() => void update({ action: account.retired ? "restore" : "remove", instanceId: account.id })}>
@@ -83,6 +90,9 @@ export function ProviderAccountsSection({ active, defaultAgent, onSignInStarted 
                 </li>
               ))}
             </ul>
+            {listing.administer && listing.instances.some((account) => !account.retired) && (
+              <div><Button type="button" size="xs" variant="ghost" onClick={() => recheck((count) => count + 1)}>Check sign-in</Button></div>
+            )}
             {listing.administer && <form onSubmit={add} className="flex flex-wrap items-end gap-2">
               <Field className="w-auto">
                 <FieldLabel>Agent</FieldLabel>

@@ -278,7 +278,7 @@ export const KEYBINDING_DEFINITIONS: readonly KeybindingDefinition[] = [
 const STORAGE_KEY = "cogpit-keybindings"
 let cachedOverrides: Partial<Record<KeybindingCommand, KeybindingShortcut>> | null = null
 
-function isMac(platform = typeof navigator === "undefined" ? "" : navigator.platform): boolean {
+export function isMac(platform = typeof navigator === "undefined" ? "" : navigator.platform): boolean {
   return /Mac|iPhone|iPad/i.test(platform)
 }
 

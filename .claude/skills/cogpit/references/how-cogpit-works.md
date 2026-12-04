@@ -18,7 +18,9 @@
   state without calling a model.
 - **Accounts.** In Settings → Agent accounts, add a named profile and sign in
   through the agent's CLI. Each profile keeps its own login, settings and
-  history. Choose the account before sending the first message of a new chat.
+  history. The profile's sign-in status refreshes when you open Settings or
+  use Check sign-in. Choose the account before sending a new chat's first message.
+  The desktop usage meter follows the account selected for a new or open chat.
   The provider handoff action starts a continuation under another account.
 - **Devices.** One Cogpit can switch between other machines that run Cogpit,
   from the device menu, ⌃⌘1–9 (Ctrl+Alt+1–9) or a two-finger sideways swipe. Machines already
@@ -76,6 +78,8 @@ source checkout for the local setup and its limits.
 - Panels beside the chat show the files you changed per turn, git worktrees,
   terminals and project scripts, the [Browser panel](browser.md), and
   integrations such as GitHub pull requests, ClickUp, Vercel and Cloudflare.
+  Select terminal text and use Copy selection, Ctrl+C on Windows or Linux,
+  or Cmd+C on macOS. Ctrl+C still interrupts a process when no text is selected.
 - Search in the sidebar (the magnifier in its header row opens the field) and in a
   project’s dashboard filters session names immediately.
   With at least two characters, **In conversations** also finds stored conversation

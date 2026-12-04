@@ -2,6 +2,7 @@ import { mayActHostWide, markDecided } from "../edition"
 import { orchestrationStore } from "../orchestration/storage"
 import { createProviderInstance } from "../agents/instanceConfigurations"
 import { providerSetupCommand } from "../agents/signIn"
+import { checkProviderSignIn } from "../agents/agentCheck"
 import { runtimeFor } from "../agents/runtimes"
 import { removeInstanceRuntime } from "../agents/instanceRuntimes"
 import { sendAgentError } from "./agentErrors"
@@ -22,7 +23,16 @@ export function registerAgentAccountRoutes(use: UseFn) {
     if (req.method === "GET") {
       markDecided(req)
       const administer = mayActHostWide(req)
-      const instances = orchestrationStore().instances().map((instance) => administer ? { ...instance, setupCommand: providerSetupCommand(instance) } : { id: instance.id, agent: instance.agent, label: instance.label, retired: instance.retired })
+      const checkSignIn = administer && new URL(req.url || "/", "http://localhost").searchParams.get("checkSignIn") === "1"
+      const instances = await Promise.all(orchestrationStore().instances().map(async (instance) => {
+        if (!administer) return { id: instance.id, agent: instance.agent, label: instance.label, retired: instance.retired }
+        return {
+          ...instance,
+          setupCommand: providerSetupCommand(instance),
+          ...(checkSignIn && !instance.retired && { signedIn: await checkProviderSignIn(instance).catch(() => "unknown" as const) }),
+        }
+      }))
+      if (checkSignIn) res.setHeader("Cache-Control", "no-store")
       return sendJson(res, 200, { instances, administer })
     }
     if (req.method !== "POST") return next()

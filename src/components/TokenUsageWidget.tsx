@@ -4,6 +4,7 @@ import { agentShortName } from "@/lib/agents/presentation"
 import { cn } from "@/lib/utils"
 import { authFetch } from "@/lib/auth"
 import { quotaSourceFor } from "@/lib/agents/quota"
+import { useProviderAccounts } from "@/lib/agents/providerAccounts"
 import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/popover"
 import { DEFAULT_AGENT_KIND, type AgentKind } from "@/lib/agents"
 import { formatTokenCount } from "@/lib/format"
@@ -96,7 +97,7 @@ function CreditsSection({ credits }: { credits: Credits }) {
   )
 }
 
-function UsagePanel({ usage, resets }: { usage: UsageData; resets: ReactNode }) {
+function UsagePanel({ usage, accountLabel, resets }: { usage: UsageData; accountLabel: string; resets: ReactNode }) {
   const rows: { label: string; pct: number; resetsAt?: string }[] = []
 
   if (usage.fiveHour) rows.push({ label: usage.fiveHour.label ?? "5-hour", pct: usage.fiveHour.utilization, resetsAt: usage.fiveHour.resetsAt })
@@ -121,6 +122,7 @@ function UsagePanel({ usage, resets }: { usage: UsageData; resets: ReactNode }) 
           )}
         </span>
       </div>
+      <div className="truncate text-xs text-muted-foreground" title={accountLabel}>Account · {accountLabel}</div>
       {rows.map((r) => {
         const resetMs = r.resetsAt && usage.fetchedAt != null
           ? new Date(r.resetsAt).getTime() - usage.fetchedAt
@@ -162,8 +164,10 @@ function UsagePanel({ usage, resets }: { usage: UsageData; resets: ReactNode }) 
   )
 }
 
-export function TokenUsageIndicator({ agentKind = DEFAULT_AGENT_KIND }: { agentKind?: AgentKind }) {
-  const { usage, loading, available, refresh } = useTokenUsage(agentKind)
+export function TokenUsageIndicator({ agentKind = DEFAULT_AGENT_KIND, instanceId = "default" }: { agentKind?: AgentKind; instanceId?: string }) {
+  const { usage, loading, available, refresh } = useTokenUsage(agentKind, instanceId)
+  const accounts = useProviderAccounts(instanceId !== "default")?.listing?.instances
+  const accountLabel = instanceId === "default" ? "Default" : accounts?.find((account) => account.id === instanceId)?.label ?? "Named account"
   const [confirming, setConfirming] = useState<string | null>(null)
   const [resetting, setResetting] = useState(false)
   const [notice, setNotice] = useState<{ scope: string; text: string } | null>(null)
@@ -175,7 +179,7 @@ export function TokenUsageIndicator({ agentKind = DEFAULT_AGENT_KIND }: { agentK
   const primary = headline(usage)
   if (!primary) return null
 
-  const endpoint = quotaSourceFor(agentKind).resetEndpoint
+  const endpoint = instanceId === "default" ? quotaSourceFor(agentKind).resetEndpoint : undefined
   const balance = usage.agentKind === agentKind ? usage.bankedResets : undefined
   const scope = JSON.stringify([agentKind, balance?.accountId, balance?.creditId])
   const awaitingBalance = lastResetAt !== null && (usage.fetchedAt ?? 0) <= lastResetAt
@@ -244,12 +248,13 @@ export function TokenUsageIndicator({ agentKind = DEFAULT_AGENT_KIND }: { agentK
       else setConfirming(null)
     }}>
       <PopoverTrigger render={<Button type="button" variant="ghost" size="xs"
-        aria-label={primary.pct == null ? "Usage" : "Usage, " + primary.text + " remaining"}
+        aria-label={`Usage${instanceId === "default" ? "" : ` for ${accountLabel}`}${primary.pct == null ? "" : `, ${primary.text} remaining`}`}
+        title={`Usage for ${accountLabel}`}
         className="h-9 w-9 rounded-md px-0 font-mono text-[10px]" />}>
         {primary.pct == null ? primary.text : <UsageRing text={primary.text} used={primary.pct} />}
       </PopoverTrigger>
       <PopoverContent side="left" align="end" className="p-3">
-        <UsagePanel usage={usage} resets={resetControls} />
+        <UsagePanel usage={usage} accountLabel={accountLabel} resets={resetControls} />
       </PopoverContent>
     </Popover>
   )

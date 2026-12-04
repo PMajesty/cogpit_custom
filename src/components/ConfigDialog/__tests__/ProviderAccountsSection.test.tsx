@@ -44,3 +44,18 @@ it("shows accounts without management actions to a non-administrator", async () 
   expect(await screen.findByText("Work")).toBeInTheDocument()
   expect(screen.queryByRole("button", { name: /Add account|Sign in|Retire/ })).not.toBeInTheDocument()
 })
+
+it("refreshes the profile's actual sign-in state", async () => {
+  const fetch = vi.mocked(authFetch)
+  let signedIn = false
+  fetch.mockImplementation(async (path) => {
+    expect(path).toBe("/api/provider-instances?checkSignIn=1")
+    return Response.json({ administer: true, instances: [{ id: "work", agent: "codex", label: "Work", signedIn }] })
+  })
+  render(<ProviderAccountsSection active defaultAgent="codex" />)
+  fireEvent.click(screen.getByRole("button", { name: "Agent accounts" }))
+  expect(await screen.findByText("Codex · Signed out")).toBeInTheDocument()
+  signedIn = true
+  fireEvent.click(screen.getByRole("button", { name: "Check sign-in" }))
+  expect(await screen.findByText("Codex · Signed in")).toBeInTheDocument()
+})

@@ -4,9 +4,11 @@ import { authFetch } from "@/lib/auth"
 import { deviceScopedKey } from "@/lib/device"
 import { readError } from "@/lib/httpJson"
 import type { ProviderInstance } from "../../../shared/contracts/orchestration"
+import type { SignInState } from "../../../shared/contracts/agentCheck"
 
 export type ProviderAccount = Pick<ProviderInstance, "id" | "agent" | "label" | "retired"> & {
   setupCommand?: string
+  signedIn?: SignInState
 }
 
 interface AccountListing {
@@ -27,7 +29,7 @@ export async function updateProviderAccounts(action: { action: "create"; agent: 
   changed.dispatchEvent(new Event(scope))
 }
 
-export function useProviderAccounts(active: boolean) {
+export function useProviderAccounts(active: boolean, signInCheck?: number) {
   const scope = useDeviceScopedKey("agent-accounts")
   const [state, setState] = useState<{ scope: string; listing?: AccountListing; error?: string }>()
   useEffect(() => {
@@ -37,7 +39,8 @@ export function useProviderAccounts(active: boolean) {
       request?.abort()
       const controller = request = new AbortController()
       try {
-        const response = await authFetch("/api/provider-instances", { signal: controller.signal })
+        const path = signInCheck === undefined ? "/api/provider-instances" : "/api/provider-instances?checkSignIn=1"
+        const response = await authFetch(path, { signal: controller.signal })
         if (!response.ok) throw new Error(await readError(response, "Could not load agent accounts"))
         const listing = await response.json() as AccountListing
         if (!controller.signal.aborted) setState({ scope, listing })
@@ -51,6 +54,6 @@ export function useProviderAccounts(active: boolean) {
       request?.abort()
       changed.removeEventListener(scope, load)
     }
-  }, [scope, active])
+  }, [scope, active, signInCheck])
   return state?.scope === scope ? state : undefined
 }

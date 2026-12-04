@@ -26,7 +26,8 @@ vi.mock("@/components/LeakIndicator", () => ({
   LeakIndicator: ({ onReview }: { onReview: () => void }) => <button onClick={onReview}>Leak monitor</button>,
 }))
 vi.mock("@/components/TokenUsageWidget", () => ({
-  TokenUsageIndicator: ({ agentKind }: { agentKind: string }) => <span>Usage for {agentKind}</span>,
+  TokenUsageIndicator: ({ agentKind, instanceId }: { agentKind: string; instanceId: string }) =>
+    <span>Usage for {agentKind}{instanceId !== "default" && ` · ${instanceId}`}</span>,
 }))
 vi.mock("@/components/DeviceSwitcher", () => ({ DeviceSwitcher: () => null }))
 vi.mock("@/components/UpdatesMenu", () => ({ UpdatesMenu: () => null }))
@@ -99,6 +100,14 @@ describe("AppDock", () => {
     mocks.sessionSource = { dirName: "codex__L3RtcC9wcm9qZWN0", fileName: "s.jsonl" }
     render(<AppDock {...PROPS} />)
     expect(screen.getByText("Usage for codex")).toBeInTheDocument()
+  })
+
+  it("follows the account selected on Home and the open chat when Home closes", () => {
+    mocks.sessionSource = { dirName: "instance__work__codex__L3RtcA", fileName: "s.jsonl" }
+    const { rerender } = render(<AppDock {...PROPS} usageDirName="instance__personal__codex__L3RtcA" />)
+    expect(screen.getByText("Usage for codex · personal")).toBeInTheDocument()
+    rerender(<AppDock {...PROPS} />)
+    expect(screen.getByText("Usage for codex · work")).toBeInTheDocument()
   })
 
   it("offers the terminal toggle only with a handler", async () => {

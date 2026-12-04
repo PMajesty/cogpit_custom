@@ -105,13 +105,14 @@ describe("MissionHome", () => {
       { id: "other", agent: "codex", label: "Another agent" },
     ]
     const user = userEvent.setup()
-    const launch = start()
+    const launch = { ...start(), onUsageAccountChange: vi.fn() }
     render(<MissionHome onOpenSession={vi.fn()} start={launch} />)
     fireEvent.change(screen.getByRole("textbox", { name: "First message" }), { target: { value: "Read this" } })
     await user.click(screen.getByRole("combobox", { name: "Agent account" }))
     expect(screen.queryByRole("option", { name: "Retired" })).not.toBeInTheDocument()
     expect(screen.queryByRole("option", { name: "Another agent" })).not.toBeInTheDocument()
     await user.click(screen.getByRole("option", { name: "Work" }))
+    expect(launch.onUsageAccountChange).toHaveBeenLastCalledWith(instanceDirName("work", "-workspace"))
     await user.click(screen.getByRole("button", { name: "Start session" }))
     expect(launch.onStart).toHaveBeenCalledExactlyOnceWith(instanceDirName("work", "-workspace"), "/workspace", "Read this", undefined, undefined, undefined)
   })

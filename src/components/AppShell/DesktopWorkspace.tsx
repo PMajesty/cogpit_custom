@@ -101,7 +101,13 @@ function DesktopMainView({
   view,
   extensionView,
   floatingChrome,
-}: DesktopViewProps & { view: DesktopMainView; extensionView: EditionMainView | null; floatingChrome: ReactNode }) {
+  onUsageAccountChange,
+}: DesktopViewProps & {
+  view: DesktopMainView
+  extensionView: EditionMainView | null
+  floatingChrome: ReactNode
+  onUsageAccountChange: (dirName: string | null) => void
+}) {
   const can = useCan()
   const { state, config } = useAppContext()
   const { sessionSource } = useSessionControls()
@@ -131,7 +137,7 @@ function DesktopMainView({
   if (view === "mission") {
     return (
       <div className="flex min-h-0 flex-1 flex-col">
-        <MissionControlView navigation={navigation} />
+        <MissionControlView navigation={navigation} onUsageAccountChange={onUsageAccountChange} />
       </div>
     )
   }
@@ -237,7 +243,7 @@ function DesktopMainView({
     )
   }
 
-  return <MissionControlView navigation={navigation} showProjectHistory />
+  return <MissionControlView navigation={navigation} showProjectHistory onUsageAccountChange={onUsageAccountChange} />
 }
 
 export function DesktopWorkspace({
@@ -254,6 +260,7 @@ export function DesktopWorkspace({
   const [pluginsOpen, setPluginsOpen] = useState(() => new URLSearchParams(window.location.search).get("pluginSafeMode") === "1")
   const [pluginSettingsId, setPluginSettingsId] = useState<string>()
   const [promptSlot, setPromptSlot] = useState<HTMLElement | null>(null)
+  const [homeUsageDirName, setHomeUsageDirName] = useState<string | null>(null)
   const openPluginSettings = useCallback((pluginId: string) => { setPluginSettingsId(pluginId); setPluginsOpen(true) }, [])
   const runtimePlugins = useRuntimePlugins(can("configWrite"))
   const workspacePanels = useRuntimeWorkspacePanels({ ...runtimePlugins, projectPath: project.currentCwd ?? null, openSettings: openPluginSettings })
@@ -418,6 +425,7 @@ export function DesktopWorkspace({
         ]}
         railFooter={(
           <AppDock
+            usageDirName={isHome ? homeUsageDirName : view === "pending" ? state.pendingDirName : undefined}
             killing={chrome.killing}
             onKillAll={chrome.onKillAll}
             onOpenSettings={config.openConfigDialog}
@@ -442,6 +450,7 @@ export function DesktopWorkspace({
               view={view}
               extensionView={extensionView}
               floatingChrome={floatingChrome}
+              onUsageAccountChange={setHomeUsageDirName}
             />
           </StickyPromptSlot.Provider>
         </main>
