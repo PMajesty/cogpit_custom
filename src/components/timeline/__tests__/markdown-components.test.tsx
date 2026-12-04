@@ -35,6 +35,63 @@ describe("markdown file links", () => {
     vi.clearAllMocks()
   })
 
+  it("renders a document citation in a table as a short local file link", () => {
+    const path = "C:/Project/Документы/Анкета #5 (весна).docx"
+    render(<MessageMarkdown>{[
+      "| Document | Reviewer |",
+      "| --- | --- |",
+      '| **Questionnaire** :codex-file-citation{path="' + path + '" purpose="source"} | Alex |',
+    ].join("\n")}</MessageMarkdown>)
+
+    const link = screen.getByRole("link", { name: "Анкета #5 (весна).docx" })
+    expect(link.closest("td")).toHaveTextContent("Questionnaire Анкета #5 (весна).docx")
+    expect(screen.getByRole("cell", { name: "Alex" })).toBeVisible()
+    expect(screen.queryByText(/codex-file-citation/)).not.toBeInTheDocument()
+    fireEvent.click(link)
+    expect(jsonFetch).toHaveBeenCalledWith("/api/open-in-editor", {
+      path, mode: "file", line: undefined, column: undefined,
+    })
+  })
+
+  it("keeps local paths literal and supports citations with line references", () => {
+    const path = "/work/__docs__/50%_[review].md"
+    render(<MessageMarkdown>{':codex-file-citation[codex-file-citation]{line_range_start=2 path="' + path + '"}'}</MessageMarkdown>)
+    fireEvent.click(screen.getByRole("link", { name: "50%_[review].md" }))
+    expect(jsonFetch).toHaveBeenCalledWith("/api/open-in-editor", {
+      path, mode: "file", line: 2, column: undefined,
+    })
+  })
+
+  it("keeps citation examples literal in code and ordinary link labels", () => {
+    const raw = ':codex-file-citation{path="/work/report.docx" purpose="output"}'
+    const tick = String.fromCharCode(96)
+    const { container } = render(<MessageMarkdown>{[
+      tick + raw + tick,
+      "",
+      "[Syntax " + raw + "](https://example.com)",
+      "",
+      tick.repeat(3) + "text",
+      raw,
+      tick.repeat(3),
+    ].join("\n")}</MessageMarkdown>)
+    expect(container.querySelector("code")).toHaveTextContent(raw)
+    expect(screen.getByRole("link", { name: "Syntax " + raw })).toHaveAttribute("href", "https://example.com")
+    expect(container.querySelector("a a")).toBeNull()
+  })
+
+  it("keeps an absolute citation readable for members without opening the host file", () => {
+    setMe({
+      authenticated: true,
+      edition: "team",
+      user: { id: "u_member", username: "member", displayName: "Member" },
+      capabilities: NO_CAPABILITIES,
+    })
+    render(<MessageMarkdown>{':codex-file-citation{path="/work/report.docx" purpose="source"}'}</MessageMarkdown>)
+    expect(screen.getByText("report.docx")).toBeVisible()
+    expect(screen.queryByRole("link")).not.toBeInTheDocument()
+    expect(jsonFetch).not.toHaveBeenCalled()
+  })
+
   it("parses encoded absolute paths and editor locations", () => {
     expect(parseLocalFileHref("/Users/me/My%20Project/src/app.ts:42:7")).toEqual({
       path: "/Users/me/My Project/src/app.ts",

@@ -1,6 +1,7 @@
 import { memo, type ReactNode } from "react"
 import ReactMarkdown, { type Components, type Options } from "react-markdown"
 import remarkGfm from "remark-gfm"
+import { remarkFileCitations } from "@/lib/agents/fileCitationMarkdown"
 import { openFile } from "@/lib/fileOpener"
 import { MarkdownCodeBlock } from "./MarkdownCodeBlock"
 import { LocalImage } from "./LocalImage"
@@ -284,7 +285,7 @@ export const markdownComponents: Components = {
   },
 }
 
-export const markdownPlugins: NonNullable<Options["remarkPlugins"]> = [remarkGfm, remarkLocalPaths]
+export const markdownPlugins: NonNullable<Options["remarkPlugins"]> = [remarkGfm, remarkFileCitations, remarkLocalPaths]
 
 // Single-line prose starting with a letter cannot introduce a block. Keep Markdown delimiters out.
 const prose = /^\p{L}[\p{L}\p{M}\p{N} ,.!?:;()'"’“”«»…–—-]*$/u
