@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
-import { Check, Flag, Pause, Pencil, Play, Trash2, X } from "lucide-react"
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react"
+import { Check, ChevronDown, Flag, LoaderCircle, Pause, Pencil, Play, Trash2, X } from "lucide-react"
 import { getActiveDeviceScope, getActiveIdentity } from "@/lib/device"
 import { authFetch } from "@/lib/auth"
+import { readError } from "@/lib/httpJson"
 import type { AgentKind } from "@/lib/agents"
 import { threadGoalPath } from "@/lib/agents/goals"
 import { agentShortName } from "@/lib/agents/presentation"
@@ -61,24 +62,39 @@ export function ThreadGoalProvider({
   }, [identity])
   const [available, setAvailable] = useState(true)
   const [editing, setEditing] = useState(false)
+  const [expanded, setExpanded] = useState(false)
   const [objective, setObjective] = useState("")
   const [tokenBudget, setTokenBudget] = useState("")
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [budgetError, setBudgetError] = useState<string | null>(null)
+  const fieldId = useId()
+  const currentIdentity = useRef(identity)
+  const writeVersion = useRef(0)
+  const writing = useRef<string | null>(null)
+  useLayoutEffect(() => {
+    currentIdentity.current = identity
+    return () => { currentIdentity.current = "" }
+  }, [identity])
 
   if (reading.identity !== identity) {
     setReading({ identity, goal })
+    setExpanded(false)
     setEditing(false)
     setError(null)
+    setBudgetError(null)
+    setSaving(false)
     setAvailable(true)
   }
 
   // A refresh failure is not worth surfacing: the goal panel keeps showing the
   // last value it had and the next poll retries. User-initiated writes surface errors.
   const refresh = useCallback(async (signal?: AbortSignal) => {
+    if (writing.current === identity) return
+    const version = writeVersion.current
     try {
       const res = await authFetch(threadGoalPath(threadId), { signal })
-      if (signal?.aborted) return
+      if (signal?.aborted || version !== writeVersion.current) return
       if ([401, 403, 404, 501].includes(res.status)) {
         setGoal(null)
         setAvailable(false)
@@ -86,13 +102,13 @@ export function ThreadGoalProvider({
       }
       if (!res.ok) return
       const data = await res.json() as GoalResponse
-      if (signal?.aborted) return
+      if (signal?.aborted || version !== writeVersion.current) return
       setGoal(data.goal)
       setAvailable(true)
     } catch {
       // Aborted on unmount, or the server is briefly unreachable.
     }
-  }, [threadId, setGoal])
+  }, [threadId, identity, setGoal])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -110,73 +126,69 @@ export function ThreadGoalProvider({
     setObjective(goal?.objective ?? "")
     setTokenBudget(goal?.tokenBudget?.toString() ?? "")
     setError(null)
+    setBudgetError(null)
     setEditing(true)
   }, [goal])
 
   const goalTooLong = goalObjectiveLength(objective) > GOAL_OBJECTIVE_LIMIT
-  const saveGoal = async () => {
+  const mutate = async (failureMessage: string, operation: () => Promise<ThreadGoal | null>, closeEditor = false) => {
+    if (writing.current === identity) return
+    writing.current = identity
+    const version = ++writeVersion.current
+    const isCurrent = () => currentIdentity.current === identity && writeVersion.current === version
+    setSaving(true)
+    setError(null)
+    try {
+      const next = await operation()
+      if (isCurrent()) {
+        setGoal(next)
+        if (closeEditor) setEditing(false)
+      }
+    } catch (failure) {
+      if (isCurrent()) setError(failure instanceof Error ? failure.message : failureMessage)
+    } finally {
+      if (writeVersion.current === version) {
+        writing.current = null
+        if (currentIdentity.current === identity) setSaving(false)
+      }
+    }
+  }
+
+  const postGoal = (update: { status: string; objective?: string; tokenBudget?: number | null }, failure: string, closeEditor?: boolean) =>
+    mutate(failure, async () => {
+      const res = await authFetch(threadGoalPath(threadId), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(update),
+      })
+      if (!res.ok) throw new Error(await readError(res, failure))
+      return (await res.json() as GoalResponse).goal
+    }, closeEditor)
+
+  const saveGoal = () => {
     const trimmed = objective.trim()
     if (!trimmed || goalTooLong || saving) return
     const parsedBudget = tokenBudget.trim() ? Number(tokenBudget) : null
-    if (parsedBudget !== null && (!Number.isSafeInteger(parsedBudget) || parsedBudget <= 0)) {
-      setError("Token budget must be a positive whole number")
+    if (parsedBudget !== null && (!/^\d+$/.test(tokenBudget.trim()) || !Number.isSafeInteger(parsedBudget) || parsedBudget <= 0)) {
+      setBudgetError("Enter a positive whole number or leave the budget blank.")
       return
     }
-    setSaving(true)
-    setError(null)
-    try {
-      const res = await authFetch(threadGoalPath(threadId), {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          objective: trimmed,
-          status: goal?.status === "complete" ? "active" : goal?.status ?? "active",
-          tokenBudget: parsedBudget,
-        }),
-      })
-      const data = await res.json() as GoalResponse & { error?: string }
-      if (!res.ok) throw new Error(data.error || "Could not save goal")
-      setGoal(data.goal)
-      setEditing(false)
-    } catch (saveError) {
-      setError(saveError instanceof Error ? saveError.message : "Could not save goal")
-    } finally {
-      setSaving(false)
-    }
+    setBudgetError(null)
+    return postGoal({
+      objective: trimmed,
+      status: goal?.status === "complete" ? "active" : goal?.status ?? "active",
+      tokenBudget: parsedBudget,
+    }, "Could not save goal", true)
   }
 
-  const updateStatus = async (status: "active" | "paused" | "complete") => {
-    if (!goal) return
-    setError(null)
-    setSaving(true)
-    try {
-      const res = await authFetch(threadGoalPath(threadId), {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status }),
-      })
-      const data = await res.json() as GoalResponse & { error?: string }
-      if (!res.ok) throw new Error(data.error || "Could not update goal")
-      setGoal(data.goal)
-    } catch (failure) {
-      setError(failure instanceof Error ? failure.message : "Could not update goal")
-    } finally {
-      setSaving(false)
-    }
-  }
+  const updateStatus = (status: "active" | "paused" | "complete") =>
+    postGoal({ status }, "Could not update goal")
 
-  const clearGoal = async () => {
-    setSaving(true)
-    try {
-      const res = await authFetch(threadGoalPath(threadId), { method: "DELETE" })
-      if (res.ok) {
-        setGoal(null)
-        setEditing(false)
-      }
-    } finally {
-      setSaving(false)
-    }
-  }
+  const clearGoal = () => mutate("Could not clear goal", async () => {
+    const res = await authFetch(threadGoalPath(threadId), { method: "DELETE" })
+    if (!res.ok) throw new Error(await readError(res, "Could not clear goal"))
+    return null
+  })
 
   const percent = goal?.tokenBudget
     ? Math.min(100, (goal.tokensUsed / goal.tokenBudget) * 100)
@@ -188,6 +200,8 @@ export function ThreadGoalProvider({
     section = (
       <form
         className={GOAL_EDITOR_CLASS}
+        noValidate
+        aria-busy={saving}
         onSubmit={(event) => {
           event.preventDefault()
           void saveGoal()
@@ -199,38 +213,40 @@ export function ThreadGoalProvider({
         </div>
         <FieldGroup className="gap-2">
           <Field>
-            <FieldLabel className="sr-only" htmlFor="goal-objective">Goal objective</FieldLabel>
+            <FieldLabel className="sr-only" htmlFor={fieldId + "-objective"}>Goal objective</FieldLabel>
             <GoalObjectiveTextarea
-              id="goal-objective"
+              id={fieldId + "-objective"}
+              disabled={saving}
               value={objective}
               onChange={(event) => setObjective(event.target.value)}
               placeholder={`What should ${agentName} keep working toward?`}
             />
           </Field>
-          <Field orientation="horizontal" data-invalid={Boolean(error)}>
-            <FieldLabel className="text-xs text-muted-foreground" htmlFor="goal-budget">Token budget</FieldLabel>
+          <Field orientation="horizontal" data-invalid={budgetError ? true : undefined}>
+            <FieldLabel className="text-xs text-muted-foreground" htmlFor={fieldId + "-budget"}>Token budget</FieldLabel>
             <Input
-              id="goal-budget"
-              type="number"
-              min={1}
-              step={1}
+              id={fieldId + "-budget"}
+              inputMode="numeric"
               value={tokenBudget}
-              onChange={(event) => setTokenBudget(event.target.value)}
+              onChange={(event) => { setTokenBudget(event.target.value); setBudgetError(null) }}
               placeholder="Optional"
               className="ml-auto h-8 w-28"
-              aria-invalid={Boolean(error)}
+              aria-invalid={Boolean(budgetError)}
+              aria-describedby={budgetError ? fieldId + "-budget-error" : undefined}
+              disabled={saving}
             />
           </Field>
         </FieldGroup>
-        <FieldError className="mt-1.5">{error}</FieldError>
+        {budgetError && <FieldError id={fieldId + "-budget-error"} role="alert" className="mt-1.5">{budgetError}</FieldError>}
+        {error && <FieldError role="alert" className="mt-1.5 wrap-anywhere">{error}</FieldError>}
         <div className="mt-2 flex items-center justify-end gap-1">
-          <Button type="button" variant="ghost" size="xs" onClick={() => setEditing(false)}>
+          <Button type="button" variant="ghost" size="xs" disabled={saving} onClick={() => setEditing(false)}>
             <X data-icon="inline-start" />
             Cancel
           </Button>
           <Button type="submit" size="xs" disabled={saving || goalTooLong || !objective.trim()}>
-            <Check data-icon="inline-start" />
-            Save goal
+            {saving ? <LoaderCircle data-icon="inline-start" className="animate-spin motion-reduce:animate-none" /> : <Check data-icon="inline-start" />}
+            {saving ? "Saving…" : "Save goal"}
           </Button>
         </div>
       </form>
@@ -240,71 +256,37 @@ export function ThreadGoalProvider({
     const isComplete = goal.status === "complete"
     section = (
       <section className={GOAL_PANEL_CLASS} aria-label={`${agentName} goal`}>
-        <div className="flex items-center gap-2">
-          <Flag className="size-3.5 shrink-0 text-muted-foreground" data-icon="inline-start" />
-          <span className="min-w-0 flex-1 truncate text-xs font-medium text-foreground" title={goal.objective}>
-            {goal.objective}
-          </span>
+        <div className="flex min-w-0 items-center gap-1">
+          <button type="button" className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-1.5 py-1.5 text-left text-sm hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+            aria-expanded={expanded} aria-controls={fieldId + "-details"} onClick={() => setExpanded(!expanded)}
+            title={expanded ? "Hide goal details" : "Show goal details"}>
+            <Flag className="size-4 shrink-0 text-info" aria-hidden />
+            <span className="min-w-0 truncate">{expanded ? "Goal details" : goal.objective}</span>
+            <ChevronDown className={expanded ? "size-3 shrink-0 rotate-180" : "size-3 shrink-0"} aria-hidden />
+          </button>
           <Badge variant={statusVariant(goal.status)}>{statusLabel(goal.status)}</Badge>
-          <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
-            {formatTokenCount(goal.tokensUsed)}
-            {goal.tokenBudget ? ` / ${formatTokenCount(goal.tokenBudget)}` : ""}
-            {" · "}
-            {Math.max(0, Math.round(goal.timeUsedSeconds / 60))}m
-          </span>
-          <div className="flex shrink-0 items-center gap-0.5">
-            {isPaused && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-xs"
-                onClick={() => void updateStatus("active")}
-                disabled={saving}
-                aria-label="Resume goal"
-              >
-                <Play data-icon="icon" />
-              </Button>
-            )}
-            {!isPaused && !isComplete && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-xs"
-                onClick={() => void updateStatus("paused")}
-                disabled={saving}
-                aria-label="Pause goal"
-              >
-                <Pause data-icon="icon" />
-              </Button>
-            )}
-            {!isComplete && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-xs"
-                onClick={() => void updateStatus("complete")}
-                disabled={saving}
-                aria-label="Mark goal complete"
-              >
-                <Check data-icon="icon" />
-              </Button>
-            )}
-            <Button type="button" variant="ghost" size="icon-xs" onClick={beginEditing} aria-label="Edit goal">
-              <Pencil data-icon="icon" />
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-xs"
-              onClick={() => void clearGoal()}
-              disabled={saving}
-              className="text-destructive"
-              aria-label="Clear goal"
-            >
-              <Trash2 data-icon="icon" />
+          {!isComplete && <Button type="button" variant="ghost" size="sm" disabled={saving}
+            aria-label={isPaused ? "Resume goal" : "Pause goal"} onClick={() => void updateStatus(isPaused ? "active" : "paused")}>
+            {isPaused ? <Play /> : <Pause />}{isPaused ? "Resume" : "Pause"}
+          </Button>}
+          <Button type="button" variant="ghost" size="icon-sm" onClick={beginEditing} disabled={saving} aria-label="Edit goal" title="Edit goal">
+            <Pencil />
+          </Button>
+        </div>
+        {expanded && <div id={fieldId + "-details"} className="mt-1 border-t px-1.5 pt-2 pb-1">
+          <p tabIndex={0} aria-label="Full goal" className="max-h-[24dvh] overflow-y-auto overscroll-contain whitespace-pre-wrap wrap-anywhere text-sm leading-relaxed">{goal.objective}</p>
+          <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
+            <span className="mr-auto tabular-nums text-muted-foreground">
+              {formatTokenCount(goal.tokensUsed)}{goal.tokenBudget ? ` / ${formatTokenCount(goal.tokenBudget)}` : ""} tokens · {Math.max(0, Math.round(goal.timeUsedSeconds / 60))}m
+            </span>
+            {!isComplete && <Button type="button" variant="ghost" size="xs" onClick={() => void updateStatus("complete")} disabled={saving}>
+              <Check />Mark goal complete
+            </Button>}
+            <Button type="button" variant="ghost" size="xs" onClick={() => void clearGoal()} disabled={saving} className="text-destructive">
+              <Trash2 />Clear goal
             </Button>
           </div>
-        </div>
+        </div>}
         {error && <FieldError role="alert">{error}</FieldError>}
         {percent !== null && (
           <Progress className="mt-1 mb-0.5" value={percent} aria-label={`${percent.toFixed(0)}% of goal token budget used`} />

@@ -125,9 +125,11 @@ describe("AppDock", () => {
     expect(screen.queryByRole("button", { name: "Terminal" })).not.toBeInTheDocument()
   })
 
-  it("always carries the app menu", () => {
+  it("opens settings directly and keeps other app commands available", async () => {
     render(<AppDock {...PROPS} />)
-    expect(screen.getByRole("button", { name: "Settings and more" })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole("button", { name: "Settings" }))
+    expect(PROPS.onOpenSettings).toHaveBeenCalledOnce()
+    expect(screen.getByRole("button", { name: "More app commands" })).toBeInTheDocument()
   })
 
   it("carries the edition's account control, wired to sign-out and the edition's main views", async () => {

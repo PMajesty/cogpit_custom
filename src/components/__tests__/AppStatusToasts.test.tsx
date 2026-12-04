@@ -68,7 +68,18 @@ describe("AppStatusToasts", () => {
         "Connection lost",
         expect.objectContaining({ id: "session-connection" }),
       )
-    })
+    }, { timeout: 3000 })
+  })
+
+  it("cancels the warning when a chat reconnects during navigation", () => {
+    vi.useFakeTimers()
+    try {
+      const props = { activeError: null, modelFallbackNotice: null, dismissModelFallbackNotice: vi.fn(), theme: "dark" as const }
+      const view = render(<AppStatusToasts {...props} connectionLost />)
+      view.rerender(<AppStatusToasts {...props} connectionLost={false} />)
+      act(() => vi.advanceTimersByTime(2000))
+      expect(mocks.warning).not.toHaveBeenCalled()
+    } finally { vi.useRealTimers() }
   })
 
   it("keeps a missing agent on screen with its install page", async () => {

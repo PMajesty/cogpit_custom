@@ -125,9 +125,9 @@ export const SessionTitle = memo(function SessionTitle({
             </span>
           ) : (
             <>
-              {projectLabel && <span className="min-w-0 max-w-36 truncate text-muted-foreground" title={session.cwd}>{projectLabel}</span>}
+              {projectLabel && <span className="max-w-36 shrink-0 truncate text-muted-foreground" title={session.cwd}>{projectLabel}</span>}
               {projectLabel && <span className="shrink-0 text-muted-foreground/50" aria-hidden="true">/</span>}
-              <span className="min-w-0 truncate font-medium">{title}</span>
+              <span className="min-w-0 truncate font-medium" title={title}>{title}</span>
             </>
           )}
           <ChevronDown className="size-3 shrink-0 text-muted-foreground" aria-hidden="true" />

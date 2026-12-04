@@ -5,13 +5,15 @@ export function nativePromptFraming(text: string) {
   const context = /^\s*<codex_internal_context\b[^>]*source=["']([^"']+)["'][^>]*>([\s\S]*?)<\/codex_internal_context>\s*$/.exec(text)
   if (context) {
     const body = context[2].trim()
-    const status = context[1] === "user_goal" && /^User set goal status:\s*["'](active|paused|complete|completed)["']\.?$/i.exec(body)
-    if (status) return status[1].toLowerCase() === "paused"
-      ? { kind: "system" as const, title: "Goal paused", body: "Automatic continuations paused. The current turn may finish." }
-      : status[1].toLowerCase() === "active"
-        ? { kind: "system" as const, title: "Goal resumed", body: "Automatic continuations enabled." }
-        : { kind: "system" as const, title: "Goal completed", body: "The goal was marked complete." }
-    return { kind: "system" as const, title: context[1] === "user_goal" ? "Goal updated" : "Session updated", body }
+    const goal = context[1] === "user_goal"
+    const event = { kind: "system" as const, goal }
+    if (!goal) return { ...event, title: "Session updated", body }
+    if (body === "User cleared the goal.") return { ...event, title: "Goal cleared", body }
+    const status = /^User set goal status:\s*["'](active|paused|complete|completed)["']\.?$/i.exec(body)?.[1].toLowerCase()
+    if (status === "paused") return { ...event, title: "Goal paused", body: "Automatic continuations paused. The current turn may finish." }
+    if (status === "active") return { ...event, title: "Goal resumed", body: "Automatic continuations enabled." }
+    if (status) return { ...event, title: "Goal completed", body: "The goal was marked complete." }
+    return { ...event, title: "Goal updated", body }
   }
   return parseThreadMessage(text)
 }

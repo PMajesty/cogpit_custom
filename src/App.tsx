@@ -747,6 +747,7 @@ export default function App() {
     onToggleRightSidebar: handleToggleSessionInfo,
     onToggleMissionControl: panels.handleToggleMission,
     onOpenCommandPalette: handleOpenCommandPalette,
+    onOpenSettings: config.openConfigDialog,
     onOpenProjectSwitcher: panels.handleOpenProjectSwitcher,
     onOpenThemeSelector: panels.handleToggleThemeSelector,
     onOpenTerminal: handleOpenTerminal,

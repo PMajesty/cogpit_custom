@@ -332,7 +332,7 @@ function emptyVariant({
 }
 
 function plainEmptyDescription(searching: boolean, canStart: boolean): string {
-  if (searching) return "Try #157, honest-cms #157, or paste a PR URL."
+  if (searching) return "Try a chat title, project, message, or pull request."
   if (canStart) return "Pick a project or folder to start your first session."
   return "Start Claude Code, Codex, or Copilot to see recent work here."
 }

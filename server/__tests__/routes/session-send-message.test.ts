@@ -128,6 +128,7 @@ vi.mock("../../agents", () => {
       kind,
       sessionsRoot: () => roots[kind],
       listSessionFiles: vi.fn().mockResolvedValue([]),
+      findSessionFile: vi.fn().mockResolvedValue(null),
     }),
     storeForPath: (filePath: string | null) => {
       if (!filePath) return null

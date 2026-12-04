@@ -334,7 +334,7 @@ export const UserMessage = memo(function UserMessage({ content, timestamp, onEdi
         {!showRaw && composed && <ContextChips items={composed.context} attachments={contextImages} onOpenQuoteSource={openQuoteSource} className="mb-2" />}
 
         {visibleText && (
-          <div className="max-w-none overflow-hidden break-words text-sm leading-relaxed">
+          <div className="max-w-none overflow-hidden break-words text-sm leading-relaxed md:text-[15px]">
             <MessageMarkdown>{visibleText}</MessageMarkdown>
           </div>
         )}

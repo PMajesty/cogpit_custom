@@ -98,7 +98,7 @@ export function ModelPicker({
         render={(
           <PickerChip
             aria-label={chipState ? `${chipLabel} (${chipState})` : chipLabel}
-            title={chipState ? `${chipLabel} · ${chipState}` : undefined}
+            title={chipState ? `${chipLabel} · ${chipState}` : chipLabel}
           />
         )}
       >
@@ -107,8 +107,8 @@ export function ModelPicker({
           <span className="truncate">{modelLabel}</span>
           {selectedEffortOption && (
             <>
-              <span className="text-muted-foreground/60" aria-hidden>·</span>
-              <span className="shrink-0 text-muted-foreground">{selectedEffortOption.label}</span>
+              <span className="composer-effort-label text-muted-foreground/60" aria-hidden>·</span>
+              <span className="composer-effort-label shrink-0 text-muted-foreground">{selectedEffortOption.label}</span>
             </>
           )}
         </span>

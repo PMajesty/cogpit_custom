@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react"
+import { fireEvent, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
@@ -19,6 +19,7 @@ const SAVED_CONFIG = {
   useBuiltInEditor: false,
   codeMode: false,
 }
+beforeEach(() => localStorage.clear())
 
 const ACCOUNTS_REPORT = {
   status: "ok",
@@ -45,6 +46,7 @@ function mockConfig(
       return Promise.resolve({ ok: true, json: async () => ({ ...SAVED_CONFIG, ...overrides }) })
     }
     if (url === "/api/shares") return Promise.resolve({ ok: true, json: async () => [] })
+    if (url.startsWith("/api/provider-instances")) return Promise.resolve(Response.json({ instances: [], administer: true }))
     if (url === "/api/agent-check") {
       return Promise.resolve({ ok: true, json: async () => ({ agents: agentChecks, checkedAt: "2026-11-04T00:00:00.000Z" }) })
     }
@@ -64,16 +66,18 @@ const EXECUTABLE_REPORT = {
   active: { source: "path", path: "/Users/me/.local/bin/claude", version: "2.1.258" },
 }
 
-function renderDialog() {
+function renderDialog(initialSection?: "accounts" | "connections") {
   const onSaved = vi.fn()
   render(
     <ConfigDialog
       open
       currentPath={SAVED_CONFIG.claudeDir}
+      defaultAgentKind="codex"
       onClose={vi.fn()}
       onSaved={onSaved}
     />,
   )
+  if (initialSection) fireEvent.click(screen.getByRole("tab", { name: initialSection === "accounts" ? "Agent accounts" : "Connections" }))
   return { onSaved }
 }
 
@@ -104,7 +108,7 @@ describe("ConfigDialog editor routing", () => {
       const checkbox = screen.getByRole("checkbox", { name: "Queue messages until the turn ends" })
       expect(checkbox).not.toBeChecked()
       await user.click(checkbox)
-      await user.click(screen.getByRole("button", { name: "Save" }))
+      await user.click(screen.getByRole("button", { name: "Save settings" }))
       await waitFor(() => expect(onSaved).toHaveBeenCalled())
       expect(localStorage.getItem("cogpit.queue-composer-messages")).toBe("true")
     } finally { localStorage.removeItem("cogpit.queue-composer-messages") }
@@ -121,7 +125,7 @@ describe("ConfigDialog editor routing", () => {
     expect(editorInput()).toBeDisabled()
     expect(screen.getByText("Not used while files open in Cogpit.")).toBeInTheDocument()
 
-    await user.click(screen.getByRole("button", { name: "Save" }))
+    await user.click(screen.getByRole("button", { name: "Save settings" }))
 
     await waitFor(() => expect(onSaved).toHaveBeenCalledWith(SAVED_CONFIG.claudeDir))
     const save = mocks.authFetch.mock.calls.find((call) => call[0] === "/api/config" && call[1]?.method === "POST")
@@ -138,7 +142,21 @@ describe("ConfigDialog editor routing", () => {
     await waitFor(() => expect(editorInput()).toBeDisabled())
     expect(screen.getByRole("checkbox", { name: /Open files in Cogpit/ })).toBeChecked()
     // Nothing changed yet, so there is nothing to save.
-    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled()
+    expect(screen.getByRole("button", { name: "Save settings" })).toBeDisabled()
+  })
+
+  it("keeps settings drafts when the user switches sections", async () => {
+    const user = userEvent.setup()
+    mockConfig()
+    renderDialog()
+    await waitFor(() => expect(editorInput()).toHaveValue("cursor"))
+    await user.click(screen.getByRole("checkbox", { name: /Open files in Cogpit/ }))
+    await user.click(screen.getByRole("tab", { name: "Agent accounts" }))
+    expect(await screen.findByRole("heading", { name: "Profiles" })).toBeVisible()
+    expect(screen.queryByRole("checkbox", { name: /Open files in Cogpit/ })).not.toBeInTheDocument()
+    await user.click(screen.getByRole("tab", { name: "General" }))
+    expect(screen.getByRole("checkbox", { name: /Open files in Cogpit/ })).toBeChecked()
+    expect(screen.getByRole("button", { name: "Save settings" })).toBeEnabled()
   })
 })
 
@@ -156,7 +174,7 @@ describe("ConfigDialog Code Mode", () => {
     await waitFor(() => expect(editorInput()).toHaveValue("cursor"))
     expect(checkbox).not.toBeChecked()
     await user.click(checkbox)
-    await user.click(screen.getByRole("button", { name: "Save" }))
+    await user.click(screen.getByRole("button", { name: "Save settings" }))
 
     await waitFor(() => expect(onSaved).toHaveBeenCalledWith(SAVED_CONFIG.claudeDir))
     const save = mocks.authFetch.mock.calls.find((call) => call[0] === "/api/config" && call[1]?.method === "POST")
@@ -168,7 +186,7 @@ describe("ConfigDialog Code Mode", () => {
     renderDialog()
 
     await waitFor(() => expect(screen.getByRole("checkbox", { name: /Start Claude Code sessions in Code Mode/ })).toBeChecked())
-    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled()
+    expect(screen.getByRole("button", { name: "Save settings" })).toBeDisabled()
   })
 })
 
@@ -183,13 +201,14 @@ describe("ConfigDialog network password", () => {
     renderDialog()
 
     await waitFor(() => expect(editorInput()).toHaveValue("cursor"))
+    await user.click(screen.getByRole("tab", { name: "Connections" }))
     await user.click(screen.getByRole("switch", { name: "Network Access" }))
     const password = screen.getByLabelText("Password")
     await user.type(password, "a".repeat(PASSWORD_MIN_LENGTH - 1))
-    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled()
+    expect(screen.getByRole("button", { name: "Save settings" })).toBeDisabled()
 
     await user.type(password, "a")
-    expect(screen.getByRole("button", { name: "Save" })).toBeEnabled()
+    expect(screen.getByRole("button", { name: "Save settings" })).toBeEnabled()
   })
 })
 
@@ -204,7 +223,7 @@ describe("ConfigDialog executable picker", () => {
 
   it("starts collapsed, summarising the choice and the running version", async () => {
     mockConfig()
-    renderDialog()
+    renderDialog("accounts")
 
     const trigger = await screen.findByRole("button", { name: /Claude Code executable/ })
     await waitFor(() => expect(trigger).toHaveTextContent("Automatic · v2.1.258"))
@@ -214,7 +233,7 @@ describe("ConfigDialog executable picker", () => {
   it("lists each detected binary with its version and what is running now", async () => {
     const user = userEvent.setup()
     mockConfig()
-    renderDialog()
+    renderDialog("accounts")
     await expandPicker(user)
 
     await waitFor(() => expect(screen.getByText(/Now running: v2\.1\.258/)).toBeInTheDocument())
@@ -228,12 +247,12 @@ describe("ConfigDialog executable picker", () => {
   it("saves the picked source", async () => {
     const user = userEvent.setup()
     mockConfig()
-    const { onSaved } = renderDialog()
+    const { onSaved } = renderDialog("accounts")
     await expandPicker(user)
 
     await waitFor(() => expect(screen.getByRole("radio", { name: "Automatic" })).toBeChecked())
     await user.click(screen.getByRole("radio", { name: "Bundled with Cogpit" }))
-    await user.click(screen.getByRole("button", { name: "Save" }))
+    await user.click(screen.getByRole("button", { name: "Save settings" }))
 
     await waitFor(() => expect(onSaved).toHaveBeenCalled())
     const save = mocks.authFetch.mock.calls.find((call) => call[0] === "/api/config" && call[1]?.method === "POST")
@@ -245,26 +264,26 @@ describe("ConfigDialog executable picker", () => {
   it("will not save a custom source without a path", async () => {
     const user = userEvent.setup()
     mockConfig()
-    renderDialog()
+    renderDialog("accounts")
     await expandPicker(user)
 
     await waitFor(() => expect(screen.getByRole("radio", { name: "Automatic" })).toBeChecked())
     await user.click(screen.getByRole("radio", { name: "Custom path" }))
-    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled()
+    expect(screen.getByRole("button", { name: "Save settings" })).toBeDisabled()
 
     await user.type(screen.getByLabelText("Claude Code executable path"), "/opt/claude")
-    expect(screen.getByRole("button", { name: "Save" })).toBeEnabled()
+    expect(screen.getByRole("button", { name: "Save settings" })).toBeEnabled()
   })
 
   it("keeps a saved npm choice selectable even when the shim has gone", async () => {
     const user = userEvent.setup()
     mockConfig({ agentExecutable: { source: "npm" } })
-    renderDialog()
+    renderDialog("accounts")
     await expandPicker(user)
 
     await waitFor(() => expect(screen.getByRole("radio", { name: "Global npm install" })).toBeChecked())
     expect(screen.getByRole("radio", { name: "Global npm install" })).toBeEnabled()
-    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled()
+    expect(screen.queryByRole("button", { name: "Save settings" })).not.toBeInTheDocument()
   })
 })
 
@@ -275,7 +294,7 @@ describe("ConfigDialog account switcher", () => {
 
   it("shows no accounts section when the switcher is not installed", async () => {
     mockConfig()
-    renderDialog()
+    renderDialog("accounts")
 
     await screen.findByRole("button", { name: /Claude Code executable/ })
     await waitFor(() => expect(mocks.authFetch).toHaveBeenCalledWith("/api/agent-accounts/claude"))
@@ -284,7 +303,7 @@ describe("ConfigDialog account switcher", () => {
 
   it("shows the managed accounts when the switcher is installed", async () => {
     mockConfig({}, ACCOUNTS_REPORT)
-    renderDialog()
+    renderDialog("accounts")
 
     const trigger = await screen.findByRole("button", { name: /Claude Code accounts/ })
     expect(trigger).toHaveTextContent("me@example.com · 2 accounts")
@@ -299,7 +318,7 @@ describe("ConfigDialog agents section", () => {
   it("summarises how many agents are ready and lists each one with its next step", async () => {
     mockConfig({}, { status: "missing" }, [agentCheck(), MISSING_CODEX])
     const user = userEvent.setup()
-    renderDialog()
+    renderDialog("accounts")
 
     const trigger = await screen.findByRole("button", { name: /Agents.*1 of 2 ready/ })
     await user.click(trigger)

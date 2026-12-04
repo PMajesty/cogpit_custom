@@ -89,7 +89,7 @@ export const AssistantText = memo(function AssistantText({
 
   return (
     <div data-scroll-anchor="" className="group/text relative min-w-0">
-      <div ref={contentRef} className={cn("overflow-hidden break-words text-sm", compact && "leading-relaxed")}>
+      <div ref={contentRef} className={cn("overflow-hidden break-words text-sm", compact ? "leading-relaxed" : "md:text-[15px]")}>
         <CogpitBlockScope.Provider value={blockScope}>
           <MessageMarkdown>{markdownText}</MessageMarkdown>
         </CogpitBlockScope.Provider>
@@ -97,7 +97,7 @@ export const AssistantText = memo(function AssistantText({
       {actions && (showMeta ? (
         <div
           data-reply-meta
-          className="flex items-center gap-1 text-xs text-muted-foreground mt-1 min-h-7 transition-opacity pointer-fine:mt-0 pointer-fine:min-h-0 pointer-fine:absolute pointer-fine:right-0 pointer-fine:top-full pointer-fine:z-10 pointer-fine:rounded-md pointer-fine:bg-background/90 pointer-fine:pl-2 pointer-fine:pointer-events-none pointer-fine:opacity-0 pointer-fine:shadow-sm pointer-fine:ring-1 pointer-fine:ring-border/60 pointer-fine:backdrop-blur pointer-fine:group-hover/text:pointer-events-auto pointer-fine:group-hover/text:opacity-100 pointer-fine:focus-within:pointer-events-auto pointer-fine:focus-within:opacity-100"
+          className="mt-2 flex min-h-7 items-center gap-2 text-xs text-muted-foreground"
         >
           {meta.length > 0 && (
             <span className="pr-1 tabular-nums" title={effort ? `Reasoning effort: ${effort}` : undefined}>{meta.join(" · ")}</span>

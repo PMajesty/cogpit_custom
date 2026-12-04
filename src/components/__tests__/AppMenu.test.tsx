@@ -33,7 +33,6 @@ vi.mock("@/components/UsageCostDialog", () => ({
 const PROPS = {
   killing: false,
   onKillAll: vi.fn(),
-  onOpenSettings: vi.fn(),
   onOpenCommandPalette: vi.fn(),
   onOpenKeyboardShortcuts: vi.fn(),
   onOpenPlugins: vi.fn(),
@@ -48,7 +47,7 @@ function Menu({ killing = false }: { killing?: boolean }) {
 type User = ReturnType<typeof userEvent.setup>
 
 async function openMenu(user: User): Promise<void> {
-  await user.click(screen.getByRole("button", { name: "Settings and more" }))
+  await user.click(screen.getByRole("button", { name: "More app commands" }))
   await screen.findByRole("menu")
 }
 
@@ -72,12 +71,11 @@ describe("AppMenu", () => {
 
   it("keeps the app's actions behind one closed button", () => {
     render(<Menu />)
-    expect(screen.queryByRole("menuitem", { name: "Settings" })).not.toBeInTheDocument()
+    expect(screen.queryByRole("menuitem", { name: "Search and commands" })).not.toBeInTheDocument()
   })
 
   it.each([
     ["Search and commands", PROPS.onOpenCommandPalette],
-    ["Settings", PROPS.onOpenSettings],
     ["Plugins", PROPS.onOpenPlugins],
     ["Agent files", PROPS.onOpenAgentFiles],
     ["Keyboard shortcuts", PROPS.onOpenKeyboardShortcuts],
@@ -95,7 +93,7 @@ describe("AppMenu", () => {
 
     await openMenu(user)
 
-    expect(screen.getByRole("menuitem", { name: "Settings" })).toBeInTheDocument()
+    expect(screen.getByRole("menuitem", { name: /^Search and commands/ })).toBeInTheDocument()
     expect(screen.queryByRole("menuitem", { name: "Plugins" })).not.toBeInTheDocument()
     expect(screen.queryByRole("menuitem", { name: "Agent files" })).not.toBeInTheDocument()
   })

@@ -24,7 +24,7 @@ export function ActionButtons({
   const agentKind = sessionSource?.agentKind ?? agentKindForDirName(sessionSource?.dirName ?? null)
   const interruptLabel = agentInterruptLabel(agentKind)
 
-  const buttonClass = "size-8 shrink-0 rounded-full border border-border bg-muted text-foreground hover:bg-accent disabled:opacity-45 [&_svg]:size-4"
+  const buttonClass = "size-8 shrink-0 rounded-full disabled:opacity-45 [&_svg]:size-4"
   return (
     <div className="flex items-center gap-1.5">
       {/* Interrupt button -- sends a stop request to the active agent */}
@@ -34,7 +34,7 @@ export function ActionButtons({
               variant="outline"
               size="icon-sm"
               type="button"
-              className={buttonClass}
+              className={`${buttonClass} border-warning/40 text-warning hover:bg-warning/10 hover:text-warning`}
               onClick={onInterrupt}
               disabled={isStopping}
               aria-busy={isStopping || undefined}
@@ -49,7 +49,7 @@ export function ActionButtons({
 
       {(!showAgentControls || hasContent) && <Button
         type="button"
-        variant="outline"
+        variant={hasContent ? "default" : "outline"}
         size="icon-sm"
         className={buttonClass}
         disabled={!hasContent}

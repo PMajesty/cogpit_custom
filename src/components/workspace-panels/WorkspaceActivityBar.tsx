@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react"
+import { BUILT_IN_WORKSPACE_PANEL_IDS as panelIds } from "@/plugins/builtInPanelIds"
 import type { LucideIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
@@ -27,14 +28,24 @@ export interface WorkspaceActivityAction {
   onSelect: () => void
 }
 
+const railLabels: Readonly<Record<string, string>> = {
+  "mission-control": "Home",
+  [panelIds.projectFiles]: "Files",
+  [panelIds.fileChanges]: "Changes",
+  [panelIds.automations]: "Schedule",
+  [panelIds.sessionInfo]: "Details",
+}
+
 function ActivityBarButton({
   title,
+  label,
   icon: Icon,
   active,
   onClick,
   children,
 }: {
   title: string
+  label: string
   icon: LucideIcon
   active: boolean
   onClick: () => void
@@ -47,21 +58,24 @@ function ActivityBarButton({
           <Button
             type="button"
             variant="ghost"
-            size="icon-sm"
+            size="sm"
             aria-label={title}
             aria-pressed={active}
             onClick={onClick}
             className={cn(
-              "relative rounded-md",
+              "relative h-auto min-h-11 w-full flex-col gap-1 rounded-md px-0.5 py-1.5 text-[11px] leading-3 font-medium",
               active
-                ? "bg-sidebar-primary text-sidebar-primary-foreground hover:bg-sidebar-primary/90 hover:text-sidebar-primary-foreground"
+                ? "bg-accent text-accent-foreground before:absolute before:inset-y-2 before:-left-1 before:w-0.5 before:rounded-full before:bg-info"
                 : "text-muted-foreground hover:text-foreground",
             )}
           />
         )}
       >
-        <Icon data-icon="inline-start" />
-        {children}
+        <span className="relative">
+          <Icon className="size-[18px]" aria-hidden />
+          {children}
+        </span>
+        <span className="block max-w-full truncate">{label}</span>
       </TooltipTrigger>
       <TooltipContent side="left">{title}</TooltipContent>
     </Tooltip>
@@ -89,47 +103,50 @@ export function WorkspaceActivityBar({
   return (
     <aside
       aria-label="Workspace panels"
-      className="window-caption-rail relative flex w-10 shrink-0 flex-col items-center gap-0.5 pt-[calc(var(--window-caption-height)+6px)] pb-2 text-sidebar-foreground"
+      className="window-caption-rail relative flex w-[4.25rem] shrink-0 flex-col pt-[calc(var(--window-caption-height)+4px)] pb-1 text-sidebar-foreground"
     >
-      {actions.map((action) => (
-        <ActivityBarButton
-          key={action.id}
-          title={action.title}
-          icon={action.icon}
-          active={action.active}
-          onClick={action.onSelect}
-        />
-      ))}
-
-      {actions.length > 0 && available.length > 0 && (
-        <div aria-hidden className="my-1 h-px w-5 bg-sidebar-border" />
-      )}
-
-      {available.map((panel) => {
-        const active = panel.id === activePanelId
-        const badge = panel.badge?.(context)
-        const Indicator = panel.indicator
-        return (
+      <div className="flex min-h-0 flex-1 flex-col items-center gap-0.5 overflow-x-hidden overflow-y-auto overscroll-contain px-1 pb-1">
+        {actions.map((action) => (
           <ActivityBarButton
-            key={panel.id}
-            title={panel.title}
-            icon={panel.icon}
-            active={active}
-            onClick={() => onTogglePanel(panel.id)}
-          >
-            {Indicator ? (
-              <Indicator {...panel.indicatorProps} context={context} active={active} />
-            ) : badge !== null && badge !== undefined && (
-              <Badge className="absolute -right-1 -top-1 min-w-4 px-1 text-[9px]" variant="secondary">
-                {badge}
-              </Badge>
-            )}
-          </ActivityBarButton>
-        )
-      })}
+            key={action.id}
+            title={action.title}
+            label={railLabels[action.id] ?? action.title}
+            icon={action.icon}
+            active={action.active}
+            onClick={action.onSelect}
+          />
+        ))}
 
+        {actions.length > 0 && available.length > 0 && (
+          <div aria-hidden className="my-1 h-px w-5 bg-sidebar-border" />
+        )}
+
+        {available.map((panel) => {
+          const active = panel.id === activePanelId
+          const badge = panel.badge?.(context)
+          const Indicator = panel.indicator
+          return (
+            <ActivityBarButton
+              key={panel.id}
+              title={panel.title}
+              label={railLabels[panel.id] ?? panel.title}
+              icon={panel.icon}
+              active={active}
+              onClick={() => onTogglePanel(panel.id)}
+            >
+              {Indicator ? (
+                <Indicator {...panel.indicatorProps} context={context} active={active} />
+              ) : badge !== null && badge !== undefined && (
+                <Badge className="absolute -right-1 -top-1 min-w-4 px-1 text-[9px]" variant="secondary">
+                  {badge}
+                </Badge>
+              )}
+            </ActivityBarButton>
+          )
+        })}
+      </div>
       {footer && (
-        <div className="mt-auto flex flex-col items-center gap-1 text-muted-foreground">{footer}</div>
+        <div className="flex shrink-0 flex-col items-center gap-1 border-t border-sidebar-border px-1 pt-2 text-muted-foreground">{footer}</div>
       )}
     </aside>
   )
@@ -138,7 +155,7 @@ export function WorkspaceActivityBar({
 interface WorkspacePanelHostProps {
   panels: readonly RegisteredWorkspacePanel[]
   context: WorkspacePanelContext
-  activePanelId: string
+  activePanelId: string | null
   onClosePanel: () => void
   active?: boolean
 }
@@ -150,9 +167,10 @@ export function WorkspacePanelHost({
   onClosePanel,
   active: hostActive = true,
 }: WorkspacePanelHostProps) {
-  const [visited, setVisited] = useState(() => new Set([activePanelId]))
+  const [visited, setVisited] = useState(() => new Set(activePanelId ? [activePanelId] : []))
 
   useEffect(() => {
+    if (!activePanelId) return
     setVisited((current) => {
       if (current.has(activePanelId)) return current
       const next = new Set(current)

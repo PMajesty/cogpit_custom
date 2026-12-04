@@ -134,7 +134,7 @@ export const FloatingChrome = memo(function FloatingChrome({
       <div className="electron-drag window-inset-end pointer-events-none absolute inset-x-0 top-0 z-30 flex h-10 items-center gap-2 px-2.5">
         <div
           className={cn(
-            "pointer-events-auto flex min-w-0 max-w-[60%] shrink-0 items-center gap-1",
+            "pointer-events-auto flex min-w-0 max-w-[85%] shrink items-center gap-1",
             !sidebarRendered && "window-inset-start",
           )}
         >

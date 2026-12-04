@@ -44,6 +44,7 @@ type SessionCardProps = SessionRowProps & {
   tooltip: Tooltip.Handle<SessionCardHint>
   pinned?: boolean
   onTogglePin?: (session: ActiveSessionInfo) => void
+  waitingForInput?: boolean
   compact?: boolean
   projectLabel?: string
   /** Where the project's icon comes from; the card falls back to a folder. */
@@ -113,6 +114,7 @@ export const SessionCard = memo(function SessionCard({
   lineage,
   sessionNames = EMPTY_NAMES,
   activeSessionKey = null,
+  waitingForInput = false,
   compact = false,
   pinned,
   onTogglePin,
@@ -149,7 +151,7 @@ export const SessionCard = memo(function SessionCard({
   const hasPullRequests = Boolean(s.matchedPullRequestNumber) || Boolean(s.pullRequests?.length)
   const hasFooter = canResume || hasTeamToggle || hasPullRequests
   const isCompact = compact && !hasFooter && !crew
-  const waiting = s.agentStatus === "deferred"
+  const waiting = waitingForInput || isDeferred
   const working = isRunning && !waiting
 
   const statusBoard = useStatusLinkBoard(s.sessionId)
@@ -177,7 +179,7 @@ export const SessionCard = memo(function SessionCard({
         "group relative flex flex-col rounded-lg transition-colors",
         !compact && "motion-list-item list-row-lazy",
         isCompact && !lineage && "list-row-lazy [--list-row-size:2rem]",
-        isActiveSession ? "bg-accent" : "hover:bg-accent/60",
+        isActiveSession ? "bg-accent md:shadow-[inset_2px_0_var(--info)]" : "hover:bg-accent/60",
         isArchived && "opacity-60 hover:opacity-100 focus-within:opacity-100",
         lineage && "ml-2 border-l-2 border-primary/30",
       )}
@@ -201,7 +203,7 @@ export const SessionCard = memo(function SessionCard({
       <Tooltip.Trigger
         data-slot="tooltip-trigger"
         handle={tooltip}
-        delay={0}
+        delay={450}
         payload={{ side: "right", content: (
           <SessionPreview
             session={s}
@@ -225,7 +227,7 @@ export const SessionCard = memo(function SessionCard({
             aria-current={isActiveSession ? "true" : undefined}
             className={cn(
               "flex w-full flex-col rounded-lg px-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring",
-              isCompact ? "h-8 justify-center px-2" : "gap-1",
+              isCompact ? "min-h-8 justify-center px-2 py-1.5" : "gap-1",
               !isCompact && (lineage ? "pt-1" : "pt-2"),
               !isCompact && (hasFooter || crew ? "pb-1.5" : "pb-2"),
             )}
@@ -233,17 +235,18 @@ export const SessionCard = memo(function SessionCard({
         }
       >
         <span className={cn("flex items-start gap-2", isCompact && "items-center")}>
-          <span className={cn("flex w-1.5 shrink-0 justify-center", !isCompact && "mt-[7px]")} aria-hidden="true">
+          {!isCompact && <span className="mt-[7px] flex w-1.5 shrink-0 justify-center" aria-hidden="true">
             {shownDot && (
               <span
                 data-status-dot={shownDot}
                 className={cn("size-1.5 rounded-full", STATUS_DOT[shownDot])}
               />
             )}
-          </span>
+          </span>}
           <span
             className={cn(
-              "min-w-0 flex-1 truncate text-sm leading-snug",
+              "min-w-0 flex-1 text-sm leading-snug",
+              isCompact ? "line-clamp-2 wrap-anywhere" : "truncate",
               untitled ? "text-muted-foreground" : "font-medium text-foreground",
             )}
           >
@@ -254,12 +257,12 @@ export const SessionCard = memo(function SessionCard({
               <span
                 aria-label={waiting ? "Waiting for input" : working ? "Working" : "Idle"}
                 className={cn(
-                  "inline-flex items-center gap-1 whitespace-nowrap text-[10px]",
-                  hasActions && "group-hover:opacity-0 group-focus-within:opacity-0",
-                  waiting ? "text-amber-400" : working ? "text-emerald-400" : "text-muted-foreground",
+                  "inline-flex items-center gap-1 whitespace-nowrap text-[11px]",
+                  hasActions && "group-hover:opacity-0 group-has-[[data-row-action]:focus-visible]:opacity-0",
+                  waiting ? "text-warning" : working ? "text-success" : "text-muted-foreground",
                 )}
               >
-                <span className={cn("size-1.5 rounded-full", waiting ? "bg-amber-400" : working ? "bg-emerald-400 animate-pulse" : "bg-muted-foreground/40")} />
+                <span className={cn("size-1.5 rounded-full", waiting ? "bg-warning" : working ? "bg-success" : "bg-muted-foreground/40")} />
                 {waiting ? "Waiting" : working ? "Working" : "Idle"}
               </span>
             </span>
@@ -385,7 +388,7 @@ export const SessionCard = memo(function SessionCard({
 
       {hasActions && (
         <div className={cn(
-          "pointer-events-none absolute right-2 flex items-center gap-0.5 opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100",
+          "pointer-events-none absolute right-2 flex items-center gap-0.5 opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 focus-within:pointer-events-auto focus-within:opacity-100",
           corner,
           !isCompact && "rounded-md bg-popover",
         )}>
@@ -442,6 +445,7 @@ function RowAction({ tooltip, label, icon: Icon, onClick, disabled, destructive 
       delay={0}
       payload={{ side: "bottom", content: label }}
       data-slot="button"
+      data-row-action=""
       type="button"
       aria-label={label}
       render={<button disabled={disabled} />}

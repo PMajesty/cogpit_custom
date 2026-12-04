@@ -263,6 +263,7 @@ export function DesktopWorkspace({
   const [pluginsOpen, setPluginsOpen] = useState(() => new URLSearchParams(window.location.search).get("pluginSafeMode") === "1")
   const [pluginSettingsId, setPluginSettingsId] = useState<string>()
   const [promptSlot, setPromptSlot] = useState<HTMLElement | null>(null)
+  const [homePanelId, setHomePanelId] = useState<string | null>(null)
   const [homeUsageAccount, setHomeUsageAccount] = useState<UsageAccountSelection | null>(null)
   const openPluginSettings = useCallback((pluginId: string) => { setPluginSettingsId(pluginId); setPluginsOpen(true) }, [])
   const runtimePlugins = useRuntimePlugins(can("configWrite"))
@@ -318,7 +319,7 @@ export function DesktopWorkspace({
     visitedCrews.current.add(openCrew.rootId)
     openWorkspacePanel(BUILT_IN_WORKSPACE_PANEL_IDS.crew)
   }, [isHome, openCrew, openWorkspacePanel])
-  const sidebarRendered = navigation.panels.showSidebar && state.mainView !== "config" && !isHome
+  const sidebarRendered = navigation.panels.showSidebar && state.mainView !== "config"
 
   const panelContext: WorkspacePanelContext = {
     sessionId,
@@ -338,9 +339,14 @@ export function DesktopWorkspace({
     crew: openCrew,
   }
   const visiblePanels = availableWorkspacePanels(workspacePanels, panelContext)
-  const activePanel = state.mainView === "sessions" && !isHome
-    ? resolvePluginPanelPreference(navigation.panels.activeWorkspacePanel, visiblePanels)
-    : null
+  // Before the first chat there is no session workspace to return to. Open
+  // global panels alongside Home without disturbing the next chat's layout.
+  const standaloneHome = isHome && !sessionId && !state.pendingDirName
+  const activePanel = standaloneHome
+    ? resolvePluginPanelPreference(homePanelId, visiblePanels)
+    : state.mainView === "sessions" && !isHome
+      ? resolvePluginPanelPreference(navigation.panels.activeWorkspacePanel, visiblePanels)
+      : null
   const worktreeDirName = sessionSource?.dirName
     ?? state.pendingDirName
     ?? state.dashboardProject
@@ -348,7 +354,8 @@ export function DesktopWorkspace({
 
   function toggleWorkspacePanel(panelId: string): void {
     if (project.showPreview) project.onCloseRightWorkspace()
-    navigation.panels.toggleWorkspacePanel(panelId)
+    if (standaloneHome) setHomePanelId(current => current === panelId ? null : panelId)
+    else navigation.panels.toggleWorkspacePanel(panelId)
   }
 
   function revealViewPanel(): void {
@@ -415,7 +422,7 @@ export function DesktopWorkspace({
           worktreeDirName,
           openWorktreeSession,
         }}
-        onClosePanel={navigation.panels.closeWorkspacePanel}
+        onClosePanel={standaloneHome ? () => setHomePanelId(null) : navigation.panels.closeWorkspacePanel}
         onTogglePanel={toggleWorkspacePanel}
         actions={[
           {

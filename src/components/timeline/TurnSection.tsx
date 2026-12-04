@@ -1,5 +1,5 @@
 import { memo, useMemo } from "react"
-import { RotateCcw } from "lucide-react"
+import { ChevronRight, Flag, RotateCcw } from "lucide-react"
 import { UserMessage } from "./UserMessage"
 import { AgentMessageCard } from "./AgentMessageCard"
 import { AssistantText } from "./AssistantText"
@@ -27,7 +27,7 @@ import { isReaderPrompt, promptSource, type PromptSource } from "@/lib/userMessa
 import { ThreadMessage } from "./ThreadMessage"
 import { getUserMessageImages, getUserMessageText } from "../../../shared/session/parser"
 import { useAppContext } from "@/contexts/AppContext"
-import { DisclosureScope, revealedBlock, useDisclosureKey, useIsActiveTurn, useRevealTarget, useTimelineState } from "./disclosure"
+import { DisclosureScope, revealedBlock, useDisclosure, useDisclosureKey, useIsActiveTurn, useRevealTarget, useTimelineState } from "./disclosure"
 import { WindowedItems, type WindowItem } from "./WindowedItems"
 import { useTimelineLiveStatus, useTimelineRowFacts } from "./TimelineRowsProvider"
 import { newContextId } from "../../../shared/session/composerContext"
@@ -403,8 +403,23 @@ function ReaderBubble({ messageKey, children }: { messageKey: string; children: 
   )
 }
 
+function GoalEvent({ title, body, timestamp }: { title: string; body: string; timestamp: string }) {
+  const [open, setOpen] = useDisclosure(useDisclosureKey(`goal-event:${timestamp}`), false)
+  return <div data-session-event className="my-1 text-xs text-muted-foreground">
+    <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}
+      className="flex max-w-full items-center gap-2 rounded-md px-1.5 py-1.5 text-left hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring">
+      <Flag className="size-3.5" aria-hidden />
+      <span>{title}</span>
+      {timestamp && <time className="tabular-nums" dateTime={timestamp}>{clockLabel(timestamp)}</time>}
+      <ChevronRight className={cn("size-3 motion-safe:transition-transform", open && "rotate-90")} aria-hidden />
+    </button>
+    {open && <p className="ml-3 border-l px-3 py-1.5 whitespace-pre-wrap wrap-anywhere leading-relaxed">{body}</p>}
+  </div>
+}
+
 /** A prompt nobody typed: a session reporting back, a background task or a teammate. */
 function GeneratedPrompt({ source, content, timestamp }: { source: PromptSource; content: UserContent; timestamp: string }) {
+  if (source.kind === "system" && source.goal) return <GoalEvent {...source} timestamp={timestamp} />
   if (source.kind === "system") return <div data-session-event className="my-2 rounded-lg border border-border/70 bg-card px-3 py-2">
     <div className="mb-1 flex items-center justify-between gap-3 text-[10px] uppercase tracking-wide text-muted-foreground">
       <span>Session event</span>

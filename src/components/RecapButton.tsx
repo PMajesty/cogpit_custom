@@ -30,7 +30,7 @@ export function RecapButton({ dirName, fileName, waitingForYou = false }: { dirN
   }
   return <Popover>
     <PopoverTrigger render={<Button type="button" variant="ghost" size="xs" />} aria-label="Catch me up" title="Catch me up · uses your CLI allowance">
-      <History /><span className="hidden xl:inline">Catch me up</span>
+      <History /><span className="composer-setting-label hidden xl:inline">Catch me up</span>
     </PopoverTrigger>
     <PopoverContent side="top" className="w-80 max-w-[90vw] space-y-3 p-3 text-sm">
       <div className="flex items-baseline justify-between"><strong>Catch me up</strong>

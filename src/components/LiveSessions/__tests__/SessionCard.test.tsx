@@ -69,6 +69,11 @@ describe("SessionCard", () => {
     expect(screen.getByLabelText("Idle")).toBeInTheDocument()
     expect(screen.queryByLabelText("Working")).not.toBeInTheDocument()
   })
+  it("puts a pending question ahead of working or idle in a compact chat", () => {
+    renderCard({ isActive: true, agentStatus: "processing" }, { compact: true, waitingForInput: true })
+    expect(cardBody().getByLabelText("Waiting for input")).toBeVisible()
+    expect(cardBody().queryByLabelText("Working")).not.toBeInTheDocument()
+  })
   it("carries the edition's badges for the session, given the row's access", () => {
     __installEditionUiForTest({ SessionBadges: ({ access }) => <span>Badge: {access?.level}</span> })
     renderCard({ access: { level: "view", mine: false } })

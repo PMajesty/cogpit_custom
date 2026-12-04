@@ -23,7 +23,7 @@ it("adds a named account and signs in to that profile", async () => {
   const close = vi.fn()
   try {
     render(<ProviderAccountsSection active defaultAgent="codex" onSignInStarted={close} />)
-    fireEvent.click(screen.getByRole("button", { name: "Agent accounts" }))
+    expect(screen.getByRole("heading", { name: "Profiles" })).toBeVisible()
     fireEvent.change(await screen.findByRole("textbox", { name: "Account name" }), { target: { value: "  Work  " } })
     fireEvent.click(screen.getByRole("button", { name: "Add account" }))
     fireEvent.click(await screen.findByRole("button", { name: "Sign in to Work" }))
@@ -40,7 +40,7 @@ it("shows accounts without management actions to a non-administrator", async () 
     instances: [{ id: "work", agent: "codex", label: "Work" }],
   }))
   render(<ProviderAccountsSection active defaultAgent="codex" />)
-  fireEvent.click(screen.getByRole("button", { name: "Agent accounts" }))
+  expect(screen.getByRole("heading", { name: "Profiles" })).toBeVisible()
   expect(await screen.findByText("Work")).toBeInTheDocument()
   expect(screen.queryByRole("button", { name: /Add account|Sign in|Retire/ })).not.toBeInTheDocument()
 })
@@ -53,7 +53,7 @@ it("refreshes the profile's actual sign-in state", async () => {
     return Response.json({ administer: true, instances: [{ id: "work", agent: "codex", label: "Work", signedIn }] })
   })
   render(<ProviderAccountsSection active defaultAgent="codex" />)
-  fireEvent.click(screen.getByRole("button", { name: "Agent accounts" }))
+  expect(screen.getByRole("heading", { name: "Profiles" })).toBeVisible()
   expect(await screen.findByText("Codex · Signed out")).toBeInTheDocument()
   signedIn = true
   fireEvent.click(screen.getByRole("button", { name: "Check sign-in" }))

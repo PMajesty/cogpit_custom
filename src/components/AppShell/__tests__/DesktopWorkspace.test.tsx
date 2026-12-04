@@ -372,13 +372,13 @@ describe("DesktopWorkspace", () => {
     expect(screen.queryByTestId("dashboard")).not.toBeInTheDocument()
   })
 
-  it("renders Mission Control for the empty home state and folds the sidebar away", async () => {
+  it("keeps the session browser available on Home", async () => {
     setContexts()
 
     render(<DesktopWorkspace {...makeProps()} />)
 
     expect(await screen.findByTestId("mission-control")).toBeInTheDocument()
-    expect(screen.queryByTestId("session-browser")).not.toBeInTheDocument()
+    expect(screen.getByTestId("session-browser")).toBeInTheDocument()
   })
 
   it("floats the chrome over the main pane and ends the sidebar's header row with a hide button", () => {
@@ -445,7 +445,7 @@ describe("DesktopWorkspace", () => {
 
     expect(await screen.findByTestId("mission-control")).toBeInTheDocument()
     expect(screen.getByRole("button", { name: "Mission Control" })).toHaveAttribute("aria-pressed", "true")
-    expect(screen.getByRole("button", { name: "Mission Control" })).toHaveClass("bg-sidebar-primary")
+    expect(screen.getByRole("button", { name: "Mission Control" })).toHaveTextContent("Home")
     expect(screen.queryByRole("button", { name: "Agent files" })).not.toBeInTheDocument()
     expect(screen.queryByRole("button", { name: "Plugins" })).not.toBeInTheDocument()
   })

@@ -135,7 +135,7 @@ function getTextareaBorderClass(isPlanApproval: boolean, isUserQuestion: boolean
 }
 
 function getTextareaLayoutClass(stacked: boolean, isMultiline: boolean, compact: boolean): string {
-  if (stacked) return "px-4 pb-1.5 pt-3.5"
+  if (stacked) return "px-4 pb-2 pt-3 text-[15px] leading-6"
   if (isMultiline) return cn("col-span-2 row-start-1", compact ? "py-2.5 pr-3 pl-2" : "py-3 pr-4 pl-4")
   return cn("col-start-2 row-start-1", compact ? "py-2 pr-1 pl-2" : "py-2.5 pr-2 pl-4")
 }
@@ -697,7 +697,7 @@ const ScopedChatInput = forwardRef<ChatInputHandle, ChatInputProps & { scope: st
 
         <div className={cn(
           "relative overflow-hidden border bg-popover shadow-lg shadow-black/5 transition-[border-color,box-shadow] duration-150",
-          stacked ? "rounded-3xl" : "rounded-xl",
+          stacked ? "desktop-composer rounded-2xl" : "rounded-xl",
           getTextareaBorderClass(isPlanApproval, isUserQuestion, hasPermissions),
           "focus-within:ring-3",
         )}>

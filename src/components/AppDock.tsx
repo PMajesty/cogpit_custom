@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { TerminalSquare } from "lucide-react"
+import { Settings, TerminalSquare } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { AppMenu } from "@/components/AppMenu"
@@ -13,6 +13,7 @@ import { useSessionInventoryOptional } from "@/contexts/SessionInventoryContext"
 import { useEditionUi } from "@/edition/hooks"
 import { agentKindForDirName } from "@/lib/agents"
 import type { UsageAccountSelection } from "@/lib/agents/providerAccounts"
+import { shortcutLabel } from "@/lib/keybindings"
 import { splitInstanceDirName } from "../../shared/session/instances"
 
 interface AppDockProps {
@@ -81,19 +82,21 @@ export function AppDock({
                 size="icon-sm"
                 aria-label="Terminal"
                 onClick={onToggleTerminal}
-                className="rounded-md"
+                className="h-10 w-full flex-col gap-1 rounded-md text-[11px] leading-3"
               />
             )}
           >
-            <TerminalSquare data-icon="inline-start" />
+            <TerminalSquare className="size-4" />Terminal
           </TooltipTrigger>
           <TooltipContent side="left">Terminal ({terminalShortcut})</TooltipContent>
         </Tooltip>
       )}
+      <Button type="button" variant="ghost" size="sm" onClick={onOpenSettings} title={`Settings (${shortcutLabel("settings")})`} className="h-10 w-full flex-col gap-1 text-[11px] leading-3">
+        <Settings className="size-4" />Settings
+      </Button>
       <AppMenu
         killing={killing}
         onKillAll={onKillAll}
-        onOpenSettings={onOpenSettings}
         onOpenCommandPalette={onOpenCommandPalette}
         onOpenKeyboardShortcuts={onOpenKeyboardShortcuts}
         onOpenPlugins={onOpenPlugins}

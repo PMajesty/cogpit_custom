@@ -9,7 +9,7 @@ import {
   Keyboard,
   Puzzle,
   Search,
-  Settings,
+  Ellipsis,
   Skull,
   SlidersHorizontal,
 } from "lucide-react"
@@ -37,7 +37,6 @@ import { DOCUMENTATION_URL, REPORT_ISSUE_URL } from "../../shared/helpLinks"
 interface AppMenuProps {
   killing: boolean
   onKillAll: () => void
-  onOpenSettings: () => void
   onOpenCommandPalette: () => void
   onOpenKeyboardShortcuts: () => void
   onOpenPlugins: () => void
@@ -51,7 +50,6 @@ interface AppMenuProps {
 export function AppMenu({
   killing,
   onKillAll,
-  onOpenSettings,
   onOpenCommandPalette,
   onOpenKeyboardShortcuts,
   onOpenPlugins,
@@ -76,9 +74,9 @@ export function AppMenu({
     <>
       <DropdownMenu>
         <DropdownMenuTrigger
-          render={<Button variant="ghost" size="icon-sm" aria-label="Settings and more" title="Settings and more" className="rounded-md" />}
+          render={<Button variant="ghost" size="icon-sm" aria-label="More app commands" title="More app commands" className="rounded-md" />}
         >
-          <Settings data-icon="inline-start" />
+          <Ellipsis data-icon="inline-start" />
         </DropdownMenuTrigger>
         <DropdownMenuContent side="left" align="end" sideOffset={6} className="w-64">
           <DropdownMenuGroup>
@@ -88,10 +86,6 @@ export function AppMenu({
               <span className="ml-auto pl-2 font-mono text-[11px] text-muted-foreground">
                 {shortcutLabel("commandPalette")}
               </span>
-            </DropdownMenuItem>
-            <DropdownMenuItem onClick={onOpenSettings}>
-              <Settings />
-              Settings
             </DropdownMenuItem>
             {can("configWrite") && (
               <>

@@ -72,6 +72,14 @@ describe("useKeyboardShortcuts", () => {
     })
   })
 
+  it("opens settings from the desktop shortcut", () => {
+    const onOpenSettings = vi.fn()
+    renderHook(() => useKeyboardShortcuts(createOpts({ onOpenSettings })))
+    const event = fireKey(",", { ctrlKey: true })
+    expect(event.defaultPrevented).toBe(true)
+    expect(onOpenSettings).toHaveBeenCalledOnce()
+  })
+
   describe("Cmd+K / Ctrl+K - open command palette", () => {
     it("opens the command palette and prevents the browser shortcut", () => {
       const onOpenCommandPalette = vi.fn()

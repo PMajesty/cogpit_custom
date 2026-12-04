@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { ProjectFilesPanel } from "@/components/ProjectFilesPanel"
@@ -95,6 +95,39 @@ describe("ProjectFilesPanel", () => {
       content: "const value = 2\n",
       expectedMtimeMs: 10,
     })
+  })
+
+  it("opens the first filtered file from the keyboard and clears the filter with Escape", async () => {
+    const user = userEvent.setup()
+    render(<ProjectFilesPanel cwd="/workspace/cogpit" onClose={vi.fn()} />)
+    const search = screen.getByRole("textbox", { name: "Search project files" })
+    await user.type(search, "app")
+    await screen.findByRole("button", { name: /App\.tsx/ })
+    await user.keyboard("{Enter}")
+    expect(await screen.findByRole("textbox", { name: "Editing src/App.tsx" })).toHaveValue("const value = 1\n")
+    await user.click(search)
+    await user.keyboard("{Escape}")
+    expect(search).toHaveValue("")
+  })
+
+  it("keeps the most recently opened file when an earlier read finishes late", async () => {
+    const user = userEvent.setup()
+    const original = mocks.authFetch.getMockImplementation()!
+    let finish!: (response: ReturnType<typeof jsonResponse>) => void
+    const lateRead = new Promise(resolve => { finish = resolve })
+    mocks.authFetch.mockImplementation((url, init) => url.startsWith("/api/project-file?") && url.includes("README")
+      ? lateRead : original(url, init))
+    render(<ProjectFilesPanel cwd="/workspace/cogpit" onClose={vi.fn()} />)
+    await user.click(await screen.findByRole("button", { name: "README.md" }))
+    await user.click(screen.getByRole("button", { name: "src" }))
+    await user.click(await screen.findByRole("button", { name: /App\.tsx/ }))
+    const editor = await screen.findByRole("textbox", { name: "Editing src/App.tsx" })
+    await act(async () => finish(jsonResponse({ content: "Old README", mtimeMs: 1, size: 10 })))
+    expect(editor).toHaveValue("const value = 1\n")
+    fireEvent.change(editor, { target: { value: "draft" } })
+    await user.click(screen.getByRole("button", { name: "Reload file" }))
+    await user.click(await screen.findByRole("button", { name: "Keep editing" }))
+    expect(editor).toHaveValue("draft")
   })
 
   it("keeps unsaved edits when browsing files on a phone and reopening the same file", async () => {

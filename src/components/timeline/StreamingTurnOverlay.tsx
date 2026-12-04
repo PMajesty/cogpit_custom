@@ -35,7 +35,7 @@ function StreamingBlock({ block, showCursor }: { block: OverlayBlock; showCursor
 
   if (!block.text) return null
   return (
-    <div className="text-sm leading-relaxed break-words my-2">
+    <div className="my-2 break-words text-sm leading-relaxed md:text-[15px]">
       <StreamingMarkdown text={block.text} />
       {showCursor && <StreamCursor />}
     </div>

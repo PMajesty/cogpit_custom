@@ -1,5 +1,5 @@
 import { lazy, Suspense, useState, useCallback, useEffect } from "react"
-import { FolderOpen, CheckCircle, XCircle, Loader2, TerminalSquare, Code2, PanelsTopLeft, SquareTerminal } from "lucide-react"
+import { FolderOpen, CheckCircle, XCircle, Loader2, TerminalSquare, Code2, PanelsTopLeft, SquareTerminal, SlidersHorizontal, UserRound, Link2 } from "lucide-react"
 import {
   Dialog,
   DialogContent,
@@ -12,6 +12,10 @@ import { Button } from "@/components/ui/button"
 import { queueComposerMessages, setQueueComposerMessages } from "@/lib/composerQueue"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { useLocalStorage } from "@/hooks/useLocalStorage"
+import { useDeviceScopedKey } from "@/contexts/DevicePaneContext"
+import { shortcutLabel } from "@/lib/keybindings"
 import {
   Field,
   FieldContent,
@@ -102,11 +106,19 @@ interface ConfigDialogProps {
   onSaved: (newPath: string) => void
 }
 
+const PANEL_CLASS = "min-h-0 min-w-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5"
+
+type SettingsSection = "general" | "accounts" | "connections"
+
 export function ConfigDialog({ open, currentPath, defaultAgentKind, onClose, onSaved }: ConfigDialogProps) {
   const can = useCan()
   useReportFeature("settings.open", open)
   const [path, setPath] = useState(currentPath)
   const [saving, setSaving] = useState(false)
+  const [lastSection, setSection] = useLocalStorage<SettingsSection>(useDeviceScopedKey("settings-section"), "general")
+  const section = lastSection === "accounts" || lastSection === "connections" ? lastSection : "general"
+  const [settingsLoad, setSettingsLoad] = useState<"loading" | "ready" | "error">("loading")
+  const [loadVersion, retrySettings] = useState(0)
   const { status, error, debouncedValidate, reset, save } = useConfigValidation()
   // Editing a remote device's network access through the proxy could rotate its
   // password or disable its network access — either one locks this hub out.
@@ -153,13 +165,19 @@ export function ConfigDialog({ open, currentPath, defaultAgentKind, onClose, onS
   // Reset when dialog opens
   useEffect(() => {
     if (open) {
+      const controller = new AbortController()
+      const { signal } = controller
+      setSettingsLoad("loading")
       setQueueMessages(queueComposerMessages())
       setPath(currentPath)
       reset()
-      // Fetch current network settings
-      authFetch("/api/config")
-        .then((res) => res.json())
+      authFetch("/api/config", { signal })
+        .then((res) => {
+          if (!res.ok) throw new Error("Could not load settings")
+          return res.json()
+        })
         .then((data) => {
+          if (signal.aborted) return
           const access = data?.networkAccess || false
           setNetworkAccess(access)
           setInitialNetworkAccess(access)
@@ -182,17 +200,19 @@ export function ConfigDialog({ open, currentPath, defaultAgentKind, onClose, onS
           setInitialAgentExecutable(executable)
           // Fetch connected devices if network is active
           if (access && data?.networkPassword && !remoteDevice) {
-            authFetch("/api/connected-devices")
+            authFetch("/api/connected-devices", { signal })
               .then((r) => r.json())
-              .then((d) => setConnectedDevices(d?.devices || []))
+              .then((d) => { if (!signal.aborted) setConnectedDevices(d?.devices || []) })
               .catch(() => {})
           } else {
             setConnectedDevices([])
           }
+          setSettingsLoad("ready")
         })
-        .catch(() => {})
+        .catch(() => { if (!signal.aborted) setSettingsLoad("error") })
+      return () => controller.abort()
     }
-  }, [open, currentPath, reset, remoteDevice])
+  }, [open, currentPath, reset, remoteDevice, loadVersion])
 
   const handleChange = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -205,7 +225,7 @@ export function ConfigDialog({ open, currentPath, defaultAgentKind, onClose, onS
 
   const handleSave = useCallback(async () => {
     setSaving(true)
-    const result = await save(path, {
+    const { success, claudeDir: savedPath } = await save(path, {
       // Remote device: echo its current setting untouched — omitting the field
       // would disable its network access server-side and cut this hub off.
       networkAccess: remoteDevice ? initialNetworkAccess : networkAccess,
@@ -217,27 +237,27 @@ export function ConfigDialog({ open, currentPath, defaultAgentKind, onClose, onS
       codeMode,
       agentExecutable,
     })
-    if (result.success && result.claudeDir) {
+    if (success && savedPath) {
       setExecutableReportVersion((version) => version + 1)
       setQueueComposerMessages(queueMessages)
-      onSaved(result.claudeDir)
+      onSaved(savedPath)
     }
     setSaving(false)
   }, [path, networkAccess, networkPassword, terminalApp, editorApp, useBuiltInEditor, codeMode, agentExecutable, save, onSaved, remoteDevice, initialNetworkAccess, queueMessages])
 
-  function computeCanSave(): boolean {
-    // Block save while path is being validated or is invalid
-    if (status === "validating" || status === "invalid") return false
+  const hasChanges = settingsLoad === "ready" && (
+    path !== currentPath
+    || (!remoteDevice && (networkAccess !== initialNetworkAccess || (networkAccess && networkPassword.length > 0)))
+    || terminalApp !== initialTerminalApp
+    || editorApp !== initialEditorApp
+    || useBuiltInEditor !== initialUseBuiltInEditor
+    || !sameChoice(agentExecutable, initialAgentExecutable)
+    || codeMode !== initialCodeMode
+    || queueMessages !== queueComposerMessages()
+  )
 
-    // Check if anything actually changed
-    const pathChanged = status === "valid"
-    const networkChanged = !remoteDevice && (networkAccess !== initialNetworkAccess || (networkAccess && networkPassword.length > 0))
-    const terminalChanged = terminalApp !== initialTerminalApp
-    const editorChanged = editorApp !== initialEditorApp
-      || useBuiltInEditor !== initialUseBuiltInEditor
-    const executableChanged = !sameChoice(agentExecutable, initialAgentExecutable)
-    const codeModeChanged = codeMode !== initialCodeMode
-    if (!pathChanged && !networkChanged && !terminalChanged && !editorChanged && !executableChanged && !codeModeChanged && queueMessages === queueComposerMessages()) return false
+  function computeCanSave(): boolean {
+    if (!hasChanges || !canWriteConfig || status === "validating" || status === "invalid") return false
     if (agentExecutable.source === "custom" && !agentExecutable.path?.trim()) return false
 
     // Validate password requirements when network is enabled
@@ -255,168 +275,198 @@ export function ConfigDialog({ open, currentPath, defaultAgentKind, onClose, onS
   return (
     <>
     <Dialog open={open} onOpenChange={(o) => { if (!o) onClose() }}>
-      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle className="text-foreground">Configuration</DialogTitle>
+      <DialogContent className="h-[min(42rem,calc(100dvh-1.5rem))] max-w-[calc(100%-1rem)] grid-rows-[auto_minmax(0,1fr)_auto] gap-0 overflow-hidden p-0 sm:max-w-2xl">
+        <DialogHeader className="gap-1.5 px-4 pt-4 pr-12 pb-3 text-left sm:px-6 sm:pr-14 sm:pt-5">
+          <DialogTitle className="text-xl text-foreground">Settings</DialogTitle>
           <DialogDescription className="text-muted-foreground">
-            Manage local paths, preferred apps, and remote access.
+            Preferences and connections for the current machine.
           </DialogDescription>
         </DialogHeader>
 
-        <FieldGroup>
-          {/* Close for the sign-in terminal, unless that would drop unsaved settings. */}
-          <AgentsSection active={open} onSignInStarted={canSave ? undefined : onClose} />
-          <ProviderAccountsSection active={open} defaultAgent={defaultAgentKind} onSignInStarted={canSave ? undefined : onClose} />
+        <Tabs value={section} onValueChange={(value) => setSection(value as SettingsSection)}
+          className="min-h-0 min-w-0 grid-rows-[auto_minmax(0,1fr)] gap-0">
+          <TabsList aria-label="Settings sections" variant="line" className="h-auto w-full justify-start gap-1 border-b px-2.5 py-1 sm:px-5">
+            <TabsTrigger value="general" className="min-h-8 flex-none px-2 text-xs sm:text-sm">
+              <SlidersHorizontal aria-hidden="true" className="hidden sm:block" /> General
+            </TabsTrigger>
+            <TabsTrigger value="accounts" className="min-h-8 flex-none px-2 text-xs sm:text-sm">
+              <UserRound aria-hidden="true" className="hidden sm:block" /> Agent accounts
+            </TabsTrigger>
+            <TabsTrigger value="connections" className="min-h-8 flex-none px-2 text-xs sm:text-sm">
+              <Link2 aria-hidden="true" className="hidden sm:block" /> Connections
+            </TabsTrigger>
+          </TabsList>
+          <TabsContent value="general" className={PANEL_CLASS}>
+            <FieldGroup className="gap-5">
+              <Field>
+                <FieldLabel htmlFor="claude-directory">Claude directory</FieldLabel>
+                <FieldDescription>The directory containing your Claude configuration.</FieldDescription>
+                <InputGroup>
+                  <InputGroupAddon>
+                    <FolderOpen data-icon="inline-start" />
+                  </InputGroupAddon>
+                  <InputGroupInput
+                    id="claude-directory"
+                    value={path}
+                    onChange={handleChange}
+                    placeholder={currentPath || "Path to configuration folder"}
+                    disabled={!canWriteConfig}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && canSave && !saving) handleSave()
+                    }}
+                  />
+                </InputGroup>
+                <div aria-live="polite">
+                  <ValidationStatus status={status} error={error} />
+                </div>
+              </Field>
 
-          {canWriteConfig && <Field>
-            <FieldLabel>Plugins</FieldLabel>
-            <FieldDescription>Manage installed plugins, their settings, and service connections.</FieldDescription>
-            <Button type="button" variant="outline" onClick={() => setPluginsOpen(true)}>Manage plugins</Button>
-          </Field>}
-          <Field>
-            <FieldLabel htmlFor="claude-directory">Claude directory</FieldLabel>
-            <FieldDescription>The directory containing your Claude configuration.</FieldDescription>
-            <InputGroup>
-              <InputGroupAddon>
-                <FolderOpen data-icon="inline-start" />
-              </InputGroupAddon>
-              <InputGroupInput
-                id="claude-directory"
-                value={path}
-                onChange={handleChange}
-                placeholder="/Users/you/.claude"
-                disabled={!canWriteConfig}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && canSave && !saving) handleSave()
-                }}
-              />
-            </InputGroup>
-            <div aria-live="polite">
-              <ValidationStatus status={status} error={error} />
-            </div>
-          </Field>
+              <Field orientation="horizontal">
+                <Checkbox id="queue-composer-messages" checked={queueMessages} onCheckedChange={(checked) => setQueueMessages(checked === true)} disabled={!canWriteConfig} />
+                <FieldContent>
+                  <FieldLabel htmlFor="queue-composer-messages">Queue messages until the turn ends</FieldLabel>
+                  <FieldDescription>By default, messages from this device go straight into an active turn when the provider supports it.</FieldDescription>
+                </FieldContent>
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="terminal-application">
+                  <TerminalSquare data-icon="inline-start" className="size-4 text-muted-foreground" />
+                  Terminal application
+                </FieldLabel>
+                <FieldDescription>Leave blank to use the system default for {shortcutLabel("systemTerminal")}.</FieldDescription>
+                <Input
+                  id="terminal-application"
+                  value={terminalApp}
+                  onChange={(e) => setTerminalApp(e.target.value)}
+                  placeholder="Application name or executable path"
+                  disabled={!canWriteConfig}
+                />
+              </Field>
 
-          <Field orientation="horizontal">
-            <Checkbox id="queue-composer-messages" checked={queueMessages} onCheckedChange={(checked) => setQueueMessages(checked === true)} disabled={!canWriteConfig} />
-            <FieldContent>
-              <FieldLabel htmlFor="queue-composer-messages">Queue messages until the turn ends</FieldLabel>
-              <FieldDescription>By default, messages from this device go straight into an active turn when the provider supports it.</FieldDescription>
-            </FieldContent>
-          </Field>
-          <Field>
-            <FieldLabel htmlFor="terminal-application">
-              <TerminalSquare data-icon="inline-start" className="size-4 text-muted-foreground" />
-              Terminal application
-            </FieldLabel>
-            <FieldDescription>Leave blank to use the system default for Ctrl+Cmd+T.</FieldDescription>
-            <Input
-              id="terminal-application"
-              value={terminalApp}
-              onChange={(e) => setTerminalApp(e.target.value)}
-              placeholder="Ghostty, iTerm, or /path/to/binary"
-              disabled={!canWriteConfig}
-            />
-          </Field>
+              <Field orientation="horizontal">
+                <Checkbox
+                  id="use-built-in-editor"
+                  checked={useBuiltInEditor}
+                  onCheckedChange={(checked) => setUseBuiltInEditor(checked === true)}
+                  disabled={!canWriteConfig}
+                />
+                <FieldContent>
+                  <FieldLabel htmlFor="use-built-in-editor">
+                    <PanelsTopLeft data-icon="inline-start" className="size-4 text-muted-foreground" />
+                    Open files in Cogpit
+                  </FieldLabel>
+                  <FieldDescription>
+                    Files and diffs open in Cogpit&rsquo;s file workspace instead of launching an
+                    external editor.
+                  </FieldDescription>
+                </FieldContent>
+              </Field>
 
-          <Field orientation="horizontal">
-            <Checkbox
-              id="use-built-in-editor"
-              checked={useBuiltInEditor}
-              onCheckedChange={(checked) => setUseBuiltInEditor(checked === true)}
-              disabled={!canWriteConfig}
-            />
-            <FieldContent>
-              <FieldLabel htmlFor="use-built-in-editor">
-                <PanelsTopLeft data-icon="inline-start" className="size-4 text-muted-foreground" />
-                Open files in Cogpit
-              </FieldLabel>
-              <FieldDescription>
-                Files and diffs open in Cogpit&rsquo;s file workspace instead of launching an
-                external editor.
-              </FieldDescription>
-            </FieldContent>
-          </Field>
+              <Field>
+                <FieldLabel htmlFor="editor-application">
+                  <Code2 data-icon="inline-start" className="size-4 text-muted-foreground" />
+                  Editor application
+                </FieldLabel>
+                <FieldDescription>
+                  {useBuiltInEditor
+                    ? "Not used while files open in Cogpit."
+                    : "Leave blank to use $VISUAL or automatic detection."}
+                </FieldDescription>
+                <Input
+                  id="editor-application"
+                  value={editorApp}
+                  onChange={(e) => setEditorApp(e.target.value)}
+                  placeholder="code, cursor, or an executable path"
+                  disabled={!canWriteConfig || useBuiltInEditor}
+                />
+              </Field>
 
-          <Field>
-            <FieldLabel htmlFor="editor-application">
-              <Code2 data-icon="inline-start" className="size-4 text-muted-foreground" />
-              Editor application
-            </FieldLabel>
-            <FieldDescription>
-              {useBuiltInEditor
-                ? "Not used while files open in Cogpit."
-                : "Leave blank to use $VISUAL or automatic detection."}
-            </FieldDescription>
-            <Input
-              id="editor-application"
-              value={editorApp}
-              onChange={(e) => setEditorApp(e.target.value)}
-              placeholder="cursor, code, zed, or /path/to/binary"
-              disabled={!canWriteConfig || useBuiltInEditor}
-            />
-          </Field>
+              {CODE_MODE_AGENTS && !enforcesSessionAccess && <Field orientation="horizontal">
+                <Checkbox
+                  id="start-in-code-mode"
+                  checked={codeMode}
+                  onCheckedChange={(checked) => setCodeMode(checked === true)}
+                  disabled={!canWriteConfig}
+                />
+                <FieldContent>
+                  <FieldLabel htmlFor="start-in-code-mode">
+                    <SquareTerminal data-icon="inline-start" className="size-4 text-muted-foreground" />
+                    Start {CODE_MODE_AGENTS} sessions in Code Mode
+                  </FieldLabel>
+                  <FieldDescription>
+                    Code Mode is experimental and only runs in the terminal, so new sessions open in the
+                    terminal panel. You type and answer prompts there while the chat follows along.
+                    {` ${CODE_MODE_REQUIREMENTS}`}
+                  </FieldDescription>
+                </FieldContent>
+              </Field>}
+            </FieldGroup>
+          </TabsContent>
 
-          {CODE_MODE_AGENTS && !enforcesSessionAccess && <Field orientation="horizontal">
-            <Checkbox
-              id="start-in-code-mode"
-              checked={codeMode}
-              onCheckedChange={(checked) => setCodeMode(checked === true)}
-              disabled={!canWriteConfig}
-            />
-            <FieldContent>
-              <FieldLabel htmlFor="start-in-code-mode">
-                <SquareTerminal data-icon="inline-start" className="size-4 text-muted-foreground" />
-                Start {CODE_MODE_AGENTS} sessions in Code Mode
-              </FieldLabel>
-              <FieldDescription>
-                Code Mode is experimental and only runs in the terminal, so new sessions open in the
-                terminal panel. You type and answer prompts there while the chat follows along.
-                {` ${CODE_MODE_REQUIREMENTS}`}
-              </FieldDescription>
-            </FieldContent>
-          </Field>}
+          <TabsContent value="accounts" className={PANEL_CLASS}>
+            <FieldGroup className="gap-4">
+              {/* Close for the sign-in terminal unless that would drop unsaved settings. */}
+              <ProviderAccountsSection active={open && section === "accounts"} defaultAgent={defaultAgentKind} onSignInStarted={hasChanges ? undefined : onClose} />
+              <div className="border-t pt-4">
+                <AgentsSection active={open && section === "accounts"} onSignInStarted={hasChanges ? undefined : onClose} />
+              </div>
+              {EXECUTABLE_CHOICE_KINDS.map((kind) => (
+                <ExecutableSection
+                  key={kind}
+                  kind={kind}
+                  value={agentExecutable}
+                  onChange={setAgentExecutable}
+                  disabled={!canWriteConfig}
+                  reportVersion={executableReportVersion}
+                />
+              ))}
 
-          {EXECUTABLE_CHOICE_KINDS.map((kind) => (
-            <ExecutableSection
-              key={kind}
-              kind={kind}
-              value={agentExecutable}
-              onChange={setAgentExecutable}
-              disabled={!canWriteConfig}
-              reportVersion={executableReportVersion}
-            />
-          ))}
+              {ACCOUNT_SWITCHING_KINDS.map((kind) => (
+                <AccountSection key={kind} kind={kind} disabled={!canWriteConfig} />
+              ))}
+            </FieldGroup>
+          </TabsContent>
 
-          {ACCOUNT_SWITCHING_KINDS.map((kind) => (
-            <AccountSection key={kind} kind={kind} disabled={!canWriteConfig} />
-          ))}
+          <TabsContent value="connections" className={PANEL_CLASS}>
+            <FieldGroup className="gap-5">
+              {canWriteConfig && <Field>
+                <FieldLabel>Plugins</FieldLabel>
+                <FieldDescription>Manage installed plugins, their settings, and service connections.</FieldDescription>
+                <Button type="button" variant="outline" onClick={() => setPluginsOpen(true)}>Manage plugins</Button>
+              </Field>}
+              <SearchSection disabled={!canWriteConfig} />
 
-          <SearchSection disabled={!canWriteConfig} />
+              <SlackSection disabled={!canWriteConfig} />
 
-          <SlackSection disabled={!canWriteConfig} />
+              {/* Network Access — hidden for remote devices: changing it through the
+                  proxy would revoke the very sessions this hub depends on. Hidden
+                  without configWrite: the section is pure editing surface. */}
+              {!remoteDevice && canWriteConfig && <NetworkAccessSection
+                networkAccess={networkAccess}
+                setNetworkAccess={setNetworkAccess}
+                networkPassword={networkPassword}
+                setNetworkPassword={setNetworkPassword}
+                showNetworkPassword={showNetworkPassword}
+                setShowNetworkPassword={setShowNetworkPassword}
+                hasExistingPassword={hasExistingPassword}
+                initialNetworkAccess={initialNetworkAccess}
+                connectedDevices={connectedDevices}
+                minPasswordLength={PASSWORD_MIN_LENGTH}
+              />}
+            </FieldGroup>
+          </TabsContent>
+        </Tabs>
 
-          {/* Network Access — hidden for remote devices: changing it through the
-              proxy would revoke the very sessions this hub depends on. Hidden
-              without configWrite: the section is pure editing surface. */}
-          {!remoteDevice && canWriteConfig && <NetworkAccessSection
-            networkAccess={networkAccess}
-            setNetworkAccess={setNetworkAccess}
-            networkPassword={networkPassword}
-            setNetworkPassword={setNetworkPassword}
-            showNetworkPassword={showNetworkPassword}
-            setShowNetworkPassword={setShowNetworkPassword}
-            hasExistingPassword={hasExistingPassword}
-            initialNetworkAccess={initialNetworkAccess}
-            connectedDevices={connectedDevices}
-            minPasswordLength={PASSWORD_MIN_LENGTH}
-          />}
-        </FieldGroup>
-
-        <DialogFooter>
+        <DialogFooter className="flex-row flex-wrap items-center justify-end border-t bg-popover px-4 py-3 sm:px-6">
+          {settingsLoad === "loading" && <span role="status" className="mr-auto text-xs text-muted-foreground">Loading preferences…</span>}
+          {settingsLoad === "error" && <span className="mr-auto flex flex-wrap items-center gap-1.5">
+            <span role="alert" className="text-xs text-destructive">Could not load preferences.</span>
+            <Button type="button" variant="ghost" size="xs" onClick={() => retrySettings(n => n + 1)}>Retry</Button>
+          </span>}
           <Button variant="outline" onClick={onClose}>
-            Cancel
+            {hasChanges ? "Cancel" : "Done"}
           </Button>
-          {canWriteConfig && (
+          {canWriteConfig && (section !== "accounts" || hasChanges) && (
             <Button disabled={!canSave || saving} onClick={handleSave}>
               {saving ? (
                 <>
@@ -424,7 +474,7 @@ export function ConfigDialog({ open, currentPath, defaultAgentKind, onClose, onS
                   Saving...
                 </>
               ) : (
-                "Save"
+                "Save settings"
               )}
             </Button>
           )}

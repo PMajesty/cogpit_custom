@@ -43,7 +43,7 @@ Managed crew chats on the default account support automatic model handoff with
 independent settings and restoration; switching a worker does not switch its parent.
 Restore only reverts captured file changes; edits inside dynamic scripts may
 remain. Paths and errors wrap or scroll within the restore confirmation.
-Automatic goal-continuation prompts are hidden; goal pause/resume sends appear as labeled
+Automatic goal-continuation prompts are hidden; goal changes appear as expandable
 session events without internal tags. Compaction has a persistent composer
 indicator, and supported context-window overrides have their own picker.
 Tool work stays folded until opened;
@@ -80,7 +80,9 @@ source checkout for the local setup and its limits.
   integrations such as GitHub pull requests, ClickUp, Vercel and Cloudflare.
   Select terminal text and use Copy selection, Ctrl+C on Windows or Linux,
   or Cmd+C on macOS. Ctrl+C still interrupts a process when no text is selected.
-- Search in the sidebar (the magnifier in its header row opens the field) and in a
+- On desktop, **New chat** in the project sidebar opens a general chat. Its arrow opens folder and recent-chat choices. **Search chats** opens the sidebar search field. Project folders can be collapsed or expanded together.
+- The desktop rail labels the workspace panels. Dragging its divider remembers the split. Hiding Files in the same project keeps the open editor and its unsaved text. In Files, Enter in a filter opens the first matching file, and Escape clears the filter. Settings opens directly from the rail or Ctrl+, on Windows and remembers the last section. Agent accounts lists the profiles on this machine.
+- Search in the sidebar and in a
   project’s dashboard filters session names immediately.
   With at least two characters, **In conversations** also finds stored conversation
   text. Select a snippet to open its turn; archived text opens read-only. Meaning

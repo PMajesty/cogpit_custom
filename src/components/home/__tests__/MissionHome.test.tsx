@@ -13,7 +13,8 @@ const state = vi.hoisted(() => ({
   accounts: [] as ProviderAccount[],
   fetchProviderUpdates: vi.fn(async () => [] as unknown[]),
 }))
-vi.mock("@/lib/agents/providerAccounts", () => ({
+vi.mock("@/lib/agents/providerAccounts", async (actual) => ({
+  ...await actual<typeof import("@/lib/agents/providerAccounts")>(),
   useProviderAccounts: () => ({ listing: { instances: state.accounts, administer: true } }),
 }))
 vi.mock("@/lib/providerUpdates", async (importOriginal) => ({
@@ -108,16 +109,17 @@ describe("MissionHome", () => {
     const launch = { ...start(), onUsageAccountChange: vi.fn() }
     render(<MissionHome onOpenSession={vi.fn()} start={launch} />)
     fireEvent.change(screen.getByRole("textbox", { name: "First message" }), { target: { value: "Read this" } })
-    await user.click(screen.getByRole("combobox", { name: "Agent account" }))
+    screen.getByRole("combobox", { name: "Agent account" }).focus()
+    await user.keyboard("{ArrowDown}")
     expect(screen.queryByRole("option", { name: "Retired" })).not.toBeInTheDocument()
     expect(screen.queryByRole("option", { name: "Another agent" })).not.toBeInTheDocument()
-    await user.click(screen.getByRole("option", { name: "Work" }))
+    await user.click(await screen.findByRole("option", { name: "Work" }))
     expect(launch.onUsageAccountChange).toHaveBeenLastCalledWith({
       agentKind: "claude",
       instanceId: "work",
       onChange: expect.any(Function),
     })
-    await user.click(screen.getByRole("button", { name: "Start session" }))
+    await user.click(screen.getByRole("button", { name: "Start chat" }))
     expect(launch.onStart).toHaveBeenCalledExactlyOnceWith(instanceDirName("work", "-workspace"), "/workspace", "Read this", undefined, undefined, undefined)
   })
 
@@ -243,13 +245,29 @@ describe("MissionHome", () => {
     expect(projectChip("workspace")).toHaveAttribute("aria-pressed", "true")
     expect(screen.getByRole("button", { name: "Model claude default" })).toBeInTheDocument()
     const field = screen.getByRole("textbox", { name: "First message" })
-    expect(screen.getByRole("button", { name: "Start session" })).toBeDisabled()
+    expect(screen.getByRole("button", { name: "Start chat" })).toBeDisabled()
     fireEvent.change(field, { target: { value: "  fix the login form \n" } })
     fireEvent.keyDown(field, { key: "Enter", shiftKey: true })
     expect(starter.onStart).not.toHaveBeenCalled()
     fireEvent.keyDown(field, { key: "Enter" })
     expect(starter.onStart).toHaveBeenCalledExactlyOnceWith("-workspace", "/workspace", "fix the login form", undefined, undefined, undefined)
     await waitFor(() => expect(field).toHaveValue(""))
+  })
+
+  it("does not submit the same new chat twice and keeps the draft on failure", async () => {
+    let settle!: (sent: boolean) => void
+    const starter = { ...start(), onStart: vi.fn(() => new Promise<boolean>((resolve) => { settle = resolve })) }
+    render(<MissionHome onOpenSession={vi.fn()} start={starter} />)
+    const field = screen.getByRole("textbox", { name: "First message" })
+    fireEvent.change(field, { target: { value: "Keep this draft" } })
+    fireEvent.keyDown(field, { key: "Enter" })
+    expect(screen.getByRole("button", { name: "Starting…" })).toBeDisabled()
+    fireEvent.keyDown(field, { key: "Enter" })
+    expect(starter.onStart).toHaveBeenCalledOnce()
+    settle(false)
+    expect(await screen.findByRole("alert")).toHaveTextContent("Your draft is still here")
+    expect(field).toHaveValue("Keep this draft")
+    expect(screen.getByRole("button", { name: "Start chat" })).toBeEnabled()
   })
 
   it("says before sending that the project's agent is not installed", async () => {
@@ -322,7 +340,7 @@ describe("MissionHome", () => {
     fireEvent.click(screen.getByRole("button", { name: "Model claude default" }))
     fireEvent.click(screen.getByRole("button", { name: "Set goal" }))
     fireEvent.change(screen.getByLabelText("Long-running goal"), { target: { value: "  Audit  " } })
-    fireEvent.click(screen.getByRole("button", { name: "Start session" }))
+    fireEvent.click(screen.getByRole("button", { name: "Start chat" }))
     expect(starter.onStart).toHaveBeenCalledExactlyOnceWith(expect.any(String), "/workspace", "Audit", undefined, undefined, "Audit")
   })
 
@@ -336,7 +354,7 @@ describe("MissionHome", () => {
     fireEvent.change(field, { target: { value: objective } })
     expect(field).toHaveValue(objective)
     expect(field).toHaveAccessibleDescription(/Shorten by 3/)
-    const submit = screen.getByRole("button", { name: "Start session" })
+    const submit = screen.getByRole("button", { name: "Start chat" })
     expect(submit).toBeDisabled()
     fireEvent.keyDown(screen.getByRole("textbox", { name: "First message" }), { key: "Enter" })
     expect(starter.onStart).not.toHaveBeenCalled()
@@ -436,17 +454,18 @@ describe("MissionHome", () => {
     expect(starter.onStart).toHaveBeenCalledExactlyOnceWith("-workspace", "/workspace", "fix the login form", undefined, "acceptEdits", undefined)
   })
 
-  it("explains itself and names its shortcuts", () => {
+  it("makes starting a chat and returning to recent work visible", () => {
     render(<MissionHome onOpenSession={vi.fn()} start={start()} />)
     expect(screen.getByRole("heading", { name: "Mission Control" })).toBeInTheDocument()
-    expect(screen.getByText("Start a task here, and answer anything your agents are waiting on.")).toBeInTheDocument()
-    expect(screen.getByText(/for shortcuts ·/)).toHaveTextContent(/^Press \? for shortcuts · (?:⌘|Ctrl\+)K for commands$/)
+    expect(screen.getByRole("heading", { name: "New chat" })).toBeVisible()
+    expect(screen.getByRole("heading", { name: "Your sessions" })).toBeVisible()
   })
 
   it("counts only the agents of sessions listed here as running", () => {
+    state.sessions = [row("lead", { isActive: true }), row("runtime-only", { isActive: true }), row("idle")]
     state.processes = [{ pid: 1, sessionId: "lead" }, { pid: 2, sessionId: "someone-elses" }, { pid: 3, sessionId: null }]
     render(<MissionHome onOpenSession={vi.fn()} />)
-    expect(screen.getByText("1 agent running")).toBeInTheDocument()
+    expect(screen.getByText("2 agents running")).toBeInTheDocument()
   })
 
   describe("on a new install", () => {

@@ -9,14 +9,15 @@ export function AgentAccountPicker({ kind, instanceId, onChange, disabled }: {
   onChange: (instanceId: string) => void
   disabled?: boolean
 }) {
-  const accounts = useProviderAccounts(true)?.listing?.instances ?? []
+  const state = useProviderAccounts(true)
+  const accounts = state?.listing?.instances ?? []
   const choices = accounts.filter((account) => account.agent === kind && !account.retired)
   if (!choices.length && instanceId === "default") return null
   const selected = choices.find((account) => account.id === instanceId)
-  const label = instanceId === "default" ? "Default" : selected?.label ?? "Unavailable account"
+  const label = instanceId === "default" ? "Default" : selected?.label ?? (state?.listing || state?.error ? "Unavailable account" : "Loading account…")
   return (
     <Select value={instanceId} onValueChange={(id) => id && onChange(id)} disabled={disabled}>
-      <SelectTrigger size="sm" aria-label="Agent account" title={`Agent account: ${label}`} className="max-w-36">
+      <SelectTrigger size="sm" aria-label="Agent account" title={`Agent account: ${label}`} className="max-w-44">
         <Users className="size-3.5 shrink-0" />
         <SelectValue className="truncate">{label}</SelectValue>
       </SelectTrigger>

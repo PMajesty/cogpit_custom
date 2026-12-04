@@ -201,6 +201,8 @@ export const ChatArea = memo(function ChatArea({
             isMobile ? "right-3 bottom-3" : "right-5",
           )}
           style={isMobile ? undefined : { bottom: "calc(var(--session-footer-height, 0px) + 1.25rem)" }}
+          tabIndex={canScrollDown ? 0 : -1}
+          aria-hidden={!canScrollDown}
           onClick={scrollToBottomInstant}
           aria-label="Scroll to bottom"
         >

@@ -409,7 +409,12 @@ export const LiveSessions = memo(function LiveSessions({ activeSessionKey, onSel
     onResumeSession: canUseTerminal ? handleResumeSession : undefined,
   }
 
+  const openingGeneral = useRef(false)
+  const [openingGeneralChat, setOpeningGeneralChat] = useState(false)
   async function startGeneralChat() {
+    if (openingGeneral.current) return
+    openingGeneral.current = true
+    setOpeningGeneralChat(true)
     try {
       const response = await authFetch("/api/folders/general-chat", { method: "POST" })
       if (!response.ok) throw new Error()
@@ -417,6 +422,7 @@ export const LiveSessions = memo(function LiveSessions({ activeSessionKey, onSel
       setProjectScope(null)
       onNewFolder?.(path)
     } catch { toast.error("Could not start a chat outside a project.") }
+    finally { openingGeneral.current = false; setOpeningGeneralChat(false) }
   }
   const recentChats = nativeSidebar && newSessionPickerOpen
     ? sortSessionsByRecency(nativeSidebarSessions(visibleSessions, nativeSidebar, false, true))
@@ -427,6 +433,41 @@ export const LiveSessions = memo(function LiveSessions({ activeSessionKey, onSel
         open: () => { closeSearch(); onSelectSession(chat.dirName, chat.fileName) },
       }))
     : []
+
+  const desktopTools = !isMobile && (holdLayout || Boolean(nativeSidebar))
+  const searchButton = (
+    <Button
+      type="button"
+      variant="ghost"
+      size={desktopTools ? "sm" : "icon-sm"}
+      aria-label="Search sessions"
+      title="Search sessions"
+      ref={searchToggleRef}
+      aria-pressed={searchShown}
+      // Keeps focus in the field, so its blur cannot put it away before this click does.
+      onPointerDown={(event) => { if (searchShown) event.preventDefault() }}
+      onClick={() => (searchShown ? closeSearch() : setSearchOpen(true))}
+      className={cn("shrink-0 text-muted-foreground hover:text-foreground", desktopTools && "min-w-0 flex-1 justify-start bg-sidebar-accent/40", searchShown && "bg-accent text-foreground")}
+    >
+      <Search data-icon="inline-start" />{desktopTools && "Search chats"}
+    </Button>
+  )
+  const newButton = sessionStarts && (
+    <NewSessionButton
+      {...sessionStarts}
+      quickStart={desktopTools && canStartGeneralChat}
+      onGeneralChat={canStartGeneralChat ? startGeneralChat : undefined}
+      recentChats={nativeSidebar ? recentChats : undefined}
+      project={focusedProject && {
+        dirName: focusedProject.dirName,
+        cwd: focusedProject.cwd,
+        label: focusedProjectLabel ?? focusedProject.key,
+      }}
+      creatingSession={creatingSession || openingGeneralChat}
+      pickerOpen={newSessionPickerOpen}
+      onPickerOpenChange={setNewSessionPickerOpen}
+    />
+  )
 
   return (
     <div className="flex h-full min-h-0 flex-col" onKeyDown={searching ? handleSearchKeyDown : undefined}>
@@ -443,21 +484,7 @@ export const LiveSessions = memo(function LiveSessions({ activeSessionKey, onSel
         archivableCount={focusedArchivable.length}
         onArchiveIdle={() => handleArchiveSessions(focusedArchivable)}
       >
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          aria-label="Search sessions"
-          title="Search sessions"
-          ref={searchToggleRef}
-          aria-pressed={searchShown}
-          // Keeps focus in the field, so its blur cannot put it away before this click does.
-          onPointerDown={(event) => { if (searchShown) event.preventDefault() }}
-          onClick={() => (searchShown ? closeSearch() : setSearchOpen(true))}
-          className={cn("shrink-0 text-muted-foreground hover:text-foreground", searchShown && "bg-accent text-foreground")}
-        >
-          <Search data-icon="inline-start" />
-        </Button>
+        {!desktopTools && searchButton}
         <SessionListOptions
           loading={loading}
           showArchived={showArchived}
@@ -468,23 +495,13 @@ export const LiveSessions = memo(function LiveSessions({ activeSessionKey, onSel
           onRefresh={() => { hapticMedium(); fetchData() }}
           onNewInFolder={sessionStarts ? () => openFolderBrowser() : undefined}
         />
-        {sessionStarts && (
-          <NewSessionButton
-            {...sessionStarts}
-            onGeneralChat={canStartGeneralChat ? startGeneralChat : undefined}
-            recentChats={nativeSidebar ? recentChats : undefined}
-            project={focusedProject && {
-              dirName: focusedProject.dirName,
-              cwd: focusedProject.cwd,
-              label: focusedProjectLabel ?? focusedProject.key,
-            }}
-            creatingSession={creatingSession}
-            pickerOpen={newSessionPickerOpen}
-            onPickerOpenChange={setNewSessionPickerOpen}
-          />
-        )}
+        {!desktopTools && newButton}
         {headerActions}
       </ProjectScopePicker>
+      {desktopTools && <div className="flex items-center gap-2 px-3 pt-1 pb-2">
+        {newButton}
+        {searchButton}
+      </div>}
 
       {searchShown && (
         <SessionSearchField
@@ -534,7 +551,7 @@ export const LiveSessions = memo(function LiveSessions({ activeSessionKey, onSel
             />
           )}
 
-          {!holdLayout && (nativeSidebar && projectScope === null && !searching ? <NativeProjectList {...sessionListProps} data={nativeSidebar} sessions={nativeSessions} groupCrews={groupCrews} memberStatusOf={memberStatusOf} canAddProjects={canStartGeneralChat} onNewFolder={onNewFolder} onGeneralChat={sessionStarts && canStartGeneralChat ? startGeneralChat : undefined} /> : <SessionCardList
+          {!holdLayout && (nativeSidebar && projectScope === null && !searching ? <NativeProjectList {...sessionListProps} data={nativeSidebar} sessions={nativeSessions} groupCrews={groupCrews} memberStatusOf={memberStatusOf} canAddProjects={canStartGeneralChat} onNewFolder={onNewFolder} onGeneralChat={!desktopTools && sessionStarts && canStartGeneralChat ? startGeneralChat : undefined} /> : <SessionCardList
             {...sessionListProps}
             sessions={nativeSessions}
             pendingSession={showPendingSession ? pendingSession : null}
