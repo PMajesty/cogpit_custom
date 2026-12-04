@@ -50,6 +50,7 @@ describe("sessionMetaCache", () => {
       },
       status: { status: "idle" as const },
       mtimeMs: 1000,
+      size: 10,
       cachedAt: Date.now(),
       ...overrides,
     }
@@ -57,7 +58,7 @@ describe("sessionMetaCache", () => {
 
   it("returns null on cache miss", async () => {
     const { getCachedSessionMeta } = await loadModule()
-    const result = getCachedSessionMeta("/some/file.jsonl", 1000)
+    const result = getCachedSessionMeta("/some/file.jsonl", { mtimeMs: 1000, size: 10 })
     expect(result).toBeNull()
   })
 
@@ -65,7 +66,7 @@ describe("sessionMetaCache", () => {
     const { getCachedSessionMeta, setCachedSessionMeta } = await loadModule()
     const value = makeCachedMeta()
     setCachedSessionMeta("/test/file.jsonl", value)
-    const result = getCachedSessionMeta("/test/file.jsonl", 1000)
+    const result = getCachedSessionMeta("/test/file.jsonl", { mtimeMs: 1000, size: 10 })
     expect(result).not.toBeNull()
     expect(result?.meta.sessionId).toBe("abc")
     expect(result?.status.status).toBe("idle")
@@ -76,7 +77,7 @@ describe("sessionMetaCache", () => {
     const value = makeCachedMeta({ mtimeMs: 1000 })
     setCachedSessionMeta("/test/file.jsonl", value)
     // Ask with a different mtime — the file was modified
-    const result = getCachedSessionMeta("/test/file.jsonl", 2000)
+    const result = getCachedSessionMeta("/test/file.jsonl", { mtimeMs: 2000, size: 10 })
     expect(result).toBeNull()
   })
 
@@ -88,7 +89,7 @@ describe("sessionMetaCache", () => {
     // Advance time past TTL
     vi.advanceTimersByTime(SESSION_META_TTL_MS + 1000)
 
-    const result = getCachedSessionMeta("/test/file.jsonl", 1000)
+    const result = getCachedSessionMeta("/test/file.jsonl", { mtimeMs: 1000, size: 10 })
     expect(result).toBeNull()
   })
 
@@ -100,7 +101,7 @@ describe("sessionMetaCache", () => {
     // Advance time but stay within TTL
     vi.advanceTimersByTime(SESSION_META_TTL_MS - 1000)
 
-    const result = getCachedSessionMeta("/test/file.jsonl", 1000)
+    const result = getCachedSessionMeta("/test/file.jsonl", { mtimeMs: 1000, size: 10 })
     expect(result).not.toBeNull()
   })
 
@@ -110,7 +111,7 @@ describe("sessionMetaCache", () => {
 
     vi.advanceTimersByTime(10_000)
 
-    expect(getCachedSessionMeta("/test/file.jsonl", 1000)).not.toBeNull()
+    expect(getCachedSessionMeta("/test/file.jsonl", { mtimeMs: 1000, size: 10 })).not.toBeNull()
   })
 
   it("keeps past 1000 entries the rows some poll still reads", async () => {
@@ -119,7 +120,7 @@ describe("sessionMetaCache", () => {
       setCachedSessionMeta(`/test/file-${i}.jsonl`, makeCachedMeta({ cachedAt: Date.now() }))
     }
 
-    expect(getCachedSessionMeta("/test/file-0.jsonl", 1000)).not.toBeNull()
+    expect(getCachedSessionMeta("/test/file-0.jsonl", { mtimeMs: 1000, size: 10 })).not.toBeNull()
   })
 
   it("evicts the least recently read entry past 1000 once no poll has read it for a minute", async () => {
@@ -128,12 +129,12 @@ describe("sessionMetaCache", () => {
       setCachedSessionMeta(`/test/file-${i}.jsonl`, makeCachedMeta({ cachedAt: Date.now() }))
     }
     vi.advanceTimersByTime(60_000)
-    expect(getCachedSessionMeta("/test/file-0.jsonl", 1000)).not.toBeNull()
+    expect(getCachedSessionMeta("/test/file-0.jsonl", { mtimeMs: 1000, size: 10 })).not.toBeNull()
     setCachedSessionMeta("/test/newest.jsonl", makeCachedMeta({ cachedAt: Date.now() }))
 
-    expect(getCachedSessionMeta("/test/file-1.jsonl", 1000)).toBeNull()
-    expect(getCachedSessionMeta("/test/file-0.jsonl", 1000)).not.toBeNull()
-    expect(getCachedSessionMeta("/test/newest.jsonl", 1000)).not.toBeNull()
+    expect(getCachedSessionMeta("/test/file-1.jsonl", { mtimeMs: 1000, size: 10 })).toBeNull()
+    expect(getCachedSessionMeta("/test/file-0.jsonl", { mtimeMs: 1000, size: 10 })).not.toBeNull()
+    expect(getCachedSessionMeta("/test/newest.jsonl", { mtimeMs: 1000, size: 10 })).not.toBeNull()
   })
 
   it("setCachedSessionMeta overwrites an existing entry", async () => {
@@ -142,7 +143,7 @@ describe("sessionMetaCache", () => {
     const updated = makeCachedMeta({ mtimeMs: 2000, cachedAt: Date.now() })
     updated.meta.sessionId = "xyz"
     setCachedSessionMeta("/test/file.jsonl", updated)
-    const result = getCachedSessionMeta("/test/file.jsonl", 2000)
+    const result = getCachedSessionMeta("/test/file.jsonl", { mtimeMs: 2000, size: 10 })
     expect(result?.meta.sessionId).toBe("xyz")
   })
 
@@ -154,8 +155,8 @@ describe("sessionMetaCache", () => {
     })
     const loader = vi.fn(() => pending)
 
-    const first = getOrLoadSessionMeta("/test/file.jsonl", 1000, loader)
-    const second = getOrLoadSessionMeta("/test/file.jsonl", 1000, loader)
+    const first = getOrLoadSessionMeta("/test/file.jsonl", { mtimeMs: 1000, size: 10 }, loader)
+    const second = getOrLoadSessionMeta("/test/file.jsonl", { mtimeMs: 1000, size: 10 }, loader)
     resolve(makeCachedMeta())
 
     const [firstResult, secondResult] = await Promise.all([first, second])
@@ -168,7 +169,7 @@ describe("sessionMetaCache", () => {
     setCachedSessionMeta("/test/file.jsonl", makeCachedMeta())
     const loader = vi.fn()
 
-    const result = await getOrLoadSessionMeta("/test/file.jsonl", 1000, loader)
+    const result = await getOrLoadSessionMeta("/test/file.jsonl", { mtimeMs: 1000, size: 10 }, loader)
 
     expect(result.meta.sessionId).toBe("abc")
     expect(loader).not.toHaveBeenCalled()

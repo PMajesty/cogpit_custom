@@ -43,7 +43,7 @@ export interface FileFacts {
 }
 
 /** Bump when a reader changes what a saved fact would hold, or the file format changes. */
-const READER_REVISION = 2
+const READER_REVISION = 3
 /** Prompt texts are kept this long, in memory and on disk; a search past them reads the transcript. */
 const PROMPT_CHARS = 2000
 /** Changes are saved at most this often, and once more on shutdown. */
@@ -174,22 +174,26 @@ function isStamped(value: unknown): value is StampedFact {
     && typeof (value as StampedFact).size === "number"
 }
 
-function validFacts(value: unknown): FileFacts | null {
+function validFacts(value: unknown, trustRows: boolean): FileFacts | null {
   if (typeof value !== "object" || value === null) return null
   const candidate = value as FileFacts
   const entry: FileFacts = {}
   if (isStamped(candidate.identity) && typeof candidate.identity.final === "boolean") entry.identity = candidate.identity
   if (isStamped(candidate.project) && typeof candidate.project.final === "boolean") entry.project = candidate.project
-  if (isStamped(candidate.row) && typeof candidate.row.meta === "object" && typeof candidate.row.status === "object") entry.row = capped(candidate.row)
+  if (trustRows && isStamped(candidate.row) && typeof candidate.row.meta === "object" && typeof candidate.row.status === "object") entry.row = capped(candidate.row)
   return entry.identity || entry.project || entry.row ? entry : null
 }
 
 async function loadFacts(path: string): Promise<void> {
   let lines: string[]
+  let trustRows = false
   try {
     lines = (await readFile(path, "utf-8")).split("\n")
     const header = JSON.parse(lines[0]) as { revision?: unknown }
-    if (header?.revision !== READER_REVISION) return
+    trustRows = header?.revision === READER_REVISION
+    // Revision 2 could keep an earlier title and status at the final file size.
+    // Its identity and project facts are still reusable.
+    if (!trustRows && header?.revision !== 2) return
   } catch {
     return
   }
@@ -198,7 +202,7 @@ async function loadFacts(path: string): Promise<void> {
     try {
       const item = JSON.parse(lines[i]) as unknown
       if (Array.isArray(item) && typeof item[0] === "string" && !facts.has(item[0])) {
-        const entry = validFacts(item[1])
+        const entry = validFacts(item[1], trustRows)
         if (entry) facts.set(item[0], entry)
       }
     } catch {

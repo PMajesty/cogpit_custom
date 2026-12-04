@@ -19,7 +19,7 @@ export interface CatalogRow {
 export async function catalogRow(file: TouchedFile): Promise<CatalogRow> {
   const known = factsFor(file.filePath)?.row
   if (isCurrent(known, file)) return known!
-  const { meta, status } = await getOrLoadSessionMeta(file.filePath, file.mtimeMs, async () => {
+  const { meta, status } = await getOrLoadSessionMeta(file.filePath, file, async () => {
     const [meta, status] = await Promise.all([getSessionMeta(file.filePath), getSessionStatus(file.filePath)])
     return { meta, status }
   })

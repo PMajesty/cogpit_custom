@@ -3,11 +3,11 @@
  *
  * Keyed by filePath. A cache hit requires:
  *   1. The entry exists.
- *   2. The stored `mtimeMs` matches the caller's `mtimeMs` (auto-invalidates on file change).
+ *   2. The stored size and mtime match the requested file revision.
  *   3. The entry is younger than SESSION_META_TTL_MS.
  *
- * The mtime comparison is the real correctness mechanism — any write to the
- * session file changes mtime and misses the cache. The TTL is only a backstop
+ * An open transcript on Windows can grow while its reported mtime stays
+ * constant. The size check catches those appends. The TTL is only a backstop
  * against pathological mtime reuse, so it can be long. (It used to be 8 s,
  * which guaranteed a cold pass on every 10 s dashboard poll: ~50 session
  * files re-read and re-scanned per poll for nothing.)
@@ -22,6 +22,7 @@ export interface CachedMeta {
   meta: SessionMeta
   status: SessionStatusInfo
   mtimeMs: number
+  size: number
   cachedAt: number
 }
 
@@ -33,12 +34,12 @@ const inFlight = new Map<string, Promise<CachedMeta>>()
 
 /**
  * Return cached metadata for `filePath` if the entry exists, is not expired,
- * and matches `mtimeMs`. Returns `null` on any miss.
+ * and matches the file size and mtime. Returns `null` on any miss.
  */
-export function getCachedSessionMeta(filePath: string, mtimeMs: number): CachedMeta | null {
+export function getCachedSessionMeta(filePath: string, { mtimeMs, size }: Pick<CachedMeta, "mtimeMs" | "size">): CachedMeta | null {
   const entry = cache.get(filePath)
   if (!entry) return null
-  if (entry.mtimeMs !== mtimeMs) return null
+  if (entry.mtimeMs !== mtimeMs || entry.size !== size) return null
   if (Date.now() - entry.cachedAt > SESSION_META_TTL_MS) {
     cache.delete(filePath)
     return null
@@ -57,19 +58,20 @@ export function setCachedSessionMeta(filePath: string, value: CachedMeta): void 
  */
 export function getOrLoadSessionMeta(
   filePath: string,
-  mtimeMs: number,
+  revision: Pick<CachedMeta, "mtimeMs" | "size">,
   load: () => Promise<Pick<CachedMeta, "meta" | "status">>,
 ): Promise<CachedMeta> {
-  const cached = getCachedSessionMeta(filePath, mtimeMs)
+  const cached = getCachedSessionMeta(filePath, revision)
   if (cached) return Promise.resolve(cached)
 
-  const key = `${filePath}\0${mtimeMs}`
+  const { mtimeMs, size } = revision
+  const key = `${filePath}\0${mtimeMs}\0${size}`
   const pending = inFlight.get(key)
   if (pending) return pending
 
   const request = load()
     .then(({ meta, status }) => {
-      const value = { meta, status, mtimeMs, cachedAt: Date.now() }
+      const value = { meta, status, mtimeMs, size, cachedAt: Date.now() }
       setCachedSessionMeta(filePath, value)
       return value
     })
