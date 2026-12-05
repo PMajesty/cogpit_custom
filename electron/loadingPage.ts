@@ -18,17 +18,31 @@ export function loadingPageUrl(markSvg: string | null): string {
     content: ""; position: fixed; inset: 0 0 auto; border-top: 1px solid #393939; pointer-events: none;
   }
   body {
-    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px;
-    background: #171717; color: #b3b3b3;
-    font: 14px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+    background: #171717; color: #b4b8be;
+    font: 13px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
     -webkit-app-region: drag; user-select: none;
   }
-  .mark { width: 64px; height: 64px; border-radius: 14px; animation: breathe 1.6s ease-in-out infinite; }
-  @keyframes breathe { 50% { opacity: 0.55; } }
-  @media (prefers-reduced-motion: reduce) { .mark { animation: none; } }
+  .loader { position: relative; display: grid; place-items: center; width: 72px; height: 72px; }
+  .mark { width: 42px; height: 42px; mix-blend-mode: lighten; }
+  .orbit { position: absolute; inset: 0; width: 100%; height: 100%; animation: orbit 1.8s linear infinite; }
+  p { margin: 0; }
+  @keyframes orbit { to { transform: rotate(1turn); } }
+  @media (prefers-reduced-motion: reduce) { .orbit { animation: none; } }
 </style>
 </head>
-<body>${mark}<p>Starting Cogpit…</p></body>
+<body>
+  <div class="loader" aria-hidden="true">
+    ${mark}
+    <svg class="orbit" viewBox="0 0 72 72" fill="none">
+      <defs><linearGradient id="trail"><stop stop-color="#343c44"/><stop offset="1" stop-color="#b6dafe"/></linearGradient></defs>
+      <circle cx="36" cy="36" r="31" stroke="#33373b"/>
+      <path d="M9.15 20.5a31 31 0 0 1 48.77-6.42" stroke="url(#trail)" stroke-width="2" stroke-linecap="round"/>
+      <circle cx="57.92" cy="14.08" r="2" fill="#c6e2ff"/>
+    </svg>
+  </div>
+  <p role="status">Starting Cogpit…</p>
+</body>
 </html>`
   return `data:text/html;charset=utf-8,${encodeURIComponent(html)}`
 }

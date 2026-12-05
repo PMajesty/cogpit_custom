@@ -169,6 +169,21 @@ html.electron-win .window-inset-end {
 .window-caption-rail {
   background: linear-gradient(var(--canvas) var(--window-caption-height), var(--sidebar) var(--window-caption-height));
 }
+.workspace-rail-tile {
+  width: 3.125rem;
+  height: 3.125rem;
+  padding: 0;
+  flex-direction: column;
+  gap: 0.1875rem;
+  font-size: 0.65625rem;
+  line-height: 0.75rem;
+  letter-spacing: -0.01em;
+}
+.workspace-rail-tile > svg,
+.workspace-rail-tile > span > svg:first-child {
+  width: 1.125rem;
+  height: 1.125rem;
+}
 .window-caption-rail::before {
   content: "";
   position: absolute;

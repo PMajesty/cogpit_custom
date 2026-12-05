@@ -63,9 +63,9 @@ function ActivityBarButton({
             aria-pressed={active}
             onClick={onClick}
             className={cn(
-              "relative h-auto min-h-11 w-full flex-col gap-1 rounded-md px-0.5 py-1.5 text-[11px] leading-3 font-medium",
+              "workspace-rail-tile relative rounded-md",
               active
-                ? "bg-accent text-accent-foreground before:absolute before:inset-y-2 before:-left-1 before:w-0.5 before:rounded-full before:bg-info"
+                ? "bg-accent text-accent-foreground before:absolute before:inset-y-2 before:-left-0.5 before:w-0.5 before:rounded-full before:bg-info"
                 : "text-muted-foreground hover:text-foreground",
             )}
           />
@@ -75,7 +75,7 @@ function ActivityBarButton({
           <Icon className="size-[18px]" aria-hidden />
           {children}
         </span>
-        <span className="block max-w-full truncate">{label}</span>
+        <span className="line-clamp-2 max-w-full whitespace-normal wrap-anywhere">{label}</span>
       </TooltipTrigger>
       <TooltipContent side="left">{title}</TooltipContent>
     </Tooltip>
@@ -103,9 +103,9 @@ export function WorkspaceActivityBar({
   return (
     <aside
       aria-label="Workspace panels"
-      className="window-caption-rail relative flex w-[4.25rem] shrink-0 flex-col pt-[calc(var(--window-caption-height)+4px)] pb-1 text-sidebar-foreground"
+      className="window-caption-rail relative flex w-[3.75rem] shrink-0 flex-col pt-[calc(var(--window-caption-height)+4px)] pb-1 text-sidebar-foreground"
     >
-      <div className="flex min-h-0 flex-1 flex-col items-center gap-0.5 overflow-x-hidden overflow-y-auto overscroll-contain px-1 pb-1">
+      <div className="flex min-h-0 flex-1 flex-col items-center gap-0.5 overflow-x-hidden overflow-y-auto overscroll-contain pb-1">
         {actions.map((action) => (
           <ActivityBarButton
             key={action.id}
@@ -146,7 +146,7 @@ export function WorkspaceActivityBar({
         })}
       </div>
       {footer && (
-        <div className="flex shrink-0 flex-col items-center gap-1 border-t border-sidebar-border px-1 pt-2 text-muted-foreground">{footer}</div>
+        <div className="flex shrink-0 flex-col items-center gap-0.5 border-t border-sidebar-border pt-1 text-muted-foreground">{footer}</div>
       )}
     </aside>
   )

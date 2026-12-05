@@ -69,7 +69,7 @@ function UsageRing({ text, used }: { text: string; used: number }) {
   return (
     <span className={cn("relative grid size-[34px] place-items-center tabular-nums", levelColor(used))}>
       <svg aria-hidden="true" focusable="false" className="absolute inset-0 size-full"
-        viewBox="0 0 34 34" fill="none" stroke="currentColor" strokeWidth="4" shapeRendering="geometricPrecision">
+        viewBox="0 0 34 34" fill="none" stroke="currentColor" strokeWidth="3" shapeRendering="geometricPrecision">
         <circle cx="17" cy="17" r="14.75" strokeOpacity="0.2" />
         {percent > 0 && (
           <circle cx="17" cy="17" r="14.75" pathLength="100" transform="rotate(-90 17 17)"

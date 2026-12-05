@@ -92,7 +92,7 @@ export function UpdatesMenu({ side = "left", className }: UpdatesMenuProps) {
             size="icon-sm"
             aria-label={label}
             title={label}
-            className={cn("relative rounded-md data-popup-open:bg-accent", side === "left" && "h-10 w-full flex-col gap-1 text-[11px] leading-3", className)}
+            className={cn("relative rounded-md data-popup-open:bg-accent", side === "left" && "workspace-rail-tile", className)}
           />
         )}
       >

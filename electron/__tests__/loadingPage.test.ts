@@ -17,6 +17,9 @@ describe("loadingPageUrl", () => {
     expect(html).toContain("background: #171717")
     expect(html).not.toMatch(/(src|href)="https?:/)
     expect(html).not.toContain("<img")
+    expect(html).toContain('class="orbit"')
+    expect(html).toContain('role="status"')
+    expect(html).toContain("@media (prefers-reduced-motion: reduce)")
   })
 
   it("shows the app mark when it is available", () => {

@@ -82,7 +82,7 @@ export function AppDock({
                 size="icon-sm"
                 aria-label="Terminal"
                 onClick={onToggleTerminal}
-                className="h-10 w-full flex-col gap-1 rounded-md text-[11px] leading-3"
+                className="workspace-rail-tile rounded-md"
               />
             )}
           >
@@ -91,7 +91,7 @@ export function AppDock({
           <TooltipContent side="left">Terminal ({terminalShortcut})</TooltipContent>
         </Tooltip>
       )}
-      <Button type="button" variant="ghost" size="sm" onClick={onOpenSettings} title={`Settings (${shortcutLabel("settings")})`} className="h-10 w-full flex-col gap-1 text-[11px] leading-3">
+      <Button type="button" variant="ghost" size="sm" onClick={onOpenSettings} title={`Settings (${shortcutLabel("settings")})`} className="workspace-rail-tile">
         <Settings className="size-4" />Settings
       </Button>
       <AppMenu
