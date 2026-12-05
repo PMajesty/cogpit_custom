@@ -579,7 +579,7 @@ export interface SubAgentMessage {
 /** Ordered content block within a turn – preserves chronological order */
 export type TurnContentBlock =
   | { kind: "thinking"; blocks: ThinkingBlock[]; timestamp?: string }
-  | { kind: "text"; text: string[]; timestamp?: string }
+  | { kind: "text"; text: string[]; timestamp?: string; commentary?: true }
   | { kind: "tool_calls"; toolCalls: ToolCall[]; timestamp?: string }
   | { kind: "queued_prompt"; content: string; images?: ImageBlock[]; timestamp?: string }
   /**

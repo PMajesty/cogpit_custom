@@ -440,7 +440,7 @@ export const LiveSessions = memo(function LiveSessions({ activeSessionKey, onSel
     <Button
       type="button"
       variant="ghost"
-      size={desktopTools ? "sm" : "icon-sm"}
+      size="icon-sm"
       aria-label="Search sessions"
       title="Search sessions"
       ref={searchToggleRef}
@@ -448,10 +448,20 @@ export const LiveSessions = memo(function LiveSessions({ activeSessionKey, onSel
       // Keeps focus in the field, so its blur cannot put it away before this click does.
       onPointerDown={(event) => { if (searchShown) event.preventDefault() }}
       onClick={() => (searchShown ? closeSearch() : setSearchOpen(true))}
-      className={cn("shrink-0 text-muted-foreground hover:text-foreground", desktopTools && "min-w-0 flex-1 justify-start bg-sidebar-accent/40", searchShown && "bg-accent text-foreground")}
+      className={cn("shrink-0 text-muted-foreground hover:text-foreground", searchShown && "bg-accent text-foreground")}
     >
-      <Search data-icon="inline-start" />{desktopTools && "Search chats"}
+      <Search />
     </Button>
+  )
+  const searchField = (
+    <SessionSearchField
+      persistent={desktopTools}
+      searchQuery={searchQuery}
+      searchLoading={pullRequestResults.loading}
+      onSearchQueryChange={setSearchQuery}
+      onClose={closeSearch}
+      onDismiss={() => setSearchOpen(false)}
+    />
   )
   const newButton = sessionStarts && (
     <NewSessionButton
@@ -501,18 +511,10 @@ export const LiveSessions = memo(function LiveSessions({ activeSessionKey, onSel
       </ProjectScopePicker>
       {desktopTools && <div className="flex items-center gap-2 px-3 pt-1 pb-2">
         {newButton}
-        {searchButton}
+        {searchField}
       </div>}
 
-      {searchShown && (
-        <SessionSearchField
-          searchQuery={searchQuery}
-          searchLoading={pullRequestResults.loading}
-          onSearchQueryChange={setSearchQuery}
-          onClose={closeSearch}
-          onDismiss={() => setSearchOpen(false)}
-        />
-      )}
+      {!desktopTools && searchShown && searchField}
 
       {FilterControl && <FilterControl />}
 

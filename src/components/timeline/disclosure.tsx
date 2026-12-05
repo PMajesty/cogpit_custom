@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useMemo, useState, useSyncExternalStore, type ReactNode } from "react"
 import type { ThinkingBlock, Turn } from "../../../shared/session/types"
-import { planTurnFold } from "@/lib/turnFold"
+import { planTurnFold, workSectionStart } from "@/lib/turnFold"
 
 type Listener = () => void
 type Initial<T> = T | (() => T)
@@ -144,7 +144,13 @@ export function revealedBlock(turn: Turn, target: RevealTarget | null): number {
 
 /** Opens the turn's work fold when it hides `turn.contentBlocks[block]`. */
 export function openWorkFoldFor(store: TimelineStateStore, turnKey: string, turn: Turn, block: number): void {
-  if (planTurnFold(turn.contentBlocks).foldedIndices.includes(block)) store.open(`${turnKey}:work`)
+  if (!planTurnFold(turn.contentBlocks, "working").foldedIndices.includes(block)) return
+  const start = workSectionStart(turn.contentBlocks, block)
+  if (start === 0) store.open(`${turnKey}:work`)
+  else {
+    const key = `${turnKey}:workSections`
+    store.set(key, { ...store.get<Record<number, boolean>>(key), [start]: true })
+  }
 }
 
 /** Makes a turn render one of its tool calls: unfolds the work and has the group holding it open. */

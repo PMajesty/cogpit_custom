@@ -37,6 +37,23 @@ describe("Codex reader-facing completion metadata", () => {
   const complete = (text: string, details: Record<string, unknown> = {}) =>
     event("task_complete", { last_agent_message: text, ...details })
 
+  it("keeps adjacent commentary and final answers separate across a live append or reload", () => {
+    const records = [
+      sessionMeta(), turnContext(), user("Check the output"),
+      final("Checking.", "commentary"), user("Check the VM too"),
+      final("Reading the log.", "commentary"), final("The VM closed."),
+    ]
+    const blocks = parseCodexSession(records.join("\n")).turns[0].contentBlocks
+    expect(blocks).toMatchObject([
+      { kind: "text", text: ["Checking."], commentary: true },
+      { kind: "queued_prompt", content: "Check the VM too" },
+      { kind: "text", text: ["Reading the log."], commentary: true },
+      { kind: "text", text: ["The VM closed."] },
+    ])
+    const live = parseCodexSession(records.slice(0, -1).join("\n"))
+    expect(appendCodexSession(live, records.at(-1)!).turns[0].contentBlocks).toEqual(blocks)
+  })
+
   it("finds the final answer even after a peer steers a turn that the reader started", () => {
     const records = [
       event("task_started"),

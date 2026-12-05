@@ -37,7 +37,7 @@ import type { ImageBlock, ToolCall, Turn, TurnContentBlock, UserContent } from "
 import { hasEditToolCalls } from "../../../shared/session/edit-calls"
 import { cn } from "@/lib/utils"
 import { getTurnDuration } from "@/lib/format"
-import { planTurnFold, turnFoldLabel } from "@/lib/turnFold"
+import { finalTextIndex, planTurnFold, turnFoldLabel } from "@/lib/turnFold"
 
 // ── Style constants ──────────────────────────────────────────────────────────
 
@@ -169,19 +169,27 @@ function TurnWorkLabel({
   turn,
   isTurnDone,
   hiddenToolCalls,
+  start,
 }: {
   turn: Turn
   isTurnDone: boolean
   hiddenToolCalls: number
+  start: number
 }) {
-  if (isTurnDone) return turnFoldLabel(getTurnDuration(turn), hiddenToolCalls)
-  if (!turn.timestamp) return "Working"
+  const timestamp = start === 0 ? turn.timestamp :
+    turn.contentBlocks[start - 1].timestamp ?? turn.contentBlocks[start]?.timestamp ?? ""
+  if (isTurnDone) {
+    const duration = start === 0 ? getTurnDuration(turn) :
+      getTurnDuration({ ...turn, timestamp, durationMs: null, contentBlocks: turn.contentBlocks.slice(start) })
+    return turnFoldLabel(duration, start === 0 ? hiddenToolCalls : 0)
+  }
+  if (!timestamp) return "Working"
 
   return (
     <span className="inline-flex items-baseline gap-1">
       Working for
       <LiveElapsed
-        startTimestamp={turn.timestamp}
+        startTimestamp={timestamp}
         className="text-xs text-inherit"
       />
     </span>
@@ -214,31 +222,12 @@ const TurnSectionInner = memo(function TurnSectionInner({
     turn.subAgentActivity.some((msg) => hasEditToolCalls(msg.toolCalls, cwd))
 
   const foldPlan = useMemo(
-    () => planTurnFold(turn.contentBlocks, "settled", openQuestionId),
-    [openQuestionId, turn.contentBlocks],
+    () => planTurnFold(turn.contentBlocks, !isTurnDone && finalTextIndex(turn.contentBlocks) < 0 ? "working" : "settled", openQuestionId),
+    [isTurnDone, openQuestionId, turn.contentBlocks],
   )
-  // Loading and live-status refreshes do not change the reader's disclosure choice.
-  const [workExpanded, setWorkExpanded] = useTimelineState<boolean | undefined>(
-    useDisclosureKey("work"),
-    undefined,
-  )
+  const [workExpanded, setWorkExpanded] = useTimelineState<boolean | undefined>(useDisclosureKey("work"), undefined)
+  const [expandedSections, setExpandedSections] = useTimelineState<Record<number, boolean>>(useDisclosureKey("workSections"), {})
   const workVisible = workExpanded ?? expandAll
-
-  const { leadingBlocks, trailingBlocks } = useMemo(() => {
-    if (!foldPlan.foldable) {
-      return { leadingBlocks: [] as TurnContentBlock[], trailingBlocks: [] as TurnContentBlock[] }
-    }
-    const anchor = foldPlan.foldAnchorIndex
-    const folded = new Set(foldPlan.foldedIndices)
-    return {
-      leadingBlocks: turn.contentBlocks.slice(0, anchor),
-      // Everything from the anchor on keeps its original order, so expanding
-      // never reshuffles the turn.
-      trailingBlocks: turn.contentBlocks
-        .slice(anchor)
-        .filter((_, offset) => workVisible || !folded.has(anchor + offset)),
-    }
-  }, [foldPlan, turn.contentBlocks, workVisible])
 
   const blockIndex = useMemo(() => new Map(turn.contentBlocks.map((block, index) => [block, index])), [turn.contentBlocks])
   const liveOnCallRow = useLiveOnCallRow(turn.toolCalls)
@@ -259,30 +248,49 @@ const TurnSectionInner = memo(function TurnSectionInner({
   }
 
   const keyFor = blockKeyer(blockIndex)
-  const items: WindowItem[] = foldPlan.foldable
-    ? [
-      ...contentItems(leadingBlocks, keyFor, contentBlockProps),
-      {
-        key: "work-fold",
-        render: () => (
-          <div data-scroll-anchor="">
-            <TurnWorkFold
-              label={!isTurnDone && !isAgentActive ? "Turn activity" :
-                <TurnWorkLabel
-                  turn={turn}
-                  isTurnDone={isTurnDone}
-                  hiddenToolCalls={foldPlan.hiddenToolCalls}
-                />
-              }
-              expanded={workVisible}
-              onToggle={() => setWorkExpanded(!workVisible)}
-            />
-          </div>
-        ),
-      },
-      ...contentItems(trailingBlocks, keyFor, contentBlockProps),
-    ]
-    : contentItems(turn.contentBlocks, keyFor, contentBlockProps)
+  const items: WindowItem[] = []
+  const folded = new Set(foldPlan.foldedIndices)
+  const lastPrompt = turn.contentBlocks.findLastIndex(block => block.kind === "queued_prompt")
+  let sectionStart = 0
+  let pending: TurnContentBlock[] = []
+  let hasControl = false
+  const flush = () => {
+    items.push(...contentItems(pending, keyFor, contentBlockProps))
+    pending = []
+  }
+  for (const [index, block] of turn.contentBlocks.entries()) {
+    if (block.kind === "queued_prompt") {
+      sectionStart = index + 1
+      hasControl = false
+    }
+    const start = sectionStart
+    const expanded = start === 0 ? workVisible : expandedSections[start] ?? expandAll
+    if (folded.has(index)) {
+      if (!hasControl) {
+        flush()
+        hasControl = true
+        const hasLaterPrompt = index < lastPrompt
+        items.push({
+          key: `work-fold-${start}`,
+          render: () => (
+            <div data-scroll-anchor="">
+              <TurnWorkFold
+                label={hasLaterPrompt ? "Earlier work" : !isTurnDone && !isAgentActive ? "Turn activity" :
+                  <TurnWorkLabel turn={turn} start={start} isTurnDone={isTurnDone} hiddenToolCalls={foldPlan.hiddenToolCalls} />
+                }
+                expanded={expanded}
+                onToggle={() => start === 0 ? setWorkExpanded(!expanded) :
+                  setExpandedSections(current => ({ ...current, [start]: !expanded }))}
+              />
+            </div>
+          ),
+        })
+      }
+      if (!expanded) continue
+    }
+    pending.push(block)
+  }
+  flush()
 
   // Navigation keeps the block holding its target mounted.
   const revealed = revealedBlock(turn, useRevealTarget())
@@ -322,7 +330,7 @@ const TurnSectionInner = memo(function TurnSectionInner({
 
         <WindowedItems id="blocks" items={items} pinned={pinned} className="flex flex-col gap-1.5" />
 
-        {hasFileChanges && (isTurnDone || (!isAgentActive && workVisible)) && (
+        {hasFileChanges && (isTurnDone || (!isAgentActive && (workVisible || Object.values(expandedSections).some(Boolean)))) && (
           <div data-scroll-anchor="">
             <TurnChangedFiles turn={turn} turnIndex={index} cwd={cwd} />
           </div>
@@ -659,14 +667,6 @@ const TextRun = memo(function TextRun({
     </div>
   )
 }, sameProps)
-
-/** Where the turn's last words are, so only that reply carries the turn's model, time and actions. */
-function finalTextIndex(blocks: TurnContentBlock[]): number {
-  for (let index = blocks.length - 1; index >= 0; index--) {
-    if (blocks[index].kind === "text") return index
-  }
-  return -1
-}
 
 const NO_PINS: readonly string[] = []
 

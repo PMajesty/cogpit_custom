@@ -79,9 +79,9 @@ export function NewSessionButton({
   const direct = quickStart && onGeneralChat
   return (
     <div className={direct ? "flex shrink-0 items-center rounded-md bg-[color-mix(in_srgb,var(--primary)_76%,var(--sidebar))] text-primary-foreground" : "contents"}>
-      {direct && <Button type="button" variant="ghost" size="sm" disabled={creatingSession} title="Start a chat outside a project"
-        className="rounded-r-none px-3 text-inherit hover:bg-primary-foreground/10 hover:text-inherit" onClick={onGeneralChat}>
-        <NewIcon creatingSession={creatingSession} />New chat
+      {direct && <Button type="button" variant="ghost" size="icon-sm" aria-label="New chat" disabled={creatingSession} title="Start a chat outside a project"
+        className="rounded-r-none text-inherit hover:bg-primary-foreground/10 hover:text-inherit" onClick={onGeneralChat}>
+        <NewIcon creatingSession={creatingSession} />
       </Button>}
       <Popover open={pickerOpen} onOpenChange={onPickerOpenChange}>
         <PopoverTrigger

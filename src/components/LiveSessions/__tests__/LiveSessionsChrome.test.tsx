@@ -39,6 +39,16 @@ describe("SessionSearchField", () => {
     expect(screen.queryByRole("heading", { name: "Sessions" })).not.toBeInTheDocument()
   })
 
+  it("offers desktop search in place without taking focus on mount", () => {
+    const { props } = renderSearch({ persistent: true })
+    const search = screen.getByPlaceholderText("Search chats")
+    expect(search).not.toHaveFocus()
+    fireEvent.change(search, { target: { value: "window" } })
+    expect(props.onSearchQueryChange).toHaveBeenCalledWith("window")
+    fireEvent.blur(search)
+    expect(props.onDismiss).not.toHaveBeenCalled()
+  })
+
   it("reports what is typed and whether a search is loading", () => {
     const { props, rerender } = renderSearch()
 

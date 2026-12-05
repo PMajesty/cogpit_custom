@@ -1239,7 +1239,7 @@ function walkCodexRecords(
     }
 
     if (payload.type === "message" && payload.role === "assistant") {
-      appendAssistantText(current, extractMessageText(payload, "output_text"), timestamp)
+      appendAssistantText(current, extractMessageText(payload, "output_text"), timestamp, payload.phase === "commentary")
       continue
     }
 

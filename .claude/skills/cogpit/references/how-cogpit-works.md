@@ -83,7 +83,7 @@ source checkout for the local setup and its limits.
   integrations such as GitHub pull requests, ClickUp, Vercel and Cloudflare.
   Select terminal text and use Copy selection, Ctrl+C on Windows or Linux,
   or Cmd+C on macOS. Ctrl+C still interrupts a process when no text is selected.
-- On desktop, **New chat** in the project sidebar opens a general chat. Its arrow opens folder and recent-chat choices. **Search chats** opens the sidebar search field. Project folders can be collapsed or expanded together.
+- On desktop, the **+** button in the project sidebar opens a general chat. Its arrow opens folder and recent-chat choices. Type in **Search chats** to filter the sidebar. Project folders can be collapsed or expanded together.
 - The desktop rail labels the workspace panels. Dragging its divider remembers the split. Hiding Files in the same project keeps the open editor and its unsaved text. In Files, Enter in a filter opens the first matching file, and Escape clears the filter. Settings opens directly from the rail or Ctrl+, on Windows and remembers the last section. Agent accounts lists the profiles on this machine.
 - Search in the sidebar and in a
   project’s dashboard filters session names immediately.

@@ -107,6 +107,18 @@ const EMPTY_PLAN: FoldPlan = {
   hiddenToolCalls: 0,
 }
 
+/** Untagged transcripts keep their historical last-text fallback. */
+export function finalTextIndex(blocks: TurnContentBlock[]): number {
+  return blocks.findLastIndex(block => block.kind === "text" && !block.commentary)
+}
+
+export function workSectionStart(blocks: TurnContentBlock[], index: number): number {
+  for (let i = index - 1; i >= 0; i--) {
+    if (blocks[i].kind === "queued_prompt") return i + 1
+  }
+  return 0
+}
+
 export function planTurnFold(
   blocks: TurnContentBlock[],
   phase: "working" | "settled" = "settled",
@@ -117,26 +129,18 @@ export function planTurnFold(
 
   // Without work there is nothing to fold: a run of text blocks is one long
   // answer, not commentary wrapped around tool calls.
-  if (!blocks.some((block) => WORK_KINDS.has(block.kind))) return EMPTY_PLAN
+  const hasCommentary = blocks.some(block => block.kind === "text" && block.commentary)
+  if (!hasCommentary && !blocks.some(block => WORK_KINDS.has(block.kind))) return EMPTY_PLAN
 
-  let terminalTextIndex = -1
-  if (phase === "settled") {
-    for (let i = blocks.length - 1; i >= 0; i--) {
-      if (blocks[i].kind === "text") {
-        terminalTextIndex = i
-        break
-      }
-    }
-    // An interrupted turn has no final answer to leave visible.
-    if (terminalTextIndex === -1) return EMPTY_PLAN
-  }
+  const terminalTextIndex = finalTextIndex(blocks)
+  if (phase === "settled" && terminalTextIndex === -1 && !hasCommentary) return EMPTY_PLAN
 
   const openPromptIndex = findOpenPromptIndex(blocks, openQuestionId)
   const foldedIndices: number[] = []
   let hiddenToolCalls = 0
 
   for (let i = 0; i < blocks.length; i++) {
-    if (i === terminalTextIndex || i === openPromptIndex) continue
+    if ((phase === "settled" && i === terminalTextIndex) || i === openPromptIndex) continue
     const block = blocks[i]
     if (PINNED_KINDS.has(block.kind) || holdsStandaloneCall(block)) continue
 

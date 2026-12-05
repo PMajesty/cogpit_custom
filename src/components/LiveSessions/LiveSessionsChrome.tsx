@@ -1,4 +1,4 @@
-import type { ReactNode } from "react"
+import { useRef, type ReactNode } from "react"
 import { Activity, AlertTriangle, Archive, Check, FolderSearch, Layers, ListFilter, ListTree, LoaderCircle, Plus, RefreshCw, Search, X } from "lucide-react"
 
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/ui/alert"
@@ -27,6 +27,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton"
 
 interface SessionSearchFieldProps {
+  persistent?: boolean
   searchQuery: string
   searchLoading: boolean
   onSearchQueryChange: (query: string) => void
@@ -38,42 +39,48 @@ interface SessionSearchFieldProps {
 
 /** The list's filter, shown only while the user is searching. */
 export function SessionSearchField({
+  persistent = false,
   searchQuery,
   searchLoading,
   onSearchQueryChange,
   onClose,
   onDismiss,
 }: SessionSearchFieldProps) {
+  const inputRef = useRef<HTMLInputElement>(null)
   return (
     <div
-      className="shrink-0 px-2 pb-2"
+      className={persistent ? "min-w-0 flex-1" : "shrink-0 px-2 pb-2"}
       onBlur={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget) && !searchQuery.trim()) onDismiss()
+        if (!persistent && !event.currentTarget.contains(event.relatedTarget) && !searchQuery.trim()) onDismiss()
       }}
     >
       <InputGroup>
         <InputGroupInput
+          ref={inputRef}
           type="search"
-          autoFocus
+          autoFocus={!persistent}
           value={searchQuery}
           onChange={(event) => onSearchQueryChange(event.target.value)}
           onKeyDown={(event) => { if (event.key === "Escape") onClose() }}
-          placeholder="Search sessions or PRs"
+          placeholder={persistent ? "Search chats" : "Search sessions or PRs"}
           aria-label="Search sessions by project, branch, title, prompt, PR number, or PR URL"
           aria-busy={searchLoading}
         />
         <InputGroupAddon align="inline-start">
           {searchLoading ? <LoaderCircle className="animate-spin" /> : <Search />}
         </InputGroupAddon>
-        <InputGroupAddon align="inline-end">
+        {(!persistent || searchQuery) && <InputGroupAddon align="inline-end">
           <InputGroupButton
             size="icon-xs"
-            onClick={onClose}
-            aria-label="Close session search"
+            onClick={() => {
+              onClose()
+              if (persistent) inputRef.current?.focus()
+            }}
+            aria-label={persistent ? "Clear session search" : "Close session search"}
           >
             <X data-icon="inline-start" />
           </InputGroupButton>
-        </InputGroupAddon>
+        </InputGroupAddon>}
       </InputGroup>
     </div>
   )

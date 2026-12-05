@@ -98,7 +98,9 @@ describe("NewSessionButton across every project", () => {
   it("starts a general chat with the primary desktop button and keeps folder choices in the menu", () => {
     const onGeneralChat = vi.fn()
     const props = renderButton({ quickStart: true, recentChats: [], onGeneralChat })
-    fireEvent.click(screen.getByRole("button", { name: "New chat" }))
+    const newChat = screen.getByRole("button", { name: "New chat" })
+    expect(newChat.textContent).toBe("")
+    fireEvent.click(newChat)
     expect(onGeneralChat).toHaveBeenCalledOnce()
     expect(props.onPickerOpenChange).not.toHaveBeenCalled()
     expect(screen.getByRole("button", { name: "New chat menu" })).toHaveAttribute("title", "More chat options")

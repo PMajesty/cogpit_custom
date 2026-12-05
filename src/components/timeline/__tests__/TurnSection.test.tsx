@@ -165,6 +165,28 @@ describe("TurnSection work disclosure", () => {
     }
   })
 
+  it("keeps each follow-up ahead of its own work while commentary streams", () => {
+    const steered: Turn = { ...turn, contentBlocks: [
+      { kind: "text", text: ["Initial progress"], commentary: true },
+      { kind: "queued_prompt", content: "Check the VM", timestamp: "2026-08-19T12:05:00Z" },
+      { kind: "text", text: ["Checking the window"], commentary: true },
+    ] }
+    const { rerender } = render(<TurnSection turn={steered} index={0} turnKey="turn" isLast />, { wrapper })
+    const prompt = screen.getByText("Check the VM")
+    const work = screen.getByRole("button", { name: /working for/i })
+    expect(prompt.compareDocumentPosition(work) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(screen.queryByText("Checking the window")).toBeNull()
+    fireEvent.click(work)
+    expect(screen.getByText("Checking the window")).toBeVisible()
+    expect(screen.queryByText("Initial progress")).toBeNull()
+    fireEvent.click(work)
+    rerender(<TurnSection turn={{ ...steered, contentBlocks: [
+      ...steered.contentBlocks, { kind: "text", text: ["The VM closed"] },
+    ] }} index={0} turnKey="turn" isLast />)
+    expect(screen.getByText("The VM closed")).toBeVisible()
+    expect(screen.queryByText("Checking the window")).toBeNull()
+  })
+
   it("keeps the latest answer visible without automatically expanding tool history", () => {
     render(<TurnSection turn={turn} index={0} turnKey="turn" isLast={true} />, { wrapper })
 
