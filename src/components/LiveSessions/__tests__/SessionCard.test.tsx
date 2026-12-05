@@ -248,7 +248,9 @@ describe("SessionCard in a crew", () => {
     renderCard({ lastActivityAt: minutesAgo(90), agentStatus: "completed" }, { crew: crew(false, onToggle) })
 
     const line = screen.getByRole("button", { name: "Show crew: Crew of 4, 1 need you, 1 working" })
-    expect(line).toHaveTextContent("Crew· 4· 1 need you· 1 working")
+    expect(line).toHaveAttribute("title", "Crew of 4, 1 need you, 1 working")
+    expect(line.querySelector('[title="1 working"] svg')).toBeInTheDocument()
+    expect(line.querySelector('[title="1 need you"] svg')).toBeInTheDocument()
     expect(document.querySelector("[data-status-dot]")).toHaveAttribute("data-status-dot", "attention")
     expect(document.querySelector("[data-crew-activity]")).toHaveTextContent("crew active now")
     expect(document.querySelector("[data-crew-member]")).toBeNull()

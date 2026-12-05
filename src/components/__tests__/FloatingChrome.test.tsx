@@ -261,6 +261,10 @@ describe("FloatingChrome", () => {
     expect(titleRow).toHaveClass("electron-drag", "window-inset-end")
     // Broad no-drag wrappers erase the empty space around actual controls.
     expect(titleRow?.querySelector(".electron-no-drag")).toBeNull()
+    // The title text itself accepts native drags. Only its menu chevron uses
+    // a client hit target in the Electron window.
+    expect(sessionTitle().querySelector("span[title]")).toBeNull()
+    expect(titleRow?.querySelector("span[title]")).toBeInTheDocument()
     expect(strip?.parentElement).toBe(titleRow?.parentElement)
     expect(strip?.compareDocumentPosition(titleRow as Node))
       .toBe(Node.DOCUMENT_POSITION_FOLLOWING)

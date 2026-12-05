@@ -7,7 +7,8 @@ import { ALL_CAPABILITIES } from "../../../shared/contracts/identity"
 import { makeProviderUpdateInfo } from "@/__tests__/fixtures"
 import type { ProviderUpdateInfo } from "@/lib/providerUpdates"
 
-const mocks = vi.hoisted(() => ({ useProviderUpdates: vi.fn(), toastSuccess: vi.fn() }))
+const mocks = vi.hoisted(() => ({ useProviderUpdates: vi.fn(), authFetch: vi.fn(), toastSuccess: vi.fn() }))
+vi.mock("@/lib/auth", async importOriginal => ({ ...await importOriginal<typeof import("@/lib/auth")>(), authFetch: mocks.authFetch }))
 vi.mock("@/hooks/useProviderUpdates", () => ({ useProviderUpdates: mocks.useProviderUpdates }))
 vi.mock("sonner", () => ({ toast: { success: mocks.toastSuccess } }))
 
@@ -57,9 +58,31 @@ describe("UpdatesMenu", () => {
     delete window.electronUpdater
   })
 
-  it("renders nothing when every CLI is current and Cogpit has nothing waiting", async () => {
-    const { container } = await renderMenu()
-    expect(container).toBeEmptyDOMElement()
+  it("keeps installed release notes available when there are no pending updates", async () => {
+    const user = userEvent.setup()
+    mocks.useProviderUpdates.mockReturnValue(hookValue({ providers: [makeProviderUpdateInfo({ provider: "codex", status: "current", currentVersion: "1.0.0", latestVersion: "1.0.0" })] }))
+    mocks.authFetch.mockResolvedValue({ ok: true, json: async () => ({ body: "## Improvements\n\nBetter scrolling." }) })
+    await renderMenu()
+    await openMenu(user, "Updates")
+    await user.click(screen.getByRole("button", { name: "Changelog" }))
+    expect(await screen.findByText("Better scrolling.")).toBeVisible()
+    expect(screen.getByRole("link", { name: "Open this release on GitHub" })).toHaveAttribute("href", "https://github.com/openai/codex/releases/tag/rust-v1.0.0")
+  })
+
+  it("offers a skipped version manually and shows the installed and latest notes separately", async () => {
+    const user = userEvent.setup()
+    const update = vi.fn()
+    const info = makeProviderUpdateInfo({ provider: "codex", displayName: "Codex", currentVersion: "1.0.0", latestVersion: "1.1.0" })
+    mocks.useProviderUpdates.mockReturnValue(hookValue({ providers: [info], update }))
+    mocks.authFetch.mockResolvedValue({ ok: false })
+    await renderMenu()
+    await openMenu(user, "Updates")
+    await user.click(screen.getByRole("button", { name: "Changelog" }))
+    await user.click(screen.getByRole("button", { name: "Installed · 1.0.0" }))
+    expect(await screen.findByText(/couldn’t be loaded/)).toBeVisible()
+    expect(screen.getByRole("link", { name: "Open this release on GitHub" })).toHaveAttribute("href", expect.stringContaining("rust-v1.0.0"))
+    await user.click(screen.getByRole("button", { name: "Update Codex" }))
+    expect(update).toHaveBeenCalledWith("codex", "1.1.0")
   })
 
   it("offers a one-click update for a recognised CLI install", async () => {
@@ -158,7 +181,7 @@ describe("UpdatesMenu", () => {
 
     expect(mocks.toastSuccess).toHaveBeenCalledWith("Codex updated to 0.149.0.", expect.anything())
     expect(clearOutcome).toHaveBeenCalled()
-    expect(container).toBeEmptyDOMElement()
+    expect(container).toHaveTextContent("Updates")
   })
 
   it("restarts into a downloaded Cogpit update", async () => {
@@ -202,6 +225,6 @@ describe("UpdatesMenu", () => {
 
     const { container } = await renderMenu()
 
-    expect(container).toBeEmptyDOMElement()
+    expect(container).toHaveTextContent("Updates")
   })
 })

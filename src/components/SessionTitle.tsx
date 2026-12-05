@@ -109,28 +109,29 @@ export const SessionTitle = memo(function SessionTitle({
   }
 
   return (
-    <div className="flex h-7 min-w-0 items-center">
+    <div className="relative flex h-7 min-w-0 items-center gap-1.5 pl-2 text-sm text-foreground">
+      {isLive && <LiveIndicator className="size-1.5" aria-label="Session is live" />}
+      {copied ? (
+        <span className="flex items-center gap-1.5 text-success">
+          <Check className="size-3" /> Copied
+        </span>
+      ) : (
+        <>
+          {projectLabel && <span className="max-w-36 shrink-0 truncate text-muted-foreground" title={session.cwd}>{projectLabel}</span>}
+          {projectLabel && <span className="shrink-0 text-muted-foreground/50" aria-hidden="true">/</span>}
+          <span className="min-w-0 truncate font-medium" title={title}>{title}</span>
+        </>
+      )}
       <DropdownMenu>
         <DropdownMenuTrigger
           render={<button
             type="button"
-            className="flex h-7 min-w-0 max-w-full items-center gap-1.5 rounded-md px-2 text-sm text-foreground outline-none transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring data-popup-open:bg-accent"
+            className="session-menu-button flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring data-popup-open:bg-accent"
+            title="Session menu"
             aria-label={`${projectLabel ? `${projectLabel} / ` : ""}${title}. Session menu`}
           />}
         >
-          {isLive && <LiveIndicator className="size-1.5" aria-label="Session is live" />}
-          {copied ? (
-            <span className="flex items-center gap-1.5 text-success">
-              <Check className="size-3" /> Copied
-            </span>
-          ) : (
-            <>
-              {projectLabel && <span className="max-w-36 shrink-0 truncate text-muted-foreground" title={session.cwd}>{projectLabel}</span>}
-              {projectLabel && <span className="shrink-0 text-muted-foreground/50" aria-hidden="true">/</span>}
-              <span className="min-w-0 truncate font-medium" title={title}>{title}</span>
-            </>
-          )}
-          <ChevronDown className="size-3 shrink-0 text-muted-foreground" aria-hidden="true" />
+          <ChevronDown className="size-3.5" aria-hidden="true" />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" sideOffset={6} className="w-80">
           <SessionDetails

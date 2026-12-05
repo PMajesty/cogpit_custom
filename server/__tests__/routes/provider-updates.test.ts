@@ -116,14 +116,14 @@ describe("POST /api/provider-updates/run", () => {
 
   it("runs the update for a known provider", async () => {
     const { res, json } = await post({ provider: "claude" })
-    expect(mockRunProviderUpdate).toHaveBeenCalledWith("claude")
+    expect(mockRunProviderUpdate).toHaveBeenCalledWith("claude", undefined)
     expect(res.statusCode).toBe(200)
     expect(json().status).toBe("succeeded")
   })
 
   it("accepts Copilot as a known provider", async () => {
     const { res } = await post({ provider: "copilot" })
-    expect(mockRunProviderUpdate).toHaveBeenCalledWith("copilot")
+    expect(mockRunProviderUpdate).toHaveBeenCalledWith("copilot", undefined)
     expect(res.statusCode).toBe(200)
   })
 

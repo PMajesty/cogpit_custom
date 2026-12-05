@@ -48,14 +48,14 @@ export function CodexProjectList({ data, sessions, onNewFolder, onGeneralChat, c
       {data.projects.map((project) => {
         const items = groups.get(project.path) ?? []
         const open = items.length > 0 && !closed.includes(project.path)
-        return <div key={project.path}>
+        return <div key={project.path} className="[--chevron-center:0.875rem]">
           <div className="group flex items-center">
-            <button type="button" className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm enabled:hover:bg-accent" disabled={items.length === 0} title={project.path} aria-expanded={items.length ? open : undefined} onClick={() => setClosed(open ? [...closed, project.path] : closed.filter((path) => path !== project.path))}>
-              <ChevronRight className={`size-3 shrink-0 motion-safe:transition-transform ${items.length ? "" : "invisible"} ${open ? "rotate-90" : ""}`} /><Folder className="size-4 shrink-0 text-muted-foreground" /><span className="truncate">{project.label}</span><span className="ml-auto text-xs text-muted-foreground">{items.length || ""}</span>
+            <button type="button" className="flex min-w-0 flex-1 items-center gap-2 rounded-md py-1.5 pr-2 pl-[calc(var(--chevron-center)-0.375rem)] text-left text-sm enabled:hover:bg-accent" disabled={items.length === 0} title={project.path} aria-expanded={items.length ? open : undefined} onClick={() => setClosed(open ? [...closed, project.path] : closed.filter((path) => path !== project.path))}>
+              <ChevronRight data-project-chevron className={`size-3 shrink-0 motion-safe:transition-transform ${items.length ? "" : "invisible"} ${open ? "rotate-90" : ""}`} /><Folder className="size-4 shrink-0 text-muted-foreground" /><span className="truncate">{project.label}</span><span className="ml-auto text-xs text-muted-foreground">{items.length || ""}</span>
             </button>
             {onNewFolder && <Button variant="ghost" size="icon-sm" title={`New chat in ${project.label}`} aria-label={`New chat in ${project.label}`} onClick={() => onNewFolder(project.path)}><Plus className="size-3" /></Button>}
           </div>
-          {open && items.length > 0 && <div className="ml-4 border-l pl-1">{list(items)}</div>}
+          {open && items.length > 0 && <div data-project-guide className="ml-[calc(var(--chevron-center)-0.5px)] border-l border-sidebar-foreground/15 pl-1.5">{list(items)}</div>}
         </div>
       })}
     </section>

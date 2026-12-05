@@ -96,6 +96,32 @@ html.electron .drag-strip {
   -webkit-app-region: drag;
 }
 
+/* A single native caption spans the gaps between panes as well as the panes
+   themselves. It sits behind the controls so their own hit targets win. */
+.workspace-caption {
+  display: none;
+}
+html.electron .workspace-caption {
+  display: block;
+  position: absolute;
+  inset: 0 0 auto;
+  height: 40px;
+  pointer-events: none;
+  -webkit-app-region: drag;
+}
+html.electron-win .workspace-caption {
+  width: env(titlebar-area-width, calc(100% - 138px));
+  height: var(--window-caption-height);
+}
+.session-menu-button::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+html.electron .session-menu-button::before {
+  content: none;
+}
+
 /* Native window control insets — only in Electron where the title bar is
    hidden. src/theme-bootstrap.ts sets "electron"/"electron-win" on <html>
    from the user agent. */

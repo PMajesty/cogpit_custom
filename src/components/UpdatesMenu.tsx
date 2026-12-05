@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react"
-import { ArrowUpCircle, Download, Loader2, RotateCw } from "lucide-react"
+import { ArrowUpCircle, Download, ExternalLink, Loader2, RotateCw } from "lucide-react"
 import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
@@ -9,6 +9,11 @@ import { useProviderUpdates } from "@/hooks/useProviderUpdates"
 import { useCan } from "@/hooks/useCapability"
 import type { ProviderUpdateInfo } from "@/lib/providerUpdates"
 import { cn } from "@/lib/utils"
+import { allDescriptors, descriptorFor } from "@/lib/agents"
+import { refreshAgentAvailability } from "@/lib/agents/availability"
+import { ProviderReleaseNotes } from "./ProviderReleaseNotes"
+
+const documented = allDescriptors().filter(agent => agent.cli.releaseNotes)
 
 function versionChange(info: ProviderUpdateInfo): string {
   const from = info.currentVersion ? `v${info.currentVersion}` : "an older build"
@@ -39,9 +44,8 @@ interface UpdatesMenuProps {
 }
 
 /**
- * Every update the app knows about behind one button: an installed Cogpit
- * waiting for a restart, and agent CLIs that are behind their release. With
- * nothing to do there is no button.
+ * Desktop and CLI updates share one entry point. Release notes remain
+ * available after a version has been installed or dismissed.
  *
  * The CLIs belong to the host, so only someone who may change its config is
  * offered their updates.
@@ -49,10 +53,21 @@ interface UpdatesMenuProps {
 export function UpdatesMenu({ side = "left", className }: UpdatesMenuProps) {
   const can = useCan()
   const { update: cogpit, restarting, install } = useCogpitUpdate()
-  const { pending, updating, outcome, update, dismiss, clearOutcome } = useProviderUpdates()
+  const { providers: inventory, pending, updating, outcome, update, dismiss, clearOutcome } = useProviderUpdates()
   const [open, setOpen] = useState(false)
-  const providers = can("configWrite") ? pending : []
-  const failure = outcome?.status === "failed" ? outcome : null
+  const [checking, setChecking] = useState(false)
+  const [checkMessage, setCheckMessage] = useState("")
+  const owner = can("configWrite")
+  const providers = owner ? pending : []
+  const failure = outcome && outcome.status !== "succeeded" ? outcome : null
+
+  async function check() {
+    setChecking(true)
+    setCheckMessage("")
+    const ok = await refreshAgentAvailability(true)
+    setCheckMessage(ok ? "Version check finished." : "Couldn’t reach this machine. Try again.")
+    setChecking(false)
+  }
 
   useEffect(() => {
     if (outcome?.status !== "succeeded") return
@@ -62,10 +77,10 @@ export function UpdatesMenu({ side = "left", className }: UpdatesMenuProps) {
 
   const cogpitWaiting = cogpit.status === "ready" || cogpit.status === "failed"
   const count = providers.length + (cogpitWaiting ? 1 : 0) + (failure ? 1 : 0)
-  if (count === 0) return null
+  if (!owner && count === 0) return null
 
   const urgent = cogpit.status === "failed" || failure !== null
-  const label = count === 1 ? "1 update" : `${count} updates`
+  const label = count === 0 ? "Updates" : count === 1 ? "1 update" : `${count} updates`
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -77,20 +92,25 @@ export function UpdatesMenu({ side = "left", className }: UpdatesMenuProps) {
             size="icon-sm"
             aria-label={label}
             title={label}
-            className={cn("relative rounded-md data-popup-open:bg-accent", className)}
+            className={cn("relative rounded-md data-popup-open:bg-accent", side === "left" && "h-10 w-full flex-col gap-1 text-[11px] leading-3", className)}
           />
         )}
       >
         {updating ? <Loader2 data-icon="inline-start" className="animate-spin" /> : <ArrowUpCircle data-icon="inline-start" />}
-        <span
+        {side === "left" && <span>Updates</span>}
+        {count > 0 && <span
           aria-hidden
           className={cn("absolute right-1 top-1 size-1.5 rounded-full", urgent ? "bg-destructive" : "bg-info")}
-        />
+        />}
       </PopoverTrigger>
-      <PopoverContent side={side} align="end" className="w-80 p-0">
-        <div className="border-b px-3 py-2 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
-          Updates
+      <PopoverContent side={side} align="end" aria-label="Updates" className="max-h-[min(42rem,var(--available-height))] w-[28rem] max-w-[calc(100vw-1rem)] overflow-y-auto p-0">
+        <div className="flex items-center justify-between border-b px-3 py-2">
+          <span className="text-sm font-semibold">Updates</span>
+          {owner && <Button variant="ghost" size="xs" disabled={checking || updating !== null} onClick={() => void check()}>
+            <RotateCw className={cn("size-3.5", checking && "animate-spin")} />{checking ? "Checking…" : "Check now"}
+          </Button>}
         </div>
+        {checkMessage && <p role="status" className="px-3 pt-2 text-xs text-muted-foreground">{checkMessage}</p>}
         <ul className="flex flex-col divide-y">
           {cogpit.status === "ready" && (
             <UpdateRow
@@ -125,12 +145,32 @@ export function UpdatesMenu({ side = "left", className }: UpdatesMenuProps) {
           )}
 
           {failure && (
-            <UpdateRow tone="destructive" title="Update did not complete" detail={failure.message}>
+            <UpdateRow tone={failure.status === "failed" ? "destructive" : undefined} title={failure.status === "failed" ? "Update did not complete" : "Version unchanged"} detail={failure.message}>
+              {failure.output && <details className="min-w-0 text-xs"><summary className="cursor-pointer">Details</summary><pre className="max-h-28 overflow-auto whitespace-pre-wrap break-all">{failure.output}</pre></details>}
               <Button variant="ghost" size="xs" onClick={clearOutcome}>Dismiss</Button>
             </UpdateRow>
           )}
 
-          {providers.map((info) => (
+          {owner && documented.map(agent => {
+            const info = inventory?.find(entry => entry.provider === agent.kind) ?? providers.find(entry => entry.provider === agent.kind)
+            const behind = info?.status === "behind"
+            const detail = !info ? "Version information unavailable." : !info.installed ? "Not installed on this machine."
+              : behind ? `Installed ${info.currentVersion} · Latest ${info.latestVersion}`
+              : info.status === "current" ? `Installed ${info.currentVersion} · Up to date`
+              : `Installed ${info.currentVersion ?? "version unknown"} · Latest version unavailable`
+            return <li key={agent.kind} className="flex flex-col gap-2 px-3 py-3">
+              <div className="flex items-center gap-2">
+                <div className="min-w-0 flex-1"><p className="text-sm font-medium">{agent.displayName} CLI</p><p className="text-xs text-muted-foreground">{detail}</p></div>
+                {behind && info.updateCommand && <Button size="xs" variant="outline" aria-label={`Update ${agent.displayName}`} disabled={updating !== null}
+                  onClick={() => void update(agent.kind, info.latestVersion ?? undefined)}>{updating === agent.kind ? "Updating…" : `Update to ${info.latestVersion}`}</Button>}
+              </div>
+              {behind && !info.updateCommand && <p className="text-xs text-muted-foreground">Cogpit couldn’t identify the installer for this copy.</p>}
+              <ProviderReleaseNotes provider={agent.kind} installed={info?.currentVersion} latest={info?.latestVersion} />
+              {behind && providers.some(entry => entry.provider === agent.kind) && <button type="button" disabled={updating !== null} onClick={() => dismiss(info)}
+                className="self-start rounded-sm text-xs text-muted-foreground hover:underline">Skip this version</button>}
+            </li>
+          })}
+          {providers.filter(info => !descriptorFor(info.provider).cli.releaseNotes).map((info) => (
             <UpdateRow
               key={info.provider}
               title={`${info.displayName} ${versionChange(info)}`}
@@ -163,6 +203,8 @@ export function UpdatesMenu({ side = "left", className }: UpdatesMenuProps) {
             </UpdateRow>
           ))}
         </ul>
+        <a href="https://github.com/gentritbiba/cogpit/releases" target="_blank" rel="noopener noreferrer"
+          className="flex items-center gap-1.5 border-t px-3 py-2 text-xs text-muted-foreground hover:text-foreground">Cogpit release notes <ExternalLink className="size-3" /></a>
       </PopoverContent>
     </Popover>
   )

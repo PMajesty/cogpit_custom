@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button"
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { ScrollArea } from "@/components/ui/scroll-area"
+import { bindChatScrollArea } from "@/lib/chatWheel"
 import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
 import { useCrewChat } from "@/hooks/useCrewChat"
@@ -61,7 +62,7 @@ export function CrewChat({ rootId, kinds = NO_KINDS, active = true }: { rootId: 
         </FieldGroup>}
         <p className="pb-1 text-xs text-muted-foreground">Listening sends short notices while an agent works. @mentions send the full message, even when listening is off.</p>
       </details>
-      <ScrollArea className="min-h-0 flex-1" onScrollCapture={(event) => {
+      <ScrollArea ref={bindChatScrollArea} className="min-h-0 flex-1" onScrollCapture={(event) => {
         const viewport = event.target as HTMLElement
         follow.current = viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight < 80
       }}>

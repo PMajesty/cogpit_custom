@@ -111,7 +111,7 @@ function LibraryBrowser({ context, active, views, closePanel }: Pick<WorkspacePa
 
   return (
     <aside aria-label="Library" data-testid="library-panel" className="flex size-full min-h-0 flex-col bg-canvas">
-      <div className="flex h-10 shrink-0 items-center gap-2 px-3">
+      <div className="electron-drag flex h-10 shrink-0 items-center gap-2 px-3">
         <Library aria-hidden="true" className="size-4 text-muted-foreground" />
         <h2 className="text-sm font-medium">Library</h2>
         <div className="flex-1" />

@@ -271,6 +271,8 @@ export interface AgentProcessMatch {
  * Cogpit's own dependencies happen to ship a copy of.
  */
 export interface AgentCli {
+  /** Official published release notes for this CLI. */
+  readonly releaseNotes?: { repository: string; tagPrefix: string }
   /** npm package publishing this CLI. */
   readonly packageName: string
   readonly homebrew: AgentHomebrewFormula | null
@@ -896,6 +898,7 @@ const codex: AgentDescriptor = {
   serviceTier: CODEX_SERVICE_TIER,
   cli: {
     packageName: "@openai/codex",
+    releaseNotes: { repository: "openai/codex", tagPrefix: "rust-v" },
     homebrew: { name: "codex", cask: false },
     wingetId: null,
     versionArgs: ["--version"],

@@ -38,6 +38,7 @@ import { AttentionStrip } from "./AttentionStrip"
 import { LiveSessionsFeedback, SessionListOptions, SessionSearchField } from "./LiveSessionsChrome"
 import { SessionCardList, type SessionListSharedProps } from "./SessionCardList"
 import { NativeProjectList, nativeSidebarSessions, useNativeSidebarSnapshot, useChatPins } from "@/lib/agents/nativeNavigation"
+import { bindChatScrollArea } from "@/lib/chatWheel"
 import { ProjectScopePicker } from "./ProjectScopePicker"
 import { NewSessionButton } from "./NewSessionButton"
 import { mergeSessions, projectScopeOptions, scopeSessions } from "./projectScope"
@@ -515,7 +516,7 @@ export const LiveSessions = memo(function LiveSessions({ activeSessionKey, onSel
 
       {FilterControl && <FilterControl />}
 
-      <ScrollArea className="flex-1">
+      <ScrollArea ref={bindChatScrollArea} className="flex-1">
         <div className="flex flex-col gap-4 p-2">
           <LiveSessionsFeedback
             fetchError={pullRequestResults.error ?? fetchError}

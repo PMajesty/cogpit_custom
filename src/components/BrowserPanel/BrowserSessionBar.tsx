@@ -127,7 +127,7 @@ export const BrowserSessionBar = memo(function BrowserSessionBar({
   return (
     <div
       className={cn(
-        "@container/browser-bar flex h-10 shrink-0 items-center gap-2 border-b px-2",
+        "electron-drag @container/browser-bar flex h-10 shrink-0 items-center gap-2 border-b px-2",
         !isHome && "border-amber-500/40 bg-amber-500/10",
       )}
     >

@@ -24,15 +24,16 @@ export type ProviderUpdateOutcome = Pick<
 export interface ProviderUpdatesState {
   /** Outdated providers the user has not dismissed at this version. */
   pending: ProviderUpdateInfo[]
+  providers: readonly ProviderUpdateInfo[] | null
   updating: ProviderUpdateId | null
   outcome: ProviderUpdateOutcome | null
-  update: (provider: ProviderUpdateId) => Promise<void>
+  update: (provider: ProviderUpdateId, version?: string) => Promise<void>
   dismiss: (info: ProviderUpdateInfo) => void
   clearOutcome: () => void
 }
 
 export function useProviderUpdates(): ProviderUpdatesState {
-  const providers = useAgentAvailability() ?? []
+  const providers = useAgentAvailability()
   const [dismissed, setDismissed] = useLocalStorage<string[]>(PROVIDER_UPDATE_DISMISSALS_KEY, [])
   const [updating, setUpdating] = useState<ProviderUpdateId | null>(null)
   const [outcome, setOutcome] = useState<ProviderUpdateOutcome | null>(null)
@@ -44,12 +45,12 @@ export function useProviderUpdates(): ProviderUpdatesState {
     return () => clearInterval(timer)
   }, [])
 
-  const update = useCallback(async (provider: ProviderUpdateId) => {
+  const update = useCallback(async (provider: ProviderUpdateId, version?: string) => {
     setUpdating(provider)
     setOutcome(null)
     const scope = agentAvailabilityScope()
     try {
-      const result = await runProviderUpdate(provider)
+      const result = await runProviderUpdate(provider, version)
       setOutcome(result)
       replaceAgentAvailability(result.info, scope)
     } catch (error) {
@@ -72,7 +73,8 @@ export function useProviderUpdates(): ProviderUpdatesState {
   )
 
   return {
-    pending: pendingProviderUpdates(providers, dismissed),
+    providers,
+    pending: pendingProviderUpdates(providers ?? [], dismissed),
     updating,
     outcome,
     update,

@@ -78,14 +78,14 @@ export function NewSessionButton({
   }
   const direct = quickStart && onGeneralChat
   return (
-    <div className={direct ? "flex shrink-0 items-center rounded-md bg-primary text-primary-foreground" : "contents"}>
-      {direct && <Button type="button" size="sm" disabled={creatingSession} title="Start a chat outside a project"
-        className="rounded-r-none px-3" onClick={onGeneralChat}>
+    <div className={direct ? "flex shrink-0 items-center rounded-md bg-[color-mix(in_srgb,var(--primary)_76%,var(--sidebar))] text-primary-foreground" : "contents"}>
+      {direct && <Button type="button" variant="ghost" size="sm" disabled={creatingSession} title="Start a chat outside a project"
+        className="rounded-r-none px-3 text-inherit hover:bg-primary-foreground/10 hover:text-inherit" onClick={onGeneralChat}>
         <NewIcon creatingSession={creatingSession} />New chat
       </Button>}
       <Popover open={pickerOpen} onOpenChange={onPickerOpenChange}>
         <PopoverTrigger
-          render={<Button type="button" variant="ghost" size="icon-sm" className={direct ? "h-8 w-7 rounded-l-none border-l border-current/20 text-inherit hover:bg-black/10 hover:text-inherit" : "shrink-0"} />}
+          render={<Button type="button" variant="ghost" size="icon-sm" className={direct ? "h-8 w-7 rounded-l-none border-l border-primary-foreground/20 text-inherit hover:bg-primary-foreground/10 hover:text-inherit" : "shrink-0"} />}
           disabled={creatingSession}
           aria-label={recentChats ? "New chat menu" : "New session"}
           title={direct ? "More chat options" : recentChats ? "New chat" : `Start a new session (${shortcutLabel("newSession")})`}

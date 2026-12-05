@@ -1,5 +1,5 @@
 import { useMemo } from "react"
-import { ArrowUp } from "lucide-react"
+import { CornerLeftUp } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { crewSessionTitle } from "@/components/LiveSessions/crew"
 import { useSessionInventoryOptional } from "@/contexts/SessionInventoryContext"
@@ -40,8 +40,8 @@ export function CrewParentPill({ sessionId }: { sessionId: string }) {
       // Gives way before the session's own title: capped, and quicker to shrink.
       className="h-8 min-w-12 max-w-56 shrink-[4] gap-1.5 rounded-lg px-2 text-xs text-muted-foreground hover:text-foreground"
     >
-      <ArrowUp className="size-3 shrink-0" aria-hidden="true" />
-      <span className="shrink-0">Reports to</span>
+      <CornerLeftUp className="size-3.5 shrink-0" aria-hidden="true" />
+      <span className="sr-only">Reports to</span>
       <span className="truncate font-medium text-foreground">{title}</span>
     </Button>
   )

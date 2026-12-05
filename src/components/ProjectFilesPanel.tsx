@@ -623,7 +623,7 @@ export function ProjectFilesPanel({
       aria-label="Project files"
       className="relative flex size-full min-h-0 flex-col bg-canvas"
     >
-      <div className="flex h-10 shrink-0 items-center gap-2 px-3">
+      <div className="electron-drag flex h-10 shrink-0 items-center gap-2 px-3">
         <FolderTree data-icon="inline-start" aria-hidden="true" className="size-4 text-muted-foreground" />
         <h2 className="text-sm font-medium">Project files</h2>
         <span className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground" title={cwd}>

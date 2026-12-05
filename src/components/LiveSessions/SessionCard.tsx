@@ -4,7 +4,7 @@ import {
   ArchiveRestore,
   Pin,
   PinOff,
-  ArrowUp,
+  CornerLeftUp,
   Bot,
   ChevronRight,
   Folder,
@@ -150,13 +150,13 @@ export const SessionCard = memo(function SessionCard({
   const hasTeamToggle = Boolean(teammateCount) && Boolean(onToggleTeammates)
   const hasPullRequests = Boolean(s.matchedPullRequestNumber) || Boolean(s.pullRequests?.length)
   const hasFooter = canResume || hasTeamToggle || hasPullRequests
-  const isCompact = compact && !hasFooter && !crew
+  const isCompact = compact && !hasFooter
   const waiting = waitingForInput || isDeferred
   const working = isRunning && !waiting
 
   const statusBoard = useStatusLinkBoard(s.sessionId)
   // The hover actions take the bottom corner unless a crew or a status line ends the card there.
-  const corner = isCompact ? "inset-y-0" : crew || (statusBoard && !hasFooter) ? "top-1.5" : "bottom-1.5"
+  const corner = isCompact && !crew ? "inset-y-0" : crew || (statusBoard && !hasFooter) ? "top-1.5" : "bottom-1.5"
 
   const { onHoverStart, onHoverEnd } = useHoverPrefetch(
     onPrefetchSession && !isActiveSession
@@ -178,10 +178,10 @@ export const SessionCard = memo(function SessionCard({
       className={cn(
         "group relative flex flex-col rounded-lg transition-colors",
         !compact && "motion-list-item list-row-lazy",
-        isCompact && !lineage && "list-row-lazy [--list-row-size:2rem]",
+        isCompact && !lineage && !crew && "list-row-lazy [--list-row-size:2rem]",
         isActiveSession ? "bg-accent md:shadow-[inset_2px_0_var(--info)]" : "hover:bg-accent/60",
         isArchived && "opacity-60 hover:opacity-100 focus-within:opacity-100",
-        lineage && "ml-2 border-l-2 border-primary/30",
+        lineage && "ml-2 border-l border-sidebar-foreground/15",
       )}
     >
       {lineage && (
@@ -192,8 +192,8 @@ export const SessionCard = memo(function SessionCard({
           aria-label={`Open ${lineage.parentTitle}, which started this session`}
           className="flex min-w-0 items-center gap-1.5 rounded-t-lg px-2.5 pl-6 pt-2 text-left text-[11px] leading-tight outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
         >
-          <ArrowUp className="size-3 shrink-0 text-muted-foreground" aria-hidden="true" />
-          <span className="shrink-0 text-muted-foreground">Reports to</span>
+          <CornerLeftUp className="size-3 shrink-0 text-muted-foreground" aria-hidden="true" />
+          <span className="sr-only">Reports to</span>
           <span className="truncate font-medium text-foreground/90">{lineage.parentTitle}</span>
           {lineage.rootTitle && (
             <span className="truncate text-muted-foreground">· {lineage.rootTitle}</span>
@@ -326,7 +326,7 @@ export const SessionCard = memo(function SessionCard({
         </span>}
       </Tooltip.Trigger>
 
-      {statusBoard && !isCompact && <SessionStatusLine board={statusBoard} />}
+      {statusBoard && (!isCompact || crew) && <SessionStatusLine board={statusBoard} />}
 
       {hasFooter && (
         <div className="flex flex-wrap items-center gap-1.5 px-2.5 pb-2 pl-6">

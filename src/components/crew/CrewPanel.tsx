@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { CrewChat } from "./CrewChat"
+import { CrewStateIcon } from "./CrewStateIcon"
 import { CrewMap, useCrewMapControls } from "./CrewMap"
 import { PendingInputPrompt } from "@/components/PendingInputPrompt"
 import { useSessionNames } from "@/hooks/useSessionNames"
@@ -17,7 +18,7 @@ import type { WorkspacePanelProps } from "@/plugin-api"
 import type { CrewMember, SessionCrew } from "../../../shared/contracts/crew"
 import { shortenModel } from "../../../shared/session/model-names"
 import {
-  CREW_DOT,
+  type CrewCellState,
   crewMemberNames,
   crewRequests,
   crewTally,
@@ -42,8 +43,8 @@ const FILTERS: Array<{ id: Filter; label: string }> = [
 /**
  * The crew of the open session, pinned to its root wherever in the crew the
  * user is: counts by state, the requests it is blocked on one at a time, and
- * its members in the order they were started, showing only working ones
- * until the user picks another filter.
+ * its members in the order they were started. A settled crew opens with its
+ * results visible, and a filter the user picked takes precedence.
  */
 export function CrewPanel({ context, closePanel }: WorkspacePanelProps) {
   const sessionId = context.sessionId
@@ -69,10 +70,10 @@ export function CrewPanel({ context, closePanel }: WorkspacePanelProps) {
   }), [])
   return (
     <aside aria-label="Crew" className="flex size-full min-h-0 flex-col bg-canvas">
-      <div className="flex h-10 shrink-0 items-center gap-2 px-3">
+      <div className="electron-drag flex h-10 shrink-0 items-center gap-2 px-3">
         <Network aria-hidden="true" className="size-4 text-muted-foreground" />
         <h2 className="min-w-0 truncate text-sm font-medium" aria-label={lead ? `Crew for ${nameOf(lead)}` : "Crew"} title={lead ? `Crew for ${nameOf(lead)}` : "Crew"}>
-          Crew{lead && <><span className="font-normal text-muted-foreground"> for </span>{nameOf(lead)}</>}
+          Crew
         </h2>
         <div className="flex-1" />
         <Button variant="ghost" size="icon-sm" onClick={closePanel} aria-label="Close crew">
@@ -129,9 +130,14 @@ function CrewRoll({ crew, hereId, nameOf, onOpen }: CrewSectionProps & { hereId:
   const tally = crewTally(crew)
   const since = crew.members.find((member) => member.parentId !== null)?.startedAt
   return (
-    <section aria-label="Crew summary" className="mx-2 mb-1 rounded-lg border bg-muted/20 px-3 py-2.5">
-      <p className="mb-1 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">Lead chat</p>
-      <div className="flex items-baseline gap-2">
+    <section aria-label="Crew summary" className="mx-3 mb-1 border-b border-border/70 py-2.5">
+      <div className="mb-1 flex items-baseline justify-between gap-2 text-xs text-muted-foreground">
+        <span>Lead chat</span>
+        <span className="tabular-nums" title={since ? `Started ${startedLabel(since)}` : undefined}>
+          {tally.size} {tally.size === 1 ? "worker" : "workers"}
+        </span>
+      </div>
+      <div className="flex items-center">
         {root && (
           <button
             type="button"
@@ -142,17 +148,13 @@ function CrewRoll({ crew, hereId, nameOf, onOpen }: CrewSectionProps & { hereId:
             {nameOf(root)}
           </button>
         )}
-        <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
-          {tally.size} {tally.size === 1 ? "worker" : "workers"}
-          {since ? ` · since ${startedLabel(since)}` : ""}
-        </span>
       </div>
       <div className="mt-2 flex flex-wrap items-center gap-x-3.5 gap-y-1 text-xs text-muted-foreground">
-        {tally.working > 0 && <Count dot={CREW_DOT.working} value={tally.working} label="working" />}
-        {tally.needsYou > 0 && <Count dot={CREW_DOT["needs-you"]} value={tally.needsYou} label={tally.needsYou === 1 ? "needs you" : "need you"} />}
-        {tally.done > 0 && <Count dot={CREW_DOT.done} value={tally.done} label="done" />}
-        {tally.failed > 0 && <Count dot={CREW_DOT.failed} value={tally.failed} label="failed" />}
-        {tally.unreachable > 0 && <Count dot={CREW_DOT.unreachable} value={tally.unreachable} label="away" />}
+        {tally.working > 0 && <Count state="working" value={tally.working} label="working" />}
+        {tally.needsYou > 0 && <Count state="needs-you" value={tally.needsYou} label={tally.needsYou === 1 ? "needs you" : "need you"} />}
+        {tally.done > 0 && <Count state="done" value={tally.done} label="done" />}
+        {tally.failed > 0 && <Count state="failed" value={tally.failed} label="failed" />}
+        {tally.unreachable > 0 && <Count state="unreachable" value={tally.unreachable} label="away" />}
         {tally.unreadResults > 0 && (
           <span className="ml-auto text-warning">
             <span className="font-medium tabular-nums">{tally.unreadResults}</span> {tally.unreadResults === 1 ? "result" : "results"} unread
@@ -163,10 +165,10 @@ function CrewRoll({ crew, hereId, nameOf, onOpen }: CrewSectionProps & { hereId:
   )
 }
 
-function Count({ dot, value, label }: { dot: string; value: number; label: string }) {
+function Count({ state, value, label }: { state: CrewCellState; value: number; label: string }) {
   return (
     <span className="inline-flex items-center gap-1.5">
-      <span className={cn("size-1.5 rounded-full", dot)} aria-hidden="true" />
+      <CrewStateIcon state={state} />
       <span className="font-medium tabular-nums text-foreground">{value}</span> {label}
     </span>
   )
@@ -208,7 +210,7 @@ function NeedsYou({
       </div>
       <div className="flex flex-col gap-1.5">
         <div className="flex items-center gap-2 px-0.5 text-xs">
-          <span className={cn("size-1.5 shrink-0 rounded-full", CREW_DOT["needs-you"])} aria-hidden="true" />
+          <CrewStateIcon state="needs-you" />
           <span className="min-w-0 truncate font-medium text-foreground">{nameOf(member)}</span>
           {member.device && <Badge variant="outline">{member.device.name}</Badge>}
           <span className="ml-auto shrink-0 tabular-nums text-warning">
@@ -256,8 +258,9 @@ function CrewSessions({
   collapsed: ReadonlySet<string>
   onToggle: (sessionId: string) => void
 }) {
-  const [filter, setFilter] = useState<Filter>("working")
+  const [selectedFilter, setFilter] = useState<Filter | null>(null)
   const tree = useMemo(() => crewTree(crew), [crew])
+  const filter = selectedFilter ?? (tree.some(row => memberCellState(row.member) === "working") ? "working" : "all")
   const byId = useMemo(() => new Map(crew.members.map(member => [member.sessionId, member])), [crew])
   const rows = useMemo(() => visibleRows(tree, filter, collapsed), [tree, filter, collapsed])
   const list = useRef<HTMLUListElement>(null)
@@ -304,7 +307,7 @@ function CrewSessions({
               busy={busy}
               name={nameOf(row.member)}
               parent={parent}
-              parentName={owner ? nameOf(owner) : undefined}
+              parentName={owner && row.member.parentId !== crew.rootId ? nameOf(owner) : undefined}
               onOpen={onOpen}
               onMarkRead={onMarkRead}
               onStop={onStop}
@@ -368,7 +371,7 @@ const CrewRow = memo(function CrewRow({
   return (
     <li
       data-crew-row={member.sessionId}
-      className={cn("group/crew relative mb-1 flex flex-wrap items-start rounded-lg border border-border/50", here ? "bg-accent" : "bg-muted/10 hover:bg-accent/60", depth > 0 && "border-l-2 border-l-primary/30")}
+      className={cn("group/crew relative mb-0.5 flex flex-wrap items-start rounded-md", here ? "bg-accent" : "hover:bg-accent/60", depth > 0 && "border-l border-border/70")}
       style={{ marginLeft: depth > 0 ? 6 + (depth - 1) * 14 : 0 }}
     >
       <span className="mt-1.5 flex w-6 shrink-0 justify-center">
@@ -391,7 +394,7 @@ const CrewRow = memo(function CrewRow({
         aria-label={`${name}, ${activity}`}
         className="grid min-w-0 flex-1 grid-cols-[14px_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-0.5 rounded-md px-2 py-1.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
-        <span className={cn("size-1.5 justify-self-center rounded-full", CREW_DOT[state])} aria-hidden="true" />
+        <CrewStateIcon state={state} />
         <span className="flex min-w-0 items-center gap-1.5 text-[12.5px] font-medium">
           <span className="line-clamp-2" title={name}>{name}</span>
           {here && <span className="shrink-0 rounded-full border px-1.5 text-[10.5px] font-normal text-muted-foreground">you are here</span>}

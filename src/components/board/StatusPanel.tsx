@@ -50,7 +50,7 @@ export function StatusPanel({ context, closePanel }: WorkspacePanelProps) {
 
   return (
     <aside aria-label="Status" className="flex size-full min-h-0 flex-col bg-canvas">
-      <div className="flex h-10 shrink-0 items-center gap-1.5 px-3">
+      <div className="electron-drag flex h-10 shrink-0 items-center gap-1.5 px-3">
         <ListChecks aria-hidden="true" className="size-4 text-muted-foreground" />
         <h2 className="mr-1 text-sm font-medium">Status</h2>
         {all.length > 0 && (

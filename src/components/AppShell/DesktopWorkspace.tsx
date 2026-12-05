@@ -396,7 +396,7 @@ export function DesktopWorkspace({
     <ViewPanelProvider shown={activePanel?.id === BUILT_IN_WORKSPACE_PANEL_IDS.library} onReveal={revealViewPanel}>
     <StatusPanelProvider openSessionId={sessionId} onReveal={revealStatusPanel}>
     <div data-workspace-sidebar={sidebarRendered || undefined} className="relative flex min-h-0 flex-1 overflow-hidden">
-      <div aria-hidden className="drag-strip absolute inset-x-0 top-0 z-50 h-1" />
+      <div aria-hidden className="workspace-caption" />
       {sidebarRendered && (
         <div className="view-transition-sidebar w-(--workspace-sidebar-width) shrink-0 border-r bg-sidebar text-sidebar-foreground">
           <PrimarySessionBrowser navigation={navigation} headerActions={hideSidebar} />

@@ -13,7 +13,7 @@ import { fetchProviderUpdates, type ProviderUpdateInfo } from "@/lib/providerUpd
  */
 
 const snapshots = new Map<string, readonly ProviderUpdateInfo[]>()
-const inFlight = new Map<string, Promise<void>>()
+const inFlight = new Map<string, { manual: boolean; request: Promise<boolean> }>()
 const listeners = new Set<() => void>()
 
 /** The device scope availability is kept under; capture it before awaiting work that reports back. */
@@ -26,18 +26,20 @@ function notify(): void {
 }
 
 /** Ask the active machine again; concurrent callers share one request. A failed check keeps the last answer. */
-export function refreshAgentAvailability(): Promise<void> {
+export function refreshAgentAvailability(refresh = false): Promise<boolean> {
   const scope = agentAvailabilityScope()
   const pending = inFlight.get(scope)
-  if (pending) return pending
-  const request = fetchProviderUpdates()
+  if (pending && (!refresh || pending.manual)) return pending.request
+  if (pending) return pending.request.then(() => agentAvailabilityScope() === scope && refreshAgentAvailability(true))
+  const request = fetchProviderUpdates(undefined, refresh)
     .then((next) => {
-      if (agentAvailabilityScope() !== scope) return
+      if (agentAvailabilityScope() !== scope) return false
       snapshots.set(scope, next)
       notify()
-    }, () => undefined)
+      return true
+    }, () => false)
     .finally(() => { inFlight.delete(scope) })
-  inFlight.set(scope, request)
+  inFlight.set(scope, { manual: refresh, request })
   return request
 }
 
