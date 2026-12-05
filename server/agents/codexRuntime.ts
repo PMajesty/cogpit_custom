@@ -947,6 +947,7 @@ async function describeCodexRuntime(): Promise<unknown> {
 export const codexRuntime: AgentRuntime = {
   kind: "codex",
   descriptor,
+  cliUpdated: () => codexAppServer.invalidateVersionCheck(),
   threadControl: createCodexThreadControl(codexAppServer),
   listSkills: listCodexSkills,
 

@@ -1,5 +1,6 @@
 import { AGENT_KINDS } from "../../shared/session/agent-descriptors"
 import { sendJson, withJsonBody, type UseFn } from "../http"
+import { allRuntimes } from "../agents/runtimes"
 import { providerReleaseNotes } from "../lib/providerReleaseNotes"
 import {
   getProviderUpdates,
@@ -53,6 +54,11 @@ export function registerProviderUpdateRoutes(use: UseFn) {
       }
       try {
         const result = await runProviderUpdate(body.provider, typeof body.version === "string" ? body.version : undefined)
+        if (result.status === "succeeded") {
+          for (const runtime of allRuntimes()) {
+            if (runtime.kind === body.provider) runtime.cliUpdated?.()
+          }
+        }
         sendJson(res, result.status === "failed" ? 500 : 200, result)
       } catch (err) {
         sendJson(res, 500, { error: String(err) })

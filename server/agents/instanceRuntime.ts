@@ -155,6 +155,9 @@ export function createInstanceRuntime(instance: ProviderInstance, dataRoot: stri
   }
   return {
     kind: instance.agent, instanceId: instance.id, descriptor,
+    cliUpdated() {
+      if (child?.connected) child.send({ type: "cli-updated" }, () => {})
+    },
     isBusy: () => pending.size > 0 || completions.size > 0 || active.length > 0,
     async start(request: StartSessionRequest) {
       let announced: string | undefined

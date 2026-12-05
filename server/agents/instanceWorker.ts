@@ -58,6 +58,10 @@ function publishSnapshot() {
 const poll = setInterval(publishSnapshot, 300)
 poll.unref()
 process.on("message", (message: unknown) => {
+  if (isRecord(message) && message.type === "cli-updated") {
+    runtime.cliUpdated?.()
+    return
+  }
   if (isRecord(message) && typeof message.id === "number" && message.type === "startup-abort") {
     startups.get(message.id)?.abort(new Error("Session startup cancelled"))
     readiness.get(message.id)?.reject(new Error("Session startup cancelled"))

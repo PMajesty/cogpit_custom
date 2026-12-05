@@ -329,12 +329,13 @@ describe("CodexAppServer transport", () => {
 describe("CodexAppServer version drift", () => {
   const OLD = "cogpit/0.151.0 (Mac OS 26.2.0; arm64)"
 
-  it("reconnects when codex is upgraded under an idle connection", async () => {
+  it.each(["periodic check", "in-app update"])("reconnects an upgraded idle connection after a %s", async (reason) => {
     const readInstalledVersion = vi.fn(async () => "0.152.0")
     const harness = createHarness({ readInstalledVersion })
     const first = await initialize(harness, OLD)
 
-    harness.clock.now += 60_000
+    if (reason === "in-app update") harness.server.invalidateVersionCheck()
+    else harness.clock.now += 60_000
     const restarted = harness.server.start()
     await vi.waitFor(() => expect(harness.children).toHaveLength(2))
     expect(first.kill).toHaveBeenCalledWith("SIGTERM")
@@ -357,6 +358,21 @@ describe("CodexAppServer version drift", () => {
     await expect(harness.server.start()).resolves.toEqual({ userAgent: OLD })
     expect(readInstalledVersion).toHaveBeenCalledTimes(1)
     expect(harness.spawn).toHaveBeenCalledTimes(1)
+  })
+
+  it("keeps a turn that starts while the updated executable is being checked", async () => {
+    let finish!: (version: string) => void
+    const harness = createHarness({ readInstalledVersion: () => new Promise(resolve => { finish = resolve }) })
+    const child = await initialize(harness, OLD)
+    harness.server.invalidateVersionCheck()
+    const checking = harness.server.start()
+    const turn = harness.server.startTurn("thread-1", "Continue this turn")
+    const request = requestFor(child, "turn/start")
+    child.send({ id: request.id, result: { turn: { id: "turn-1", status: "inProgress", items: [] } } })
+    await turn
+    finish("0.152.0")
+    await expect(checking).resolves.toEqual({ userAgent: OLD })
+    expect(child.kill).not.toHaveBeenCalled()
   })
 
   it("probes at most once per interval", async () => {
@@ -382,6 +398,7 @@ describe("CodexAppServer version drift", () => {
     })
     await turn
 
+    harness.server.invalidateVersionCheck()
     harness.clock.now += 60_000
     await harness.server.start()
     expect(readInstalledVersion).not.toHaveBeenCalled()

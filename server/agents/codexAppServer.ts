@@ -199,6 +199,10 @@ export class CodexAppServer {
     this.reportError = options.reportError ?? (() => undefined)
   }
 
+  invalidateVersionCheck(): void {
+    this.lastVersionCheckAt = Number.NEGATIVE_INFINITY
+  }
+
   start(): Promise<InitializeResult> {
     const versionCheck = this.beginVersionCheck()
     if (!versionCheck) return this.connect()
@@ -229,11 +233,16 @@ export class CodexAppServer {
     if (now - this.lastVersionCheckAt < this.versionCheckIntervalMs) return null
     this.lastVersionCheckAt = now
 
+    const child = this.child
     const running = this.runningVersion
     const check = this.readInstalledVersion()
       .catch(() => null)
       .then((installed) => {
         if (installed === null || installed === running) return false
+        if (this.child !== child || this.activeTurnIds.size > 0 || this.pendingRequests.size > 0) {
+          this.invalidateVersionCheck()
+          return false
+        }
         console.warn(
           `Codex was upgraded from ${running} to ${installed}; restarting the app-server.`,
         )

@@ -244,6 +244,8 @@ export interface AgentRuntime {
     prompt: string
   }
   isBusy?(): boolean
+  /** Recheck a replaced CLI at the next idle use of a persistent connection. */
+  cliUpdated?(): void
   readonly instanceId?: string
   readonly kind: AgentKind
   readonly descriptor: AgentDescriptor
