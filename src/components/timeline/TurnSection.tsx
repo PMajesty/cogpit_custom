@@ -221,9 +221,12 @@ const TurnSectionInner = memo(function TurnSectionInner({
     hasEditToolCalls(turn.toolCalls, cwd) ||
     turn.subAgentActivity.some((msg) => hasEditToolCalls(msg.toolCalls, cwd))
 
+  const lastText = finalTextIndex(turn.contentBlocks)
+  const lastPrompt = turn.contentBlocks.findLastIndex(block => block.kind === "queued_prompt")
+  const phase = !isTurnDone && lastPrompt >= 0 && lastText < 0 ? "working" : "settled"
   const foldPlan = useMemo(
-    () => planTurnFold(turn.contentBlocks, !isTurnDone && finalTextIndex(turn.contentBlocks) < 0 ? "working" : "settled", openQuestionId),
-    [isTurnDone, openQuestionId, turn.contentBlocks],
+    () => planTurnFold(turn.contentBlocks, phase, openQuestionId),
+    [phase, openQuestionId, turn.contentBlocks],
   )
   const [workExpanded, setWorkExpanded] = useTimelineState<boolean | undefined>(useDisclosureKey("work"), undefined)
   const [expandedSections, setExpandedSections] = useTimelineState<Record<number, boolean>>(useDisclosureKey("workSections"), {})
@@ -235,7 +238,7 @@ const TurnSectionInner = memo(function TurnSectionInner({
   const contentBlockProps: ContentItemsProps = {
     turnId: turn.id,
     blockIndex,
-    lastTextIndex: finalTextIndex(turn.contentBlocks),
+    lastTextIndex: lastText,
     liveOnCallRow,
     model: turn.model,
     effort: turn.effort,
@@ -250,7 +253,6 @@ const TurnSectionInner = memo(function TurnSectionInner({
   const keyFor = blockKeyer(blockIndex)
   const items: WindowItem[] = []
   const folded = new Set(foldPlan.foldedIndices)
-  const lastPrompt = turn.contentBlocks.findLastIndex(block => block.kind === "queued_prompt")
   let sectionStart = 0
   let pending: TurnContentBlock[] = []
   let hasControl = false
