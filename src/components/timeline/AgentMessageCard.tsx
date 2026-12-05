@@ -15,7 +15,7 @@ import { looksLikeQuestion, stripEnvelopeFraming } from "../../../shared/session
  * neighbouring colours. Lightness and chroma are fixed by the card so the accent
  * keeps its contrast on both the light theme and the pure-black OLED one.
  */
-const ACCENT_HUES = [20, 50, 80, 110, 140, 170, 200, 230, 260, 290, 320, 350]
+const ACCENT_HUES = [20, 50, 80, 110, 140, 170, 248.55, 248.55, 248.55, 290, 320, 350]
 
 /** Stable per-sender hue: the same agent is the same colour session-wide. */
 export function agentAccentHue(sender: string): number {

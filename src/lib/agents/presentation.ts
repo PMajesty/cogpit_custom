@@ -65,7 +65,7 @@ const CONFIG_BADGES: Record<AgentKind, { letter: string; label: string }> = {
 /** A provider's brand color for its mark; null where the brand mark is monochrome. */
 const MARK_COLORS: Record<AgentKind, string | null> = {
   acp: null,
-  antigravity: "#3186FF",
+  antigravity: "var(--info)",
   claude: "#D97757",
   codex: null,
   copilot: null,

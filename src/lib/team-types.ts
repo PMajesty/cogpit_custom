@@ -35,7 +35,7 @@ export function getMemberEffectiveColor(member: TeamMember): string | undefined 
 // ── Member Color Mapping ────────────────────────────────────────────────────
 
 const MEMBER_COLORS: Record<string, string> = {
-  blue: "bg-blue-500",
+  blue: "bg-info",
   green: "bg-green-500",
   yellow: "bg-yellow-500",
   purple: "bg-purple-500",

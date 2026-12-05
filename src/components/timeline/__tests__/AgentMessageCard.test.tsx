@@ -453,7 +453,7 @@ describe("agentAccentHue", () => {
   // is the whole contract. Two windows, two sessions and two app versions have
   // to agree on a sender's colour, and `f(x) === f(x)` holds for `() => 0`.
   it("gives a sender the same hue every time it is computed", () => {
-    expect(agentAccentHue("csp-and-proxy")).toBe(260)
+    expect(agentAccentHue("csp-and-proxy")).toBe(248.55)
     expect(agentAccentHue("payload-batch-2")).toBe(110)
     expect(agentAccentHue("vehicle-batch")).toBe(80)
   })

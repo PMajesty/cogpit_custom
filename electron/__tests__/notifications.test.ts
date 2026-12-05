@@ -42,7 +42,7 @@ vi.mock("electron", () => ({
   },
 }))
 
-const { handleWorkerNotification, startAttentionReporting } = await import("../notifications")
+const { handleWorkerNotification, registerWindowsToastClicks, startAttentionReporting, windowsToastXml } = await import("../notifications")
 
 const NAV = { dirName: "-Users-me-proj", sessionId: "abc-123" }
 const MESSAGE = { type: "notify" as const, title: "Claude Code — proj", body: "Done", nav: NAV }
@@ -84,6 +84,29 @@ afterEach(() => {
 })
 
 describe("handleWorkerNotification", () => {
+  it("recovers a Windows toast click from its saved payload after a cold launch", async () => {
+    setPlatform("win32")
+    const { Notification } = await import("electron")
+    const post = vi.fn()
+    const win = fakeWindow({ isMinimized: () => true })
+    const xml = windowsToastXml({ ...MESSAGE, title: '<title & "name">', body: "A & B", nav: { dirName: "project & 1", sessionId: "a/b" }, historyId: "h-1" })
+    expect(xml).toContain("&lt;title &amp; &quot;name&quot;&gt;")
+    expect(xml).toContain("A &amp; B")
+    const args = /launch="([^"]+)"/.exec(xml)![1].replaceAll("&amp;", "&")
+    const activate = vi.fn()
+    Object.defineProperty(Notification, "handleActivation", { value: activate, configurable: true })
+    try {
+      const ready = registerWindowsToastClicks(() => win as never, post)
+      expect(activate).not.toHaveBeenCalled()
+      ready()
+      activate.mock.calls[0][0]({ type: "click", arguments: args })
+      expect(win.restore).toHaveBeenCalledOnce()
+      expect(win.focus).toHaveBeenCalledOnce()
+      expect(win.webContents.executeJavaScript).toHaveBeenCalledWith(expect.stringContaining("/project%20%26%201/a%2Fb"))
+      expect(post).toHaveBeenCalledWith({ type: "notification-clicked", historyId: "h-1" })
+    } finally { Reflect.deleteProperty(Notification, "handleActivation") }
+  })
+
   it("uses an in-app toast for a requested status update in the focused chat", () => {
     notificationSupported = false
     const viewing = fakeWindow({

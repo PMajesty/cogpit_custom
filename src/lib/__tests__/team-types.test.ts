@@ -3,7 +3,7 @@ import { getMemberColorClass } from "../team-types"
 
 describe("getMemberColorClass", () => {
   it.each<[string | undefined, string]>([
-    ["blue", "bg-blue-500"],
+    ["blue", "bg-info"],
     ["green", "bg-green-500"],
     ["yellow", "bg-yellow-500"],
     ["purple", "bg-purple-500"],

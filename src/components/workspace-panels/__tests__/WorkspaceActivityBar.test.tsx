@@ -60,6 +60,14 @@ const panels: RegisteredWorkspacePanel[] = [
 ]
 
 describe("WorkspaceActivityBar", () => {
+  it("omits ClickUp and Vercel from the desktop rail while keeping other plugin buttons", () => {
+    const installed = ["cogpit.clickup", "cogpit.vercel", "cogpit.github"].map(pluginId => ({ ...panels[0], pluginId, id: pluginId, title: pluginId }))
+    render(<WorkspaceActivityBar panels={installed} context={context} activePanelId={null} onTogglePanel={() => {}} />)
+    expect(screen.queryByRole("button", { name: "cogpit.clickup" })).not.toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "cogpit.vercel" })).not.toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "cogpit.github" })).toBeVisible()
+  })
+
   it("filters unavailable panels and reports the active selection", () => {
     const onTogglePanel = vi.fn()
     const filtered = [

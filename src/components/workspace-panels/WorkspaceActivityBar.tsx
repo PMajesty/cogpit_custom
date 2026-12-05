@@ -97,15 +97,17 @@ export function WorkspaceActivityBar({
   actions = [],
   footer,
 }: WorkspaceActivityBarProps) {
-  const available = availableWorkspacePanels(panels, context)
+  const available = availableWorkspacePanels(panels, context).filter(
+    panel => panel.pluginId !== "cogpit.clickup" && panel.pluginId !== "cogpit.vercel",
+  )
   if (available.length === 0 && actions.length === 0 && !footer) return null
 
   return (
     <aside
       aria-label="Workspace panels"
-      className="window-caption-rail relative flex w-[3.75rem] shrink-0 flex-col pt-[calc(var(--window-caption-height)+4px)] pb-1 text-sidebar-foreground"
+      className="window-caption-rail relative flex w-[3.75rem] shrink-0 flex-col pt-[calc(var(--window-caption-height)+4px)] text-sidebar-foreground"
     >
-      <div className="flex min-h-0 flex-1 flex-col items-center gap-0.5 overflow-x-hidden overflow-y-auto overscroll-contain pb-1">
+      <div className="workspace-rail-scroll flex min-h-0 flex-1 flex-col items-center gap-0.5 overflow-x-hidden overflow-y-auto overscroll-contain pb-1">
         {actions.map((action) => (
           <ActivityBarButton
             key={action.id}
@@ -118,7 +120,7 @@ export function WorkspaceActivityBar({
         ))}
 
         {actions.length > 0 && available.length > 0 && (
-          <div aria-hidden className="my-1 h-px w-5 bg-sidebar-border" />
+          <div aria-hidden className="my-0.5 h-px w-5 bg-sidebar-border" />
         )}
 
         {available.map((panel) => {
@@ -146,7 +148,7 @@ export function WorkspaceActivityBar({
         })}
       </div>
       {footer && (
-        <div className="flex shrink-0 flex-col items-center gap-0.5 border-t border-sidebar-border pt-1 text-muted-foreground">{footer}</div>
+        <div className="flex shrink-0 flex-col items-center gap-0.5 border-t border-sidebar-border py-[5px] text-muted-foreground">{footer}</div>
       )}
     </aside>
   )

@@ -169,6 +169,12 @@ html.electron-win .window-inset-end {
 .window-caption-rail {
   background: linear-gradient(var(--canvas) var(--window-caption-height), var(--sidebar) var(--window-caption-height));
 }
+.workspace-rail-scroll {
+  scrollbar-gutter: stable both-edges;
+}
+.workspace-rail-scroll::-webkit-scrollbar {
+  width: 4px;
+}
 .workspace-rail-tile {
   width: 3.125rem;
   height: 3.125rem;

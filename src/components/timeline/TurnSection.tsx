@@ -442,7 +442,7 @@ function GeneratedPrompt({ source, content, timestamp }: { source: PromptSource;
       </div>
     )
   }
-  return <div className="my-2 rounded-lg border-l-2 border-sky-500/50 bg-sky-500/5 px-3 py-2"><UserMessage content={content} timestamp={timestamp} compact /></div>
+  return <div className="my-2 rounded-lg border-l-2 border-info/50 bg-info/5 px-3 py-2"><UserMessage content={content} timestamp={timestamp} compact /></div>
 }
 
 /**

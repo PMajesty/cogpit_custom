@@ -269,7 +269,7 @@ export function TokenUsageIndicator({ agentKind = DEFAULT_AGENT_KIND, instanceId
       <PopoverTrigger render={<Button type="button" variant="ghost" size="xs"
         aria-label={`Usage${instanceId === "default" ? "" : ` for ${accountLabel}`}${primary?.pct == null ? "" : `, ${primary.text} remaining`}`}
         title={`Usage for ${accountLabel}`}
-        className="h-9 w-9 rounded-md px-0 font-mono text-[10px]" />}>
+        className="size-[3.125rem] rounded-md px-0 font-mono text-[10px]" />}>
         {primary ? primary.pct == null ? primary.text : <UsageRing text={primary.text} used={primary.pct} /> : <Users data-icon="icon" />}
       </PopoverTrigger>
       <PopoverContent side="left" align="end" className="flex min-w-[200px] max-w-72 flex-col gap-2 overflow-auto p-3">

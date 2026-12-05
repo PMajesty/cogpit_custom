@@ -9,6 +9,7 @@ import { installNavigationPolicy } from "./navigationPolicy.ts"
 import {
   ATTENTION_WINDOW_EVENTS,
   handleWorkerNotification,
+  registerWindowsToastClicks,
   startAttentionReporting,
 } from "./notifications.ts"
 import { callRendererHook } from "./rendererHooks.ts"
@@ -20,7 +21,11 @@ import { trackWindowTopEdge } from "./windowFrame.ts"
 
 // Windows routes toasts through this ID; it must match the electron-builder
 // appId or notifications are silently dropped.
-if (process.platform === "win32") app.setAppUserModelId("com.cogpit.app")
+if (process.platform === "win32") {
+  app.setAppUserModelId("com.cogpit.app")
+  // The Start menu shortcut and the COM server must agree across launches.
+  app.setToastActivatorCLSID("{6C4F107A-ADFC-4A03-B55A-F285C6FDFBC5}")
+}
 
 /** The production renderer build, served by the local server. */
 const STATIC_DIR = join(__dirname, "../renderer")
@@ -215,6 +220,10 @@ async function startApp(): Promise<void> {
 
   // Show the window straight away; the server can take seconds to start.
   createWindow()
+  const readyForToastClicks = registerWindowsToastClicks(
+    () => mainWindow ?? createWindow(),
+    reply => serverProcess?.postMessage(reply),
+  )
   // macOS: re-create window when dock icon clicked
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()
@@ -242,6 +251,7 @@ async function startApp(): Promise<void> {
   serverEvent(`ready pid=${serverProcess?.pid} port=${port}`)
   initUpdater()
   if (mainWindow) openApp(mainWindow, appOrigin)
+  readyForToastClicks()
 }
 
 // Anything else that throws during startup would otherwise leave the app
