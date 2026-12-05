@@ -445,7 +445,7 @@ describe("DesktopWorkspace", () => {
 
     expect(await screen.findByTestId("mission-control")).toBeInTheDocument()
     expect(screen.getByRole("button", { name: "Mission Control" })).toHaveAttribute("aria-pressed", "true")
-    expect(screen.getByRole("button", { name: "Mission Control" })).toHaveTextContent("Home")
+    expect(screen.getByRole("button", { name: "Mission Control" })).not.toHaveTextContent("Home")
     expect(screen.queryByRole("button", { name: "Agent files" })).not.toBeInTheDocument()
     expect(screen.queryByRole("button", { name: "Plugins" })).not.toBeInTheDocument()
   })

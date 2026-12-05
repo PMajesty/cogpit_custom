@@ -86,6 +86,7 @@ describe("WorkspaceActivityBar", () => {
     )
 
     expect(screen.queryByRole("button", { name: "Hidden panel" })).not.toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "First panel" })).not.toHaveTextContent("First panel")
     expect(screen.getByRole("button", { name: "First panel" })).toHaveAttribute("aria-pressed", "true")
     fireEvent.click(screen.getByRole("button", { name: "Second panel" }))
     expect(onTogglePanel).toHaveBeenCalledWith("test.second")
@@ -107,7 +108,7 @@ describe("WorkspaceActivityBar", () => {
     )
 
     expect(screen.getByRole("button", { name: "Mission Control" })).toHaveAttribute("aria-pressed", "true")
-    expect(screen.getByRole("button", { name: "Mission Control" })).toHaveTextContent("Mission Control")
+    expect(screen.getByRole("button", { name: "Mission Control" })).not.toHaveTextContent("Mission Control")
     fireEvent.click(screen.getByRole("button", { name: "Config" }))
     expect(openConfig).toHaveBeenCalledOnce()
   })

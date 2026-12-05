@@ -1,5 +1,4 @@
 import { useEffect, useState, type ReactNode } from "react"
-import { BUILT_IN_WORKSPACE_PANEL_IDS as panelIds } from "@/plugins/builtInPanelIds"
 import type { LucideIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
@@ -28,24 +27,14 @@ export interface WorkspaceActivityAction {
   onSelect: () => void
 }
 
-const railLabels: Readonly<Record<string, string>> = {
-  "mission-control": "Home",
-  [panelIds.projectFiles]: "Files",
-  [panelIds.fileChanges]: "Changes",
-  [panelIds.automations]: "Schedule",
-  [panelIds.sessionInfo]: "Details",
-}
-
 function ActivityBarButton({
   title,
-  label,
   icon: Icon,
   active,
   onClick,
   children,
 }: {
   title: string
-  label: string
   icon: LucideIcon
   active: boolean
   onClick: () => void
@@ -53,7 +42,7 @@ function ActivityBarButton({
 }) {
   return (
     <Tooltip>
-      <TooltipTrigger
+      <TooltipTrigger delay={350}
         render={(
           <Button
             type="button"
@@ -65,7 +54,7 @@ function ActivityBarButton({
             className={cn(
               "workspace-rail-tile relative rounded-md",
               active
-                ? "bg-accent text-accent-foreground before:absolute before:inset-y-2 before:-left-0.5 before:w-0.5 before:rounded-full before:bg-info"
+                ? "bg-info/12 text-info hover:bg-info/16 hover:text-info"
                 : "text-muted-foreground hover:text-foreground",
             )}
           />
@@ -75,9 +64,8 @@ function ActivityBarButton({
           <Icon className="size-[18px]" aria-hidden />
           {children}
         </span>
-        <span className="line-clamp-2 max-w-full whitespace-normal wrap-anywhere">{label}</span>
       </TooltipTrigger>
-      <TooltipContent side="left">{title}</TooltipContent>
+      <TooltipContent side="left" sideOffset={14}>{title}</TooltipContent>
     </Tooltip>
   )
 }
@@ -105,14 +93,13 @@ export function WorkspaceActivityBar({
   return (
     <aside
       aria-label="Workspace panels"
-      className="window-caption-rail relative flex w-[3.75rem] shrink-0 flex-col pt-[calc(var(--window-caption-height)+4px)] text-sidebar-foreground"
+      className="window-caption-rail relative flex w-[3.125rem] shrink-0 flex-col pt-[calc(var(--window-caption-height)+4px)] text-sidebar-foreground"
     >
       <div className="workspace-rail-scroll flex min-h-0 flex-1 flex-col items-center gap-0.5 overflow-x-hidden overflow-y-auto overscroll-contain pb-1">
         {actions.map((action) => (
           <ActivityBarButton
             key={action.id}
             title={action.title}
-            label={railLabels[action.id] ?? action.title}
             icon={action.icon}
             active={action.active}
             onClick={action.onSelect}
@@ -131,7 +118,6 @@ export function WorkspaceActivityBar({
             <ActivityBarButton
               key={panel.id}
               title={panel.title}
-              label={railLabels[panel.id] ?? panel.title}
               icon={panel.icon}
               active={active}
               onClick={() => onTogglePanel(panel.id)}
@@ -148,7 +134,7 @@ export function WorkspaceActivityBar({
         })}
       </div>
       {footer && (
-        <div className="flex shrink-0 flex-col items-center gap-0.5 border-t border-sidebar-border py-[5px] text-muted-foreground">{footer}</div>
+        <div className="flex shrink-0 flex-col items-center gap-0.5 py-[5px] text-muted-foreground">{footer}</div>
       )}
     </aside>
   )

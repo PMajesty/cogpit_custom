@@ -1,6 +1,6 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, shell, utilityProcess } from "electron"
 import { execFileSync } from "node:child_process"
-import { readFileSync } from "node:fs"
+import { existsSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import { initUpdater } from "./updater.ts"
 import { appMenuTemplate } from "./appMenu.ts"
@@ -87,12 +87,17 @@ function titleBarOptions(): Electron.BrowserWindowConstructorOptions {
 }
 
 function createWindow(): BrowserWindow {
+  const iconPath = process.platform === "win32"
+    ? (app.isPackaged ? join(process.resourcesPath, "cogpit-gear.ico") : join(__dirname, "../../build/icon.ico"))
+    : undefined
+  const icon = iconPath && existsSync(iconPath) ? iconPath : undefined
   const win = new BrowserWindow({
     width: 1400,
     height: 900,
     minWidth: 800,
     minHeight: 600,
     title: "Cogpit",
+    icon,
     ...titleBarOptions(),
     backgroundColor: "#171717",
     webPreferences: {
@@ -104,6 +109,7 @@ function createWindow(): BrowserWindow {
       backgroundThrottling: true,
     },
   })
+  if (icon) win.setAppDetails({ appId: "com.cogpit.app", appIconPath: icon })
   mainWindow = win
   if (process.platform === "win32") trackWindowTopEdge(win)
 

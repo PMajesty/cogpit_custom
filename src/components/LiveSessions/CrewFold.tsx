@@ -61,12 +61,10 @@ export function CrewFold({
         aria-expanded={open}
         aria-label={open ? `Hide crew: ${summary}` : `Show crew: ${summary}`}
         title={summary}
-        className="flex min-h-7 w-full items-center gap-1.5 rounded-md px-1.5 text-left text-xs text-muted-foreground outline-none hover:bg-sidebar-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+        className="inline-flex min-h-6 max-w-full items-center gap-1 rounded-md px-1 text-left text-xs text-muted-foreground outline-none hover:bg-sidebar-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
       >
         <GitFork className="size-3.5" aria-hidden="true" />
-        <span className="font-medium">Crew</span>
-        <span className="tabular-nums">{counts.size}</span>
-        <span className="flex-1" />
+        <span className="tabular-nums">{counts.size} {counts.size === 1 ? "agent" : "agents"}</span>
         {counts.needsYou > 0 && <span title={`${counts.needsYou} need you`} className="inline-flex items-center gap-1 tabular-nums"><CrewStateIcon state="needs-you" />{counts.needsYou}</span>}
         {counts.working > 0 && <span title={`${counts.working} working`} className="inline-flex items-center gap-1 tabular-nums"><CrewStateIcon state="working" />{counts.working}</span>}
         <ChevronRight className={cn("size-3 shrink-0 motion-safe:transition-transform", open && "rotate-90")} aria-hidden="true" />

@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from "react"
 import { ArrowUpCircle, Download, ExternalLink, Loader2, RotateCw } from "lucide-react"
 import { toast } from "sonner"
 
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { Button } from "@/components/ui/button"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { useCogpitUpdate } from "@/hooks/useCogpitUpdate"
@@ -84,26 +85,30 @@ export function UpdatesMenu({ side = "left", className }: UpdatesMenuProps) {
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger
-        render={(
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            aria-label={label}
-            title={label}
-            className={cn("relative rounded-md data-popup-open:bg-accent", side === "left" && "workspace-rail-tile", className)}
-          />
-        )}
-      >
-        {updating ? <Loader2 data-icon="inline-start" className="animate-spin" /> : <ArrowUpCircle data-icon="inline-start" />}
-        {side === "left" && <span>Updates</span>}
-        {count > 0 && <span
-          aria-hidden
-          className={cn("absolute right-1 top-1 size-1.5 rounded-full", urgent ? "bg-destructive" : "bg-info")}
-        />}
-      </PopoverTrigger>
-      <PopoverContent side={side} align="end" aria-label="Updates" className="max-h-[min(42rem,var(--available-height))] w-[28rem] max-w-[calc(100vw-1rem)] overflow-y-auto p-0">
+      <Tooltip>
+        <TooltipTrigger delay={350} disabled={side !== "left" || open} render={
+          <PopoverTrigger
+            render={(
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                aria-label={label}
+                title={side === "left" ? undefined : label}
+                className={cn("relative rounded-md data-popup-open:bg-accent", side === "left" && "workspace-rail-tile", className)}
+              />
+            )}
+          >
+            {updating ? <Loader2 data-icon="inline-start" className="animate-spin" /> : <ArrowUpCircle data-icon="inline-start" />}
+            {count > 0 && <span
+              aria-hidden
+              className={cn("absolute right-1 top-1 size-1.5 rounded-full", urgent ? "bg-destructive" : "bg-info")}
+            />}
+          </PopoverTrigger>
+        } />
+        <TooltipContent side="left" sideOffset={14}>{label}</TooltipContent>
+      </Tooltip>
+      <PopoverContent side={side} sideOffset={side === "left" ? 14 : undefined} align="end" aria-label="Updates" className="max-h-[min(42rem,var(--available-height))] w-[28rem] max-w-[calc(100vw-1rem)] overflow-y-auto p-0">
         <div className="flex items-center justify-between border-b px-3 py-2">
           <span className="text-sm font-semibold">Updates</span>
           {owner && <Button variant="ghost" size="xs" disabled={checking || updating !== null} onClick={() => void check()}>

@@ -177,11 +177,11 @@ describe("UpdatesMenu", () => {
       clearOutcome,
     }))
 
-    const { container } = await renderMenu()
+    await renderMenu()
 
     expect(mocks.toastSuccess).toHaveBeenCalledWith("Codex updated to 0.149.0.", expect.anything())
     expect(clearOutcome).toHaveBeenCalled()
-    expect(container).toHaveTextContent("Updates")
+    expect(screen.getByRole("button", { name: "Updates" })).toBeVisible()
   })
 
   it("restarts into a downloaded Cogpit update", async () => {
@@ -223,8 +223,8 @@ describe("UpdatesMenu", () => {
   it("leaves an available Cogpit release to the app menu", async () => {
     installApi({ status: "available", version: "3.5.0", url: RELEASE, via: "download" })
 
-    const { container } = await renderMenu()
+    await renderMenu()
 
-    expect(container).toHaveTextContent("Updates")
+    expect(screen.getByRole("button", { name: "Updates" })).toBeVisible()
   })
 })

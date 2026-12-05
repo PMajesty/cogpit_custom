@@ -74,7 +74,7 @@ export function AppDock({
       <UpdatesMenu />
       {onToggleTerminal && (
         <Tooltip>
-          <TooltipTrigger
+          <TooltipTrigger delay={350}
             render={(
               <Button
                 type="button"
@@ -86,14 +86,19 @@ export function AppDock({
               />
             )}
           >
-            <TerminalSquare className="size-4" />Terminal
+            <TerminalSquare aria-hidden />
           </TooltipTrigger>
-          <TooltipContent side="left">Terminal ({terminalShortcut})</TooltipContent>
+          <TooltipContent side="left" sideOffset={14}>Terminal ({terminalShortcut})</TooltipContent>
         </Tooltip>
       )}
-      <Button type="button" variant="ghost" size="sm" onClick={onOpenSettings} title={`Settings (${shortcutLabel("settings")})`} className="workspace-rail-tile">
-        <Settings className="size-4" />Settings
-      </Button>
+      <Tooltip>
+        <TooltipTrigger delay={350} render={(
+          <Button type="button" variant="ghost" size="icon-sm" aria-label="Settings" onClick={onOpenSettings} className="workspace-rail-tile" />
+        )}>
+          <Settings aria-hidden />
+        </TooltipTrigger>
+        <TooltipContent side="left" sideOffset={14}>Settings ({shortcutLabel("settings")})</TooltipContent>
+      </Tooltip>
       <AppMenu
         killing={killing}
         onKillAll={onKillAll}

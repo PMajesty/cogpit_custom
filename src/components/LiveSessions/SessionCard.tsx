@@ -247,23 +247,25 @@ export const SessionCard = memo(function SessionCard({
             className={cn(
               "min-w-0 flex-1 text-sm leading-snug",
               isCompact ? "line-clamp-2 wrap-anywhere" : "truncate",
+              isCompact && hasActions && !waiting && !working && "pr-14",
               untitled ? "text-muted-foreground" : "font-medium text-foreground",
             )}
           >
             {headline}
           </span>
-          {isCompact && (
+          {isCompact && !waiting && !working && <span className="sr-only" aria-label="Idle">Idle</span>}
+          {isCompact && (waiting || working) && (
             <span className={cn("flex shrink-0 justify-end", canPin && (archiveAction || canKill) && "min-w-[50px]")}>
               <span
-                aria-label={waiting ? "Waiting for input" : working ? "Working" : "Idle"}
+                aria-label={waiting ? "Waiting for input" : "Working"}
                 className={cn(
                   "inline-flex items-center gap-1 whitespace-nowrap text-[11px]",
                   hasActions && "group-hover:opacity-0 group-has-[[data-row-action]:focus-visible]:opacity-0",
-                  waiting ? "text-warning" : working ? "text-success" : "text-muted-foreground",
+                  waiting ? "text-warning" : "text-success",
                 )}
               >
-                <span className={cn("size-1.5 rounded-full", waiting ? "bg-warning" : working ? "bg-success" : "bg-muted-foreground/40")} />
-                {waiting ? "Waiting" : working ? "Working" : "Idle"}
+                <span className={cn("size-1.5 rounded-full", waiting ? "bg-warning" : "bg-success")} />
+                {waiting ? "Waiting" : "Working"}
               </span>
             </span>
           )}

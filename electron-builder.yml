@@ -54,6 +54,9 @@ mac:
   entitlementsInherit: build/entitlements.mac.plist
 
 win:
+  extraResources:
+    - from: build/icon.ico
+      to: cogpit-gear.ico
   target:
     - target: nsis
       arch:
