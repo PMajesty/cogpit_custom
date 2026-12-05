@@ -365,6 +365,7 @@ export function registerConfigRoutes(use: UseFn) {
         agentExecutable: config.agentExecutable ?? DEFAULT_EXECUTABLE_CHOICE,
         projectsRoot: getProjectsRoot(),
         freshInstall: installState().freshInstall,
+        preferApprovalHook: process.env.COGPIT_DEFAULT_CODEX_ACCESS === "approval-hook",
       } : null)
       return
     }

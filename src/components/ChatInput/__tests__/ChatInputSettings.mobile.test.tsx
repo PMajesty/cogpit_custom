@@ -145,14 +145,14 @@ describe("ChatInputSettings mobile", () => {
     await user.click(screen.getByRole("button", { name: "Session controls" }))
     const sheet = await screen.findByRole("dialog", { name: "Session controls" })
     await user.click(within(sheet).getByRole("combobox", { name: "Access policy" }))
-    await user.click(await screen.findByRole("option", { name: "Full access" }))
+    await user.click(await screen.findByRole("option", { name: "Full access · Auto-approve hook" }))
 
     expect(onPermissionModeChange).not.toHaveBeenCalled()
     await user.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Use Full access" }))
     expect(onPermissionModeChange).toHaveBeenCalledExactlyOnceWith("bypassPermissions")
 
     await user.click(within(sheet).getByRole("combobox", { name: "Access policy" }))
-    await user.click(await screen.findByRole("option", { name: "Full access" }))
+    await user.click(await screen.findByRole("option", { name: "Full access · Auto-approve hook" }))
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument()
     expect(onPermissionModeChange).toHaveBeenCalledTimes(2)
   })

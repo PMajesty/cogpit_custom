@@ -71,7 +71,8 @@ describe("AgentDescriptor.launchArgs", () => {
     expect(codex.permissions({ mode: "acceptEdits" }))
       .toEqual(["--sandbox", "workspace-write", "-c", 'approval_policy="never"'])
     expect(codex.permissions({ mode: "bypassPermissions" }))
-      .toEqual(["--dangerously-bypass-approvals-and-sandbox"])
+      .toEqual(["--sandbox", "danger-full-access", "-c", 'approval_policy="on-request"', "-c", 'approvals_reviewer="auto_review"'])
+    expect(codex.permissions({ mode: "neverAskFullAccess" })).toEqual(["--dangerously-bypass-approvals-and-sandbox"])
   })
 
   it("gives Copilot full access only for an explicitly unattended mode", () => {

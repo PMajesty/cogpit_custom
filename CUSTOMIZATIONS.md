@@ -23,6 +23,8 @@ An unofficial, local Windows customization of [Cogpit v3.8.2](https://github.com
 - Native attached image files become fixed-size, lazy thumbnails with click-to-open originals. Previews are capped at 512 pixels, decoded one at a time, cached on disk, and loaded independently of transcript length. Attachments are copied on first view so Temp cleanup does not remove that saved preview. Files already missing before first view cannot be recovered. The local image route rejects non-image paths, traversal outside owner/project roots, cross-site requests, and network-sharing mode. Large or unsupported images show an unavailable placeholder.
 - Custom-mode automatic application updates are paused to avoid overwriting the local changes.
 
+The Codex access picker distinguishes **Full access · Auto-approve hook** from **Full access · Never ask**. Set `COGPIT_DEFAULT_CODEX_ACCESS=approval-hook` in the local launcher to prefer the reviewed hook for new Codex chats. Each Codex account needs its own trusted hook registration.
+
 ## Local configuration
 
 Install and sign in to Codex CLI normally. Reuse its existing `CODEX_HOME`; no auth files need to be copied into this repository.

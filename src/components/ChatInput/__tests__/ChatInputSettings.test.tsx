@@ -166,6 +166,8 @@ describe("ChatInputSettings", () => {
     fireEvent.click(screen.getByRole("button", { name: "Worktree" }))
     expect(onWorktreeEnabledChange).toHaveBeenCalledWith(true)
     fireEvent.click(screen.getByRole("button", { name: "Permissions: Workspace" }))
+    expect(screen.getByRole("radio", { name: /^Full access · Auto-approve hook/ })).toBeInTheDocument()
+    expect(screen.getByRole("radio", { name: /^Full access · Never ask/ })).toBeInTheDocument()
     fireEvent.click(screen.getByRole("radio", { name: /^Auto review/ }))
     expect(onPermissionModeChange).toHaveBeenCalledWith("auto")
   })
@@ -477,7 +479,7 @@ describe("ChatInputSettings", () => {
     const onPermissionModeChange = vi.fn()
     const choose = () => {
       fireEvent.click(screen.getByRole("button", { name: /^Permissions: / }))
-      fireEvent.click(screen.getByRole("radio", { name: /Full access/ }))
+      fireEvent.click(screen.getByRole("radio", { name: /^Full access · Auto-approve hook/ }))
     }
     const { rerender } = render(
       <ChatInputSettings
@@ -516,7 +518,7 @@ describe("ChatInputSettings", () => {
       />
     )
     rerender(withMode("bypassPermissions"))
-    expect(screen.getByRole("button", { name: "Permissions: Full access" })).toHaveClass("text-warning")
+    expect(screen.getByRole("button", { name: "Permissions: Full access · Auto-approve hook" })).toHaveClass("text-warning")
 
     rerender(withMode("default"))
     await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument())

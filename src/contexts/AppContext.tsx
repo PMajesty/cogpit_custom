@@ -13,6 +13,7 @@ export interface AppConfig {
   defaultAgentKind: AgentKind
   /** The server started on a machine with no earlier Cogpit data, so new-install defaults apply. */
   freshInstall: boolean
+  preferApprovalHook?: boolean
   showConfigDialog: boolean
   openConfigDialog: () => void
   handleCloseConfigDialog: () => void

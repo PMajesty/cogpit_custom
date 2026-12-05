@@ -1,7 +1,7 @@
 import { useId, useState } from "react"
 import { Shield, ShieldAlert } from "lucide-react"
 import { Popover, PopoverTrigger } from "@/components/ui/popover"
-import { FULL_ACCESS_MODE, type PermissionMode } from "@/lib/permissions"
+import { isFullAccessMode, type PermissionMode } from "@/lib/permissions"
 import { cn } from "@/lib/utils"
 import type { AgentKind } from "@/lib/agents"
 import { getPermissionModeOptions } from "./permissionOptions"
@@ -26,7 +26,7 @@ export function PermissionPicker({
   const options = getPermissionModeOptions(agentKind, autoAvailable)
   const current = options.find((option) => option.value === mode) ?? options[0]
   const labelId = useId()
-  const fullAccess = current.value === FULL_ACCESS_MODE
+  const fullAccess = isFullAccessMode(current.value)
 
   return (
     <Popover modal={false} open={open} onOpenChange={setOpen}>
@@ -51,8 +51,8 @@ export function PermissionPicker({
                 value={option.value}
                 title={option.label}
                 description={option.description}
-                icon={option.value === FULL_ACCESS_MODE ? ShieldAlert : undefined}
-                warning={option.value === FULL_ACCESS_MODE}
+                icon={isFullAccessMode(option.value) ? ShieldAlert : undefined}
+                warning={isFullAccessMode(option.value)}
               />
             ))}
           </PickerList>

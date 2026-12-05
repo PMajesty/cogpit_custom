@@ -18,6 +18,7 @@ import {
 
 interface UseProjectSessionLaunchOptions {
   permissionsConfig: PermissionsConfig
+  beginPermissionDraft?: (kind: AgentKind) => void
   dispatch: Dispatch<SessionAction>
   sessions: SessionController
   isMobile: boolean
@@ -44,6 +45,7 @@ interface UseProjectSessionLaunchOptions {
  */
 export function useProjectSessionLaunch({
   permissionsConfig,
+  beginPermissionDraft,
   dispatch,
   sessions,
   isMobile,
@@ -121,6 +123,7 @@ export function useProjectSessionLaunch({
       ?? null
     const project = splitInstanceDirName(dirName)
     const kind = agentKindForDirName(project.nativeDirName)
+    beginPermissionDraft?.(kind)
     const canChooseAccount = Boolean(normalizedCwd) || !descriptorFor(kind).dirName.lossy
     const account = (!accountAlreadyChosen && canChooseAccount ? preferredAccount(kind) : null) ?? project.instanceId
     if (!normalizedCwd) {
@@ -143,7 +146,7 @@ export function useProjectSessionLaunch({
       const match = await resolveDiscoveredDirName(normalizedCwd)
       setPendingAgentSource(current => current === source ? { cwd: normalizedCwd, discoveredDirName: match } : current)
     }
-  }, [beginNewSession, fetchProjects, preferredAccount, resolveDiscoveredDirName])
+  }, [beginNewSession, beginPermissionDraft, fetchProjects, preferredAccount, resolveDiscoveredDirName])
 
   const handleStartNewFolder = useCallback((cwd: string) => {
     const dirName = projectDirNameFor(defaultAgentKind, cwd)
@@ -152,6 +155,7 @@ export function useProjectSessionLaunch({
 
   const handlePendingSessionAgentChange = useCallback((agentKind: AgentKind, instance?: string) => {
     if (!pendingAgentSource) return
+    beginPermissionDraft?.(agentKind)
     const nextDirName = projectDirNameFor(
       agentKind,
       pendingAgentSource.cwd,
@@ -160,7 +164,7 @@ export function useProjectSessionLaunch({
     const project = splitInstanceDirName(nextDirName)
     if (instance) rememberAccount(agentKind, instance)
     beginNewSession(instanceDirName(instance ?? preferredAccount(agentKind) ?? project.instanceId, project.nativeDirName), pendingAgentSource.cwd)
-  }, [pendingAgentSource, beginNewSession, preferredAccount, rememberAccount])
+  }, [pendingAgentSource, beginNewSession, beginPermissionDraft, preferredAccount, rememberAccount])
 
   const pendingSessionInfo = useMemo(() => {
     if (!newSession.creatingSession || !pendingDirName) return null

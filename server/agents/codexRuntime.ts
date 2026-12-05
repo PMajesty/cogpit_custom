@@ -954,6 +954,9 @@ export const codexRuntime: AgentRuntime = {
   async start(req) {
     if (!isValidServiceTier(req.serviceTier)) throw new AgentRuntimeError(400, "INVALID_REQUEST", "Invalid service tier")
     req.signal?.throwIfAborted()
+    if (!req.permissions?.mode && process.env.COGPIT_DEFAULT_CODEX_ACCESS === "approval-hook") {
+      req = { ...req, permissions: { ...req.permissions, mode: "bypassPermissions" } }
+    }
     req = await prepareManagedWorktree(req)
     validateContextWindow(req.contextWindowTokens)
     if (req.worktreeName) return startLegacy(req)

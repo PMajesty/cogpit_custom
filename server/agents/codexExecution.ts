@@ -101,6 +101,8 @@ export function buildCodexAccessSettings(
 ): CodexAccessSettings {
   switch (permissions?.mode) {
     case "bypassPermissions":
+      return { approvalPolicy: "on-request", sandbox: "danger-full-access", approvalsReviewer: "auto_review" }
+    case "neverAskFullAccess":
       return { approvalPolicy: "never", sandbox: "danger-full-access", approvalsReviewer: "user" }
     case "plan":
       return { approvalPolicy: "never", sandbox: "read-only", approvalsReviewer: "user" }

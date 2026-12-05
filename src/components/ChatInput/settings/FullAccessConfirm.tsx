@@ -11,7 +11,7 @@ import {
   AlertDialogMedia,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
-import { FULL_ACCESS_MODE, type PermissionMode } from "@/lib/permissions"
+import { isFullAccessMode, type PermissionMode } from "@/lib/permissions"
 
 const EXPLAINED_KEY = "cogpit:full-access-explained"
 
@@ -33,10 +33,10 @@ export function useFullAccessConfirmation(
   onChange: ((mode: PermissionMode) => void) | undefined,
   apply: (change: () => void) => void,
 ) {
-  const [asking, setAsking] = useState(false)
+  const [pendingMode, setPendingMode] = useState<PermissionMode | null>(null)
 
   const change = useCallback((mode: PermissionMode) => {
-    if (mode === FULL_ACCESS_MODE && !explained()) setAsking(true)
+    if (isFullAccessMode(mode) && !explained()) setPendingMode(mode)
     else onChange?.(mode)
   }, [onChange])
 
@@ -46,11 +46,11 @@ export function useFullAccessConfirmation(
     } catch {
       // Unsaved, it is explained again next time.
     }
-    setAsking(false)
-    if (onChange) apply(() => onChange(FULL_ACCESS_MODE))
-  }, [onChange, apply])
+    setPendingMode(null)
+    if (pendingMode && onChange) apply(() => onChange(pendingMode))
+  }, [pendingMode, onChange, apply])
 
-  const dialog = <FullAccessDialog open={asking} onCancel={() => setAsking(false)} onConfirm={confirm} />
+  const dialog = <FullAccessDialog open={pendingMode !== null} onCancel={() => setPendingMode(null)} onConfirm={confirm} />
   return { change: onChange ? change : undefined, dialog }
 }
 

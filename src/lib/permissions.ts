@@ -2,6 +2,7 @@ import type { PermissionsConfig as AgentPermissionsConfig } from "../../shared/s
 
 export type PermissionMode =
   | "bypassPermissions"
+  | "neverAskFullAccess"
   | "default"
   | "plan"
   | "acceptEdits"
@@ -22,6 +23,10 @@ export interface PermissionsConfig extends AgentPermissionsConfig {
 
 /** The mode that lets an agent act without asking; the picker warns before it. */
 export const FULL_ACCESS_MODE: PermissionMode = "bypassPermissions"
+
+export function isFullAccessMode(mode: PermissionMode): boolean {
+  return mode === FULL_ACCESS_MODE || mode === "neverAskFullAccess"
+}
 
 /**
  * The access picker's value until someone on this device chooses one. A new

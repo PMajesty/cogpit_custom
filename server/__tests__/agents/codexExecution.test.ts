@@ -126,6 +126,11 @@ describe("Codex execution mappings", () => {
       sandbox: "read-only",
     })
     expect(buildCodexAccessSettings({ mode: "bypassPermissions" })).toEqual({
+      approvalPolicy: "on-request",
+      approvalsReviewer: "auto_review",
+      sandbox: "danger-full-access",
+    })
+    expect(buildCodexAccessSettings({ mode: "neverAskFullAccess" })).toEqual({
       approvalPolicy: "never",
       approvalsReviewer: "user",
       sandbox: "danger-full-access",
@@ -272,7 +277,7 @@ describe("Codex execution mappings", () => {
     vi.mocked(codexSessionConfig).mockResolvedValue(config)
     const runtime = client()
     await startCodexExecution(runtime, { cwd: "/work", message: "Open site", permissions: { mode: "bypassPermissions" } })
-    expect(runtime.startThread).toHaveBeenCalledWith(expect.objectContaining({ config, approvalPolicy: "never", sandbox: "danger-full-access" }))
+    expect(runtime.startThread).toHaveBeenCalledWith(expect.objectContaining({ config, approvalPolicy: "on-request", approvalsReviewer: "auto_review", sandbox: "danger-full-access" }))
     expect(vi.mocked(runtime.startThread).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(runtime.startTurn).mock.invocationCallOrder[0])
   })
 

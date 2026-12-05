@@ -870,7 +870,8 @@ const codex: AgentDescriptor = {
   launchArgs: {
     permissions: (permissions) => {
       const mode = permissions?.mode || "default"
-      if (mode === "bypassPermissions") return ["--dangerously-bypass-approvals-and-sandbox"]
+      if (mode === "bypassPermissions") return ["--sandbox", "danger-full-access", "-c", 'approval_policy="on-request"', "-c", 'approvals_reviewer="auto_review"']
+      if (mode === "neverAskFullAccess") return ["--dangerously-bypass-approvals-and-sandbox"]
       if (mode === "auto") return ["--approve-for-me"]
       // `codex exec` is non-interactive, so it cannot present an approval
       // prompt. Keep execution inside a sandbox and return denied operations to

@@ -382,7 +382,7 @@ export default function App() {
   const backgroundAgents = useBackgroundAgents(sessionCwd ?? null)
 
   // Permissions management
-  const perms = usePermissions(currentAgentKind, config.freshInstall)
+  const perms = usePermissions(currentAgentKind, config.freshInstall, config.preferApprovalHook)
   const permsSetMode = perms.setMode
 
   // Permission requests — SDK resolves canUseTool in-place, no retry needed
@@ -506,6 +506,7 @@ export default function App() {
     handleStartNewFolder,
   } = useProjectSessionLaunch({
     permissionsConfig: perms.config,
+    beginPermissionDraft: perms.beginDraft,
     dispatch,
     sessions,
     isMobile,
