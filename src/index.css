@@ -146,6 +146,16 @@ html.electron:not(.electron-win) .window-inset-start {
 html.electron-win {
   --window-caption-height: env(titlebar-area-height, 40px);
 }
+/* Windows can paint the two sides and bottom while leaving the custom
+   caption flush with the top of a restored window. */
+html[data-window-top-edge]::after {
+  content: "";
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 2147483647;
+  pointer-events: none;
+  border-top: 1px solid color-mix(in srgb, var(--foreground) 15%, var(--canvas));
+}
 html.electron-win [data-workspace-sidebar] {
   --workspace-sidebar-inset: var(--workspace-sidebar-width);
 }
@@ -428,9 +438,4 @@ html[data-view-transition-kind="fade"]::view-transition-new(app-view) {
 .xterm .composition-view {
   background: var(--popover);
   color: var(--foreground);
-}
-
-.usage-ring {
-  background: conic-gradient(currentColor var(--usage-remaining), color-mix(in srgb, currentColor 20%, transparent) 0);
-  mask-image: radial-gradient(farthest-side, transparent calc(100% - 2px), black calc(100% - 1.5px));
 }

@@ -16,6 +16,7 @@ import { startupFailureMessage, waitForServerReady } from "./serverStartup.ts"
 import { loginShellPath } from "./shellPath.ts"
 import { openStartupLog, recordServerEvent, type StartupLog } from "./startupLog.ts"
 import { bundledCoreBinary } from "./bundledCore.ts"
+import { trackWindowTopEdge } from "./windowFrame.ts"
 
 // Windows routes toasts through this ID; it must match the electron-builder
 // appId or notifications are silently dropped.
@@ -96,6 +97,7 @@ function createWindow(): BrowserWindow {
     },
   })
   mainWindow = win
+  if (process.platform === "win32") trackWindowTopEdge(win)
 
   for (const event of ATTENTION_WINDOW_EVENTS) {
     // Electron declares one overload per event name, so a union needs narrowing.

@@ -16,6 +16,7 @@ vi.mock("../notifications", () => ({ ATTENTION_WINDOW_EVENTS: [], handleWorkerNo
 vi.mock("../shellPath", () => ({ loginShellPath: async () => null }))
 vi.mock("../startupLog", () => ({ recordServerEvent: mocks.record, openStartupLog: () => ({ close() {}, write() {} }) }))
 vi.mock("../navigationPolicy", () => ({ installNavigationPolicy() {} }))
+vi.mock("../windowFrame", () => ({ trackWindowTopEdge() {} }))
 vi.mock("../updater", () => ({ initUpdater() {} }))
 
 beforeEach(() => { vi.resetModules(); vi.clearAllMocks(); mocks.ready.mockResolvedValue(undefined) })

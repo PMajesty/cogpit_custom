@@ -1,5 +1,9 @@
 import { contextBridge, ipcRenderer } from "electron"
 
+ipcRenderer.on("window:top-edge", (_event, visible: boolean) => {
+  document.documentElement?.toggleAttribute("data-window-top-edge", visible)
+})
+
 contextBridge.exposeInMainWorld("electronUpdater", {
   getState: () => ipcRenderer.invoke("update:get-state"),
   onState: (cb: (state: unknown) => void) => {

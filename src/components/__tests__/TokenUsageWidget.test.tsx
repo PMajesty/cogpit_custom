@@ -44,6 +44,20 @@ describe("TokenUsageIndicator", () => {
     vi.restoreAllMocks()
   })
 
+  it.each([
+    { used: 100, label: "0%", circles: 1, dash: null },
+    { used: 64.5, label: "36%", circles: 2, dash: "35.5 100" },
+    { used: 0, label: "100%", circles: 2, dash: null },
+  ])("draws the remaining quota without a seam at either limit ($label)", async ({ used, label, circles, dash }) => {
+    claudeRuntime({ five_hour: { utilization: used, resets_at: null } })
+    render(<TokenUsageIndicator agentKind="claude" />)
+    const button = await screen.findByRole("button", { name: `Usage, ${label} remaining` })
+    expect(button.querySelector("svg")).toHaveAttribute("aria-hidden", "true")
+    const strokes = button.querySelectorAll("svg circle")
+    expect(strokes).toHaveLength(circles)
+    expect(strokes[strokes.length - 1].getAttribute("stroke-dasharray")).toBe(dash)
+  })
+
   it("switches between existing Codex profiles even when a profile has no usage", async () => {
     vi.mocked(authFetch).mockImplementation(async (url) => {
       if (url === "/api/provider-instances") return Response.json({ instances: [

@@ -1,4 +1,4 @@
-import { useRef, useState, type CSSProperties, type ReactNode } from "react"
+import { useRef, useState, type ReactNode } from "react"
 import { Check, Users } from "lucide-react"
 import { useTokenUsage, type UsageData } from "@/hooks/useTokenUsage"
 import { useCapability } from "@/hooks/useCapability"
@@ -65,10 +65,17 @@ function remaining(used: number): number {
 }
 
 function UsageRing({ text, used }: { text: string; used: number }) {
+  const percent = remaining(used)
   return (
-    <span className={cn("relative grid size-8 place-items-center tabular-nums", levelColor(used))}>
-      <span aria-hidden className="usage-ring absolute inset-0 rounded-full"
-        style={{ "--usage-remaining": remaining(used) + "%" } as CSSProperties} />
+    <span className={cn("relative grid size-[34px] place-items-center tabular-nums", levelColor(used))}>
+      <svg aria-hidden="true" focusable="false" className="absolute inset-0 size-full"
+        viewBox="0 0 34 34" fill="none" stroke="currentColor" strokeWidth="4" shapeRendering="geometricPrecision">
+        <circle cx="17" cy="17" r="14.75" strokeOpacity="0.2" />
+        {percent > 0 && (
+          <circle cx="17" cy="17" r="14.75" pathLength="100" transform="rotate(-90 17 17)"
+            strokeDasharray={percent < 100 ? `${percent} 100` : undefined} />
+        )}
+      </svg>
       <span>{text}</span>
     </span>
   )

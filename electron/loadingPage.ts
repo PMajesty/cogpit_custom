@@ -14,6 +14,9 @@ export function loadingPageUrl(markSvg: string | null): string {
 <title>Cogpit</title>
 <style>
   html, body { height: 100%; margin: 0; }
+  html[data-window-top-edge]::after {
+    content: ""; position: fixed; inset: 0 0 auto; border-top: 1px solid #393939; pointer-events: none;
+  }
   body {
     display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px;
     background: #171717; color: #b3b3b3;
