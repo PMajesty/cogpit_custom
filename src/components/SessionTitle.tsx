@@ -126,7 +126,7 @@ export const SessionTitle = memo(function SessionTitle({
         <DropdownMenuTrigger
           render={<button
             type="button"
-            className="session-menu-button flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring data-popup-open:bg-accent"
+            className="caption-action flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring data-popup-open:bg-accent"
             title="Session menu"
             aria-label={`${projectLabel ? `${projectLabel} / ` : ""}${title}. Session menu`}
           />}

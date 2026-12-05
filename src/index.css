@@ -113,12 +113,12 @@ html.electron-win .workspace-caption {
   width: env(titlebar-area-width, calc(100% - 138px));
   height: var(--window-caption-height);
 }
-.session-menu-button::before {
+.caption-action::before {
   content: "";
   position: absolute;
   inset: 0;
 }
-html.electron .session-menu-button::before {
+html.electron .caption-action::before {
   content: none;
 }
 

@@ -205,7 +205,8 @@ describe("StickyPromptBanner", () => {
 
         expect(slot).toContainElement(banner(2))
         expect(screen.getByTestId("scroll-container").parentElement).not.toContainElement(banner(2))
-        expect(banner(2)).toHaveTextContent("Second prompt")
+        expect(slot).toHaveTextContent("Second prompt")
+        expect(banner(2)).not.toHaveTextContent("Second prompt")
       })
     })
 

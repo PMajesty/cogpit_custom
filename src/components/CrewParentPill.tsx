@@ -29,20 +29,13 @@ export function CrewParentPill({ sessionId }: { sessionId: string }) {
   }
 
   return (
-    <Button
-      type="button"
-      variant="ghost"
-      size="xs"
-      data-crew-parent
-      onClick={open}
-      aria-label={`Reports to ${title}`}
-      title={`Open ${title}, which started this session`}
-      // Gives way before the session's own title: capped, and quicker to shrink.
-      className="h-8 min-w-12 max-w-56 shrink-[4] gap-1.5 rounded-lg px-2 text-xs text-muted-foreground hover:text-foreground"
-    >
-      <CornerLeftUp className="size-3.5 shrink-0" aria-hidden="true" />
-      <span className="sr-only">Reports to</span>
-      <span className="truncate font-medium text-foreground">{title}</span>
-    </Button>
+    <div title={`Reports to ${title}`} className="relative flex h-8 min-w-8 max-w-56 shrink-[4] items-center gap-1 text-xs">
+      <Button type="button" variant="ghost" size="icon-xs" data-crew-parent onClick={open}
+        aria-label={`Reports to ${title}`} title={`Open ${title}, which started this session`}
+        className="caption-action shrink-0 text-muted-foreground">
+        <CornerLeftUp className="size-3.5" aria-hidden="true" />
+      </Button>
+      <span className="truncate font-medium text-muted-foreground">{title}</span>
+    </div>
   )
 }
