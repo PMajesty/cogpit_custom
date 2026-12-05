@@ -118,6 +118,11 @@ html.electron-win .workspace-caption {
   position: absolute;
   inset: 0;
 }
+/* Pressing the icon must not make it the containing block of the wider
+   browser hit area between pointerdown and pointerup. */
+html:not(.electron) .caption-action:active {
+  scale: none;
+}
 html.electron .caption-action::before {
   content: none;
 }
