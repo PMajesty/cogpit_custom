@@ -24,7 +24,7 @@ export function loadingPageUrl(markSvg: string | null): string {
     -webkit-app-region: drag; user-select: none;
   }
   .loader { position: relative; display: grid; place-items: center; width: 72px; height: 72px; }
-  .mark { width: 42px; height: 42px; mix-blend-mode: lighten; }
+  .mark { width: 56px; height: 56px; mix-blend-mode: lighten; }
   .orbit { position: absolute; inset: 0; width: 100%; height: 100%; animation: orbit 1.8s linear infinite; }
   p { margin: 0; }
   @keyframes orbit { to { transform: rotate(1turn); } }
