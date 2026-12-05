@@ -1,12 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Cogpit">
-  <defs>
-    <linearGradient id="steel" x1="20%" y1="0%" x2="76%" y2="100%">
-      <stop stop-color="#f0f5fa"/>
-      <stop offset=".46" stop-color="#d3dee9"/>
-      <stop offset="1" stop-color="#94a7ba"/>
-    </linearGradient>
-    <!-- Ten radiused teeth, three swept spoke openings, and the axle bore. -->
-    <path id="wheel" fill-rule="evenodd" d="M217.53 85.28
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Cogpit">
+  <rect id="bg" width="512" height="512" rx="112" fill="#09090b"/>
+  <!-- Ten radiused teeth, three swept spoke openings, and the axle bore. -->
+  <path fill="#b6dafe" fill-rule="evenodd" d="M217.53 85.28
     Q223.51 84.04 224.57 77.75 L232.34 48.34 Q234.27 42.1 240.56 40.55 A216 216 0 0 1 271.44 40.55 Q277.73 42.1 279.66 48.34 L287.43 77.75 Q288.49 84.04 294.47 85.28 A175 175 0 0 1 325.22 95.27
     Q330.79 97.79 335.35 93.32 L358.92 74.1 Q364.15 70.18 370.14 72.62 A216 216 0 0 1 395.13 90.78 Q399.3 95.72 397.2 101.91 L386.2 130.27 Q383.36 135.98 387.47 140.5 A175 175 0 0 1 406.47 166.65
     Q409.5 171.96 415.81 171.03 L446.18 169.33 Q452.72 169.24 456.13 174.74 A216 216 0 0 1 465.67 204.11 Q466.14 210.57 460.8 214.33 L435.24 230.81 Q429.58 233.76 430.25 239.84 A175 175 0 0 1 430.25 272.16
@@ -21,8 +16,4 @@
       M350.22 335.06 A123 123 0 0 1 173.7 347.41 Q160.41 333.41 176.76 324.89 L205.15 312.48 Q215.09 306.51 222.52 311.72 A65 65 0 0 0 283.47 314.91 Q290.44 311.12 300.67 317.49 L342.68 323.72 Q360.31 321.18 350.22 335.06 Z
       M140.42 298.07 A123 123 0 0 1 217.99 139.02 Q236.76 134.51 235.97 152.93 L232.51 183.72 Q232.71 195.32 224.49 199.15 A65 65 0 0 0 191.25 250.33 Q191.04 258.27 180.42 263.94 L154.01 297.21 Q147.4 313.75 140.42 298.07 Z
       M282 256 A26 26 0 1 1 230 256 A26 26 0 1 1 282 256 Z"/>
-  </defs>
-  <rect id="bg" width="512" height="512" rx="112" fill="#09090b"/>
-  <use xlink:href="#wheel" transform="translate(0 6)" fill="#566675"/>
-  <use xlink:href="#wheel" fill="url(#steel)"/>
 </svg>

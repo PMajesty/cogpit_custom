@@ -35,10 +35,9 @@ export function loadingPageUrl(markSvg: string | null): string {
   <div class="loader" aria-hidden="true">
     ${mark}
     <svg class="orbit" viewBox="0 0 72 72" fill="none">
-      <defs><linearGradient id="trail"><stop stop-color="#343c44"/><stop offset="1" stop-color="#b6dafe"/></linearGradient></defs>
       <circle cx="36" cy="36" r="31" stroke="#33373b"/>
-      <path d="M9.15 20.5a31 31 0 0 1 48.77-6.42" stroke="url(#trail)" stroke-width="2" stroke-linecap="round"/>
-      <circle cx="57.92" cy="14.08" r="2" fill="#c6e2ff"/>
+      <path d="M9.15 20.5a31 31 0 0 1 48.77-6.42" stroke="#b6dafe" stroke-width="2" stroke-linecap="round"/>
+      <circle cx="57.92" cy="14.08" r="2" fill="#b6dafe"/>
     </svg>
   </div>
   <p role="status">Starting Cogpit…</p>
