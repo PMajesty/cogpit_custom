@@ -5,11 +5,14 @@ import { join } from "node:path"
 import { initUpdater } from "./updater.ts"
 import { appMenuTemplate } from "./appMenu.ts"
 import { loadingPageUrl } from "./loadingPage.ts"
+import { postToastClick, watchToastClicks } from "./windowsToastRelay.ts"
+import { isRevealNotificationMessage } from "../shared/notifications"
 import { installNavigationPolicy } from "./navigationPolicy.ts"
 import {
   ATTENTION_WINDOW_EVENTS,
   handleWorkerNotification,
   registerWindowsToastClicks,
+  revealSession,
   startAttentionReporting,
 } from "./notifications.ts"
 import { callRendererHook } from "./rendererHooks.ts"
@@ -169,8 +172,13 @@ function startServerWorker(userDataDir: string, isDev: boolean, log: StartupLog)
 
   // The worker cannot construct Notifications itself; it asks us to. Clicks
   // are reported back so notification history reflects them.
-  worker.on("message", (msg: unknown) =>
-    handleWorkerNotification(msg, mainWindow, (reply) => serverProcess?.postMessage(reply)))
+  worker.on("message", (msg: unknown) => {
+    if (isRevealNotificationMessage(msg)) {
+      void revealSession(msg.nav, mainWindow)
+    } else {
+      handleWorkerNotification(msg, mainWindow, (reply) => serverProcess?.postMessage(reply))
+    }
+  })
 
   // ...and it cannot see window focus, so we tell it when to use the phone.
   reportAttention = startAttentionReporting(
@@ -213,6 +221,20 @@ function failStartup(err: unknown, logPath: string | null): void {
 }
 
 async function startApp(): Promise<void> {
+  const profile = app.getPath("userData")
+  if (process.platform === "win32" && !app.requestSingleInstanceLock()) {
+    if (process.argv.some(arg => /^[-/]Embedding$/i.test(arg))) {
+      // Windows can launch a separate COM host when the UI is elevated.
+      registerWindowsToastClicks((_nav, id) => {
+        postToastClick(profile, id)
+        app.quit()
+      })()
+    } else {
+      postToastClick(profile, null)
+      app.quit()
+    }
+    return
+  }
   Menu.setApplicationMenu(Menu.buildFromTemplate(appMenuTemplate(process.platform, {
     openExternal: (url) => void shell.openExternal(url),
     openKeyboardShortcuts,
@@ -220,10 +242,10 @@ async function startApp(): Promise<void> {
 
   // Show the window straight away; the server can take seconds to start.
   createWindow()
-  const readyForToastClicks = registerWindowsToastClicks(
-    () => mainWindow ?? createWindow(),
-    reply => serverProcess?.postMessage(reply),
-  )
+  const readyForToastClicks = registerWindowsToastClicks((nav, historyId) => {
+    void revealSession(nav, mainWindow ?? createWindow())
+    if (historyId) serverProcess?.postMessage({ type: "notification-clicked", historyId })
+  })
   // macOS: re-create window when dock icon clicked
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()
@@ -252,6 +274,13 @@ async function startApp(): Promise<void> {
   initUpdater()
   if (mainWindow) openApp(mainWindow, appOrigin)
   readyForToastClicks()
+  if (process.platform === "win32") {
+    const stop = watchToastClicks(profile, historyId => {
+      if (historyId) serverProcess?.postMessage({ type: "open-notification", historyId })
+      else void revealSession({ dirName: null, sessionId: null }, mainWindow)
+    })
+    app.once("before-quit", stop)
+  }
 }
 
 // Anything else that throws during startup would otherwise leave the app

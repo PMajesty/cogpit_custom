@@ -42,7 +42,7 @@ vi.mock("electron", () => ({
   },
 }))
 
-const { handleWorkerNotification, registerWindowsToastClicks, startAttentionReporting, windowsToastXml } = await import("../notifications")
+const { handleWorkerNotification, registerWindowsToastClicks, revealSession, startAttentionReporting, windowsToastXml } = await import("../notifications")
 
 const NAV = { dirName: "-Users-me-proj", sessionId: "abc-123" }
 const MESSAGE = { type: "notify" as const, title: "Claude Code — proj", body: "Done", nav: NAV }
@@ -97,7 +97,10 @@ describe("handleWorkerNotification", () => {
     const activate = vi.fn()
     Object.defineProperty(Notification, "handleActivation", { value: activate, configurable: true })
     try {
-      const ready = registerWindowsToastClicks(() => win as never, post)
+      const ready = registerWindowsToastClicks((nav, historyId) => {
+        void revealSession(nav, win as never)
+        post({ type: "notification-clicked", historyId })
+      })
       expect(activate).not.toHaveBeenCalled()
       ready()
       activate.mock.calls[0][0]({ type: "click", arguments: args })

@@ -55,6 +55,14 @@ export interface NotificationClickedMessage {
   historyId: string
 }
 
+export function isRevealNotificationMessage(message: unknown): message is { type: "reveal-notification"; nav: NotificationNav } {
+  if (!message || typeof message !== "object" || !("type" in message) || message.type !== "reveal-notification" || !("nav" in message)) return false
+  const nav = message.nav
+  return !!nav && typeof nav === "object" && "dirName" in nav && "sessionId" in nav
+    && (nav.dirName === null || typeof nav.dirName === "string")
+    && (nav.sessionId === null || typeof nav.sessionId === "string")
+}
+
 export function isNotificationClickedMessage(
   message: unknown,
 ): message is NotificationClickedMessage {

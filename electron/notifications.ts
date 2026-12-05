@@ -125,14 +125,12 @@ export function windowsToastXml(message: NotifyMessage): string {
 }
 
 /** Windows delivers clicks through COM, including after the original toast or process is gone. */
-export function registerWindowsToastClicks(getWindow: () => BrowserWindow, post: (reply: NotificationClickedMessage) => void): () => void {
+export function registerWindowsToastClicks(onClick: (nav: NotificationNav, historyId: string | null) => void): () => void {
   if (process.platform !== "win32" || !Notification.isSupported()) return () => {}
   return () => Notification.handleActivation(details => {
     if (details.type !== "click") return
     const args = new URLSearchParams(details.arguments)
-    void revealSession({ dirName: args.get("dir"), sessionId: args.get("session") }, getWindow())
-    const historyId = args.get("history")
-    if (historyId) post({ type: "notification-clicked", historyId })
+    onClick({ dirName: args.get("dir"), sessionId: args.get("session") }, args.get("history"))
   })
 }
 
@@ -141,7 +139,7 @@ function isWindowActive(win: BrowserWindow): boolean {
 }
 
 /** Bring Cogpit forward and route the SPA to the session that notified. */
-async function revealSession(nav: NotificationNav, target: BrowserWindow | null): Promise<void> {
+export async function revealSession(nav: NotificationNav, target: BrowserWindow | null): Promise<void> {
   const win = target && !target.isDestroyed() ? target : BrowserWindow.getAllWindows()[0]
   if (!win || win.isDestroyed()) return
 

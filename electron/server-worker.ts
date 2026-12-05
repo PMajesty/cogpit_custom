@@ -15,7 +15,7 @@ import { startDelegatedRequestWatcher } from "../server/sessionHosts/delegatedRe
 import { startSlack } from "../server/slack"
 import { flushSessionCatalog, startSessionCatalogAfterFirstResponse } from "../server/sessionCatalog"
 import { stopTelemetry } from "../server/telemetry"
-import { LOCAL_READER, markNotificationsRead } from "../server/lib/notificationHistory"
+import { LOCAL_READER, listNotifications, markNotificationsRead } from "../server/lib/notificationHistory"
 import { isDesktopAttentionMessage, isNotificationClickedMessage } from "../shared/notifications"
 
 interface WorkerConfig {
@@ -79,6 +79,16 @@ process.parentPort.on("message", ({ data }: { data: unknown }) => {
   // message must be dispatched by shape — not assumed to be the boot config.
   if (isDesktopAttentionMessage(data)) {
     setDesktopAttention(data.attended)
+    return
+  }
+
+  if (data && typeof data === "object" && "type" in data && data.type === "open-notification" && "historyId" in data && typeof data.historyId === "string") {
+    const id = data.historyId
+    void listNotifications().then(entries => {
+      const entry = entries.find(item => item.id === id && (!item.recipientId || item.recipientId === LOCAL_READER))
+      process.parentPort.postMessage({ type: "reveal-notification", nav: { dirName: entry?.dirName ?? null, sessionId: entry?.sessionId ?? null } })
+      if (entry) return markNotificationsRead(LOCAL_READER, [id])
+    }).catch((err: unknown) => console.error("[server-worker] Failed to open notification:", err))
     return
   }
 
