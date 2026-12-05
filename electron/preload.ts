@@ -1,3 +1,4 @@
+/// <reference lib="dom" />
 import { contextBridge, ipcRenderer } from "electron"
 
 ipcRenderer.on("window:top-edge", (_event, visible: boolean) => {
