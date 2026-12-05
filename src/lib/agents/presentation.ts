@@ -93,6 +93,7 @@ export const APPROVAL_HOOK_AGENT: AgentKind = "codex"
 
 export interface PermissionModeOption {
   value: PermissionMode
+  chipLabel?: string
   label: string
   description: string
 }
@@ -121,7 +122,7 @@ const PERMISSION_MODES: Record<AgentKind, readonly PermissionModeOption[]> = {
     { value: "default", label: "Workspace", description: "Write inside the project sandbox" },
     { value: "plan", label: "Read only", description: "Inspect and plan without writing" },
     { value: "auto", label: "Auto review", description: "Review approval requests automatically, with the workspace sandbox" },
-    { value: "bypassPermissions", label: "Full access · Auto-approve hook", description: "Use the trusted PermissionRequest hook. Automatic review handles requests the hook leaves open." },
+    { value: "bypassPermissions", label: "Full access · Auto-approve hook", chipLabel: "Auto-approve hook", description: "Use the trusted PermissionRequest hook. Automatic review handles requests the hook leaves open." },
     { value: "neverAskFullAccess", label: "Full access · Never ask", description: "Skip approval requests. Commands that require approval can be blocked." },
   ],
   copilot: [

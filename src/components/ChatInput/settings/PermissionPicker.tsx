@@ -32,7 +32,7 @@ export function PermissionPicker({
     <Popover modal={false} open={open} onOpenChange={setOpen}>
       <PopoverTrigger render={<PickerChip aria-label={`Permissions: ${current.label}`} title={`Permissions: ${current.label}`} className={cn(fullAccess && "text-warning hover:text-warning")} />}>
         {fullAccess ? <ShieldAlert data-icon="inline-start" /> : <Shield data-icon="inline-start" />}
-        <span className={CHIP_LABEL}>{current.label}</span>
+        <span className={current.chipLabel ? "truncate" : CHIP_LABEL}>{current.chipLabel ?? current.label}</span>
       </PopoverTrigger>
       <PickerPanel side={pickerSideFor(isNewSession)} aria-label="Permissions" className="w-80">
         <div className="p-1.5">

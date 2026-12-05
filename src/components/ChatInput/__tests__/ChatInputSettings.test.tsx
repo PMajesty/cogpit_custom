@@ -518,7 +518,9 @@ describe("ChatInputSettings", () => {
       />
     )
     rerender(withMode("bypassPermissions"))
-    expect(screen.getByRole("button", { name: "Permissions: Full access · Auto-approve hook" })).toHaveClass("text-warning")
+    const hookChip = screen.getByRole("button", { name: "Permissions: Full access · Auto-approve hook" })
+    expect(hookChip).toHaveClass("text-warning")
+    expect(within(hookChip).getByText("Auto-approve hook")).not.toHaveClass("group-data-quiet/chips:sr-only")
 
     rerender(withMode("default"))
     await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument())

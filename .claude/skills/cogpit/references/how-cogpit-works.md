@@ -94,7 +94,7 @@ source checkout for the local setup and its limits.
 - Sessions you start with `cogpit-session` are linked to yours and appear as
   your crew.
 
-The Codex access picker labels the local hook profile **Full access · Auto-approve hook**. It uses on-request approvals with automatic review as fallback. **Full access · Never ask** skips approval requests. When the local Cogpit configuration sets `preferApprovalHook` to true, new Codex chats start with the hook profile.
+The Codex access picker labels the local hook profile **Full access · Auto-approve hook**. The composer shows **Auto-approve hook** while it is selected. It uses on-request approvals with automatic review as fallback. **Full access · Never ask** skips approval requests. When the local Cogpit configuration sets `preferApprovalHook` to true, new Codex chats start with the hook profile.
 
 ## Where Cogpit keeps things
 

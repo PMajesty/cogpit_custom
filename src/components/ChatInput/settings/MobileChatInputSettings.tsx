@@ -397,11 +397,11 @@ export function MobileChatInputSettings({
   changeAndApply,
 }: MobileChatInputSettingsProps) {
   const permissionOptions = getPermissionModeOptions(agentKind, autoModeAvailable)
-  const permissionLabel = permissionOptions.find((option) => option.value === permissionMode)?.label
+  const permission = permissionOptions.find((option) => option.value === permissionMode)
   const summary = [
     selectedModel ? friendlyModelName(selectedModel, catalogOptions) : resolvedDefaultName,
     effortOptions.find((option) => option.value === selectedEffort)?.label,
-    permissionLabel,
+    permission?.label,
   ].filter(Boolean).join(" · ")
 
   const changeMobilePermission = (nextMode: PermissionMode) => {
@@ -418,7 +418,7 @@ export function MobileChatInputSettings({
             <Button
               type="button"
               variant="ghost"
-              size="icon"
+              size={permission?.chipLabel ? "xs" : "icon"}
               className="ml-0.5 shrink-0 rounded-full text-muted-foreground"
               aria-label="Session controls"
               title="Session controls"
@@ -426,6 +426,7 @@ export function MobileChatInputSettings({
           )}
         >
           <Settings2 />
+          {permission?.chipLabel && <span>{permission.chipLabel}</span>}
         </SheetTrigger>
         <SheetContent
           side="bottom"
