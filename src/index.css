@@ -126,6 +126,14 @@ html:not(.electron) .caption-action:active {
 html.electron .caption-action::before {
   content: none;
 }
+.caption-prompt-slot {
+  container: caption-prompt / inline-size;
+}
+@container caption-prompt (max-width: 7rem) {
+  .caption-prompt-copy {
+    display: none;
+  }
+}
 
 /* Native window control insets — only in Electron where the title bar is
    hidden. src/theme-bootstrap.ts sets "electron"/"electron-win" on <html>

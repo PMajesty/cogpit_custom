@@ -220,10 +220,10 @@ export const StickyPromptBanner = memo(function StickyPromptBanner({
 
   if (slot) {
     return createPortal(
-      <div title={message.text} className="motion-enter pointer-events-auto relative flex h-7 min-w-0 max-w-sm shrink items-center gap-1.5 pl-2">
-        {turnLabel}
-        <span className="min-w-0 flex-1 truncate text-[13px] font-normal text-muted-foreground">
-          {message.text}
+      <div title={message.text} className="motion-enter pointer-events-auto relative flex h-7 min-w-0 max-w-sm shrink items-center">
+        <span className="caption-prompt-copy flex min-w-0 items-center gap-1.5 overflow-hidden px-1.5">
+          {turnLabel}
+          <span className="min-w-0 truncate text-[13px] font-normal text-muted-foreground">{message.text}</span>
         </span>
         <Button type="button" variant="ghost" size="icon-xs" aria-label={label} title={label}
           className="caption-action shrink-0 text-muted-foreground" onClick={scrollToMessage}>

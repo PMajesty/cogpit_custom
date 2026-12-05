@@ -197,7 +197,7 @@ export const FloatingChrome = memo(function FloatingChrome({
 
         <div
           ref={promptSlotRef}
-          className="pointer-events-none flex min-w-0 flex-1 justify-end overflow-hidden [&>button]:pointer-events-auto"
+          className="caption-prompt-slot pointer-events-none flex min-w-0 flex-1 justify-end overflow-hidden"
         />
 
         <div className="pointer-events-auto flex shrink-0 items-center gap-1 empty:hidden">
