@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url"
 import { browserHome } from "../browser/paths"
 import { memoryDir } from "../memory/paths"
 import { MEMORY_DIR_ENV } from "../../shared/memory/paths"
+import { getConfig } from "../config"
 import { serverPort } from "../lib/portFile"
 import { noteBrowserProfiles } from "../browser/owners"
 import { descriptorFor } from "../../shared/session/agent-descriptors"
@@ -37,7 +38,7 @@ export function providerInstanceEnvironment(instance: ProviderInstance, dataRoot
   env[MEMORY_DIR_ENV] = memoryDir()
   const port = serverPort()
   if (port !== null) env.COGPIT_PORT = String(port)
-  if (instance.agent === "codex" && process.env.COGPIT_DEFAULT_CODEX_ACCESS === "approval-hook") env.COGPIT_DEFAULT_CODEX_ACCESS = "approval-hook"
+  if (instance.agent === "codex" && getConfig()?.preferApprovalHook) env.COGPIT_DEFAULT_CODEX_ACCESS = "approval-hook"
   if (instance.executable) env.COGPIT_PROVIDER_EXECUTABLE = instance.executable
   if (instance.args) env.COGPIT_PROVIDER_ARGS = JSON.stringify(instance.args)
   return env

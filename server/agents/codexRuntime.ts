@@ -9,6 +9,7 @@ import { isValidServiceTier } from "../../shared/contracts/sessionSettings"
 import type { ChildProcess } from "node:child_process"
 import { descriptorFor } from "../../shared/session/agent-descriptors"
 import { asRecord } from "../../shared/objects"
+import { getConfig } from "../config"
 import { listCodexSkills } from "./codexSkills"
 import {
   CODEX_CLIENT_CAPABILITIES,
@@ -954,7 +955,7 @@ export const codexRuntime: AgentRuntime = {
   async start(req) {
     if (!isValidServiceTier(req.serviceTier)) throw new AgentRuntimeError(400, "INVALID_REQUEST", "Invalid service tier")
     req.signal?.throwIfAborted()
-    if (!req.permissions?.mode && process.env.COGPIT_DEFAULT_CODEX_ACCESS === "approval-hook") {
+    if (!req.permissions?.mode && (getConfig()?.preferApprovalHook || process.env.COGPIT_DEFAULT_CODEX_ACCESS === "approval-hook")) {
       req = { ...req, permissions: { ...req.permissions, mode: "bypassPermissions" } }
     }
     req = await prepareManagedWorktree(req)

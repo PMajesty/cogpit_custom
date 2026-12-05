@@ -96,6 +96,8 @@ export interface AppConfig {
   agentExecutable?: ExecutableChoice
   /** Absolute folder the folder browser starts in; see getProjectsRoot. File-only, like `edition`. */
   projectsRoot?: string
+  /** Prefer the owner's approval-hook profile for new Codex chats. */
+  preferApprovalHook?: boolean
 }
 
 /** An edition the config file may select: any but personal edition, which runs when it selects none. */
@@ -359,6 +361,7 @@ export async function loadConfig(): Promise<AppConfig | null> {
         useBuiltInEditor: !!parsed.useBuiltInEditor,
         codeMode: parsed.codeMode === true || undefined,
         agentExecutable: parseExecutableChoice(parsed.agentExecutable),
+        preferApprovalHook: parsed.preferApprovalHook === true || undefined,
         projectsRoot: absolutePathOrUndefined(parsed.projectsRoot, "projectsRoot in the config file"),
       }
       return cachedConfig
