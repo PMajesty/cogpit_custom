@@ -37,7 +37,7 @@ import type { ImageBlock, ToolCall, Turn, TurnContentBlock, UserContent } from "
 import { hasEditToolCalls } from "../../../shared/session/edit-calls"
 import { cn } from "@/lib/utils"
 import { getTurnDuration } from "@/lib/format"
-import { finalTextIndex, planTurnFold, turnFoldLabel } from "@/lib/turnFold"
+import { finalTextIndex, planDisplayedWork, turnFoldLabel } from "@/lib/turnFold"
 
 // ── Style constants ──────────────────────────────────────────────────────────
 
@@ -223,10 +223,9 @@ const TurnSectionInner = memo(function TurnSectionInner({
 
   const lastText = finalTextIndex(turn.contentBlocks)
   const lastPrompt = turn.contentBlocks.findLastIndex(block => block.kind === "queued_prompt")
-  const phase = !isTurnDone && lastPrompt >= 0 && lastText < 0 ? "working" : "settled"
   const foldPlan = useMemo(
-    () => planTurnFold(turn.contentBlocks, phase, openQuestionId),
-    [phase, openQuestionId, turn.contentBlocks],
+    () => planDisplayedWork(turn.contentBlocks, !isTurnDone, openQuestionId),
+    [isTurnDone, openQuestionId, turn.contentBlocks],
   )
   const [workExpanded, setWorkExpanded] = useTimelineState<boolean | undefined>(useDisclosureKey("work"), undefined)
   const [expandedSections, setExpandedSections] = useTimelineState<Record<number, boolean>>(useDisclosureKey("workSections"), {})

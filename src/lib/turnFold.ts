@@ -158,6 +158,12 @@ export function planTurnFold(
   }
 }
 
+/** Live work after a follow-up can have a disclosure before the first answer arrives. */
+export function planDisplayedWork(blocks: TurnContentBlock[], active: boolean, openQuestionId?: string): FoldPlan {
+  const awaitingReply = active && blocks.some(block => block.kind === "queued_prompt") && finalTextIndex(blocks) < 0
+  return planTurnFold(blocks, awaitingReply ? "working" : "settled", openQuestionId)
+}
+
 /** The one line a folded turn shows in place of its work. */
 export function turnFoldLabel(durationMs: number | null, hiddenToolCalls: number): string {
   if (durationMs !== null && durationMs > 0) return `Worked for ${formatDuration(durationMs)}`
