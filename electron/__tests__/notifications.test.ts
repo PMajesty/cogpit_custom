@@ -55,6 +55,7 @@ function fakeWindow(overrides: Record<string, unknown> = {}) {
     isMinimized: () => false,
     restore: vi.fn(),
     show: vi.fn(),
+    moveTop: vi.fn(),
     focus: vi.fn(),
     flashFrame: vi.fn(),
     once: vi.fn(),
@@ -101,6 +102,7 @@ describe("handleWorkerNotification", () => {
       ready()
       activate.mock.calls[0][0]({ type: "click", arguments: args })
       expect(win.restore).toHaveBeenCalledOnce()
+      expect(win.moveTop).toHaveBeenCalledOnce()
       expect(win.focus).toHaveBeenCalledOnce()
       expect(win.webContents.executeJavaScript).toHaveBeenCalledWith(expect.stringContaining("/project%20%26%201/a%2Fb"))
       expect(post).toHaveBeenCalledWith({ type: "notification-clicked", historyId: "h-1" })

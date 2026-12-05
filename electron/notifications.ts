@@ -147,6 +147,7 @@ async function revealSession(nav: NotificationNav, target: BrowserWindow | null)
 
   if (win.isMinimized()) win.restore()
   if (process.platform === "win32" || !win.isVisible()) win.show()
+  if (process.platform === "win32") win.moveTop()
   win.focus()
   if (process.platform !== "win32") {
     app.focus({ steal: true })
