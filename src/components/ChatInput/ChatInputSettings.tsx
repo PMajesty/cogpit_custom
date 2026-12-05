@@ -1,3 +1,4 @@
+import { ProviderSelection } from "./settings/ProviderSelection"
 import { memo, useCallback, useState, type ReactNode } from "react"
 import { useModelCapabilities } from "@/hooks/useModelCapabilities"
 import { DEFAULT_AGENT_KIND, type AgentKind } from "@/lib/agents"
@@ -11,6 +12,8 @@ import type { CommonSettingsControlProps, SettingOption } from "./settings/types
 export interface ChatInputSettingsProps {
   agentKind?: AgentKind
   instanceId?: string
+  compactSessionId?: string
+  onProviderChange?: (agent: AgentKind, instanceId: string) => void
   onAgentKindChange?: (agentKind: AgentKind) => void
   selectedModel: string
   onModelChange: (model: string) => void
@@ -61,6 +64,8 @@ export interface ChatInputSettingsProps {
 export const ChatInputSettings = memo(function ChatInputSettings({
   agentKind = DEFAULT_AGENT_KIND,
   instanceId,
+  onProviderChange,
+  compactSessionId,
   onAgentKindChange,
   selectedModel,
   onModelChange,
@@ -122,22 +127,22 @@ export const ChatInputSettings = memo(function ChatInputSettings({
     normalizeEffort,
   } = useModelCapabilities(agentKind, selectedModel, instanceId)
 
-  // Claude and Codex model families are distinguishable by id. Copilot offers
-  // models from several families, so its active model always belongs here.
+  // Named providers can serve models from any family through the same CLI.
   const activeModelIsCodex = activeModelId?.toLowerCase().startsWith("gpt-") ?? false
-  const activeModelMatchesProvider = agentKind === "copilot"
+  const activeModelMatchesProvider = catalogOptions.some(option => option.value === activeModelId)
+    || agentKind === "copilot"
     || activeModelIsCodex === (agentKind === "codex")
   const sessionModelId = activeModelId && activeModelMatchesProvider
     ? activeModelId
     : undefined
   // What "Default" means right now: the active session's model when there is
   // one, otherwise whatever the catalog says its default resolves to. Both
-  // come straight from the provider CLI — never a hardcoded model name.
+  // come straight from the provider CLI вЂ” never a hardcoded model name.
   const resolvedDefaultName = sessionModelId
     ? friendlyModelName(sessionModelId, catalogOptions)
     : resolveDefaultModelName(catalogOptions)
   const modelOptions: readonly SettingOption[] = catalogOptions.map((option) => {
-    const description = [option.description, option.availabilityMessage].filter(Boolean).join(" · ") || undefined
+    const description = [option.description, option.availabilityMessage].filter(Boolean).join(" В· ") || undefined
     return option.value === ""
       ? { ...option, description, label: resolvedDefaultName, menuLabel: option.label }
       : { ...option, description }
@@ -178,9 +183,15 @@ export const ChatInputSettings = memo(function ChatInputSettings({
     changeAndApply,
   }
 
+  const changeProvider = onProviderChange ? (agent: AgentKind, next: string) => {
+    onProviderChange(agent, next)
+    onModelChange("")
+    onEffortChange("")
+  } : undefined
+  const selection = { instanceId, compactSessionId, change: changeProvider }
   if (mobile) {
     return (
-      <>
+      <ProviderSelection.Provider value={selection}>
         <MobileChatInputSettings
           {...commonSettingsProps}
           open={mobileOpen}
@@ -189,14 +200,14 @@ export const ChatInputSettings = memo(function ChatInputSettings({
           mobileExtra={mobileExtra}
         />
         {fullAccess.dialog}
-      </>
+      </ProviderSelection.Provider>
     )
   }
 
   return (
-    <>
+    <ProviderSelection.Provider value={selection}>
       <DesktopChatInputSettings {...commonSettingsProps} trailingExtra={trailingExtra} />
       {fullAccess.dialog}
-    </>
+    </ProviderSelection.Provider>
   )
 })

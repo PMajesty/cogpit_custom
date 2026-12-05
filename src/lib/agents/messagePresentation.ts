@@ -33,6 +33,28 @@ export function sessionMessagePreview(text: string | null | undefined, nameOf?: 
   return text
 }
 
+/** A compact list can hold just the beginning of a prompt or an old fence-only name. */
+export function titleCandidate(text: string | null | undefined): string {
+  if (typeof text !== "string" || !text || /^\s*<codex_internal_context\b/.test(text)) return ""
+  const opening = /^\s*(`{3,}|~{3,})([^\r\n]*)(?:\r?\n|$)/.exec(text)
+  if (!opening || opening[2].includes(opening[1][0])) return text
+  let code = ""
+  let fence = opening[1]
+  for (const raw of text.slice(opening[0].length).split(/\r?\n/)) {
+    const line = raw.trim()
+    if (!line) continue
+    if (fence) {
+      if (line.length >= fence.length && line === fence[0].repeat(line.length)) fence = ""
+      else if (!code) code = line
+    } else {
+      const next = /^(`{3,}|~{3,})/.exec(line)
+      if (!next) return line
+      fence = next[1]
+    }
+  }
+  return code
+}
+
 /** Native Codex attachment framing is presentation metadata, not the message body. */
 export function nativeAttachmentContent(text: string): { text: string; paths: string[] } {
   const framed = /^\s*# Files mentioned by the user:\s*([\s\S]*?)^## My request:\s*\r?\n([\s\S]*)$/m.exec(text)

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto"
-import { chmod, mkdir, writeFile } from "node:fs/promises"
+import { chmod, mkdir, readFile, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { AGENT_KINDS, descriptorFor, type AgentKind } from "../../shared/session/agent-descriptors"
 import type { ProviderInstance } from "../../shared/contracts/orchestration"
@@ -8,6 +8,13 @@ import { orchestrationStore } from "../orchestration/storage"
 import { OrchestrationError } from "../orchestration/store"
 import { findExecutableOnPath } from "../lib/binaryResolver"
 import { providerInstanceEnvironment } from "./instanceRuntime"
+
+export async function configuredModelProvider(instance: ProviderInstance): Promise<"refuseless" | undefined> {
+  if (instance.agent !== "codex") return undefined
+  const marker = await readFile(join(instance.homeDir, "refuseless-provider"), "utf8").catch(() => "")
+  return marker.trim() === "refuseless" ? "refuseless" : undefined
+}
+
 /**
  * The variables that point an agent CLI at a provider-account instance's own
  * home and config folders, from the same builder its worker uses, so a login

@@ -6,8 +6,9 @@ import { capabilitiesFor, descriptorFor, type AgentKind } from "@/lib/agents"
 import { refreshAgentAvailability } from "@/lib/agents/availability"
 import { loadModelCatalog } from "@/hooks/useModelOptions"
 import { cn, type ServiceTierOption } from "@/lib/utils"
+import { friendlyModelName } from "./modelOptions"
 import { SettingsSlider } from "./SettingsSlider"
-import { AGENT_OPTIONS, useProviderOptions } from "./modelOptions"
+import { useProviderChoices } from "./ProviderSelection"
 import {
   PickerChip,
   PickerList,
@@ -59,13 +60,14 @@ export function ModelPicker({
   isNewSession,
 }: ModelPickerProps) {
   const capabilities = capabilitiesFor(agentKind)
-  const providerOptions = useProviderOptions(agentKind)
+  const choices = useProviderChoices(agentKind, onAgentKindChange)
+  const providerOptions = choices.options
   const selectedMissing = providerOptions.some((option) => option.value === agentKind && !option.installed)
   const installPage = descriptorFor(agentKind).cli.install?.page
-  const provider = AGENT_OPTIONS.find((option) => option.value === agentKind)
+  const provider = providerOptions.find((option) => option.value === choices.value)
   const ProviderIcon = provider?.Icon
   const providerLabel = provider?.label ?? agentKind
-  const modelLabel = modelOptions.find((option) => option.value === selectedModel)?.label ?? resolvedDefaultName
+  const modelLabel = modelOptions.find((option) => option.value === selectedModel)?.label ?? (selectedModel ? friendlyModelName(selectedModel) : resolvedDefaultName)
   const selectedEffortOption = effortOptions.find((option) => option.value === selectedEffort)
   const providerLocked = !onAgentKindChange
 
@@ -73,7 +75,7 @@ export function ModelPicker({
   // model lacks it, so switching models explains what changed instead of
   // silently dropping a control.
   const showEffort = capabilities.reasoningEffort
-  const showFast = capabilities.fastTier && !hideFastMode
+  const showFast = capabilities.fastTier && !hideFastMode && (!choices.gateway || !!fastTier)
   const showUltracode = capabilities.ultracode
   const fastAvailable = !!fastTier && !!onFastModeEnabledChange
   const ultracodeAvailable = !!onUltracodeEnabledChange
@@ -126,8 +128,8 @@ export function ModelPicker({
           <div className="flex min-h-0 flex-col overflow-y-auto border-r bg-muted/30 p-1.5">
             <PickerSectionLabel id={providerLabelId}>Provider</PickerSectionLabel>
             <PickerList
-              value={agentKind}
-              onValueChange={(next) => onAgentKindChange?.(next)}
+              value={choices.value}
+              onValueChange={choices.choose}
               aria-labelledby={providerLabelId}
             >
               {providerOptions.map((option) => (
@@ -135,9 +137,9 @@ export function ModelPicker({
                   key={option.value}
                   value={option.value}
                   title={option.label}
-                  description={option.installed ? undefined : "Not installed"}
+                  description={option.installed ? option.description : "Not installed"}
                   icon={option.Icon}
-                  disabled={providerLocked && option.value !== agentKind}
+                  disabled={option.locked}
                 />
               ))}
             </PickerList>

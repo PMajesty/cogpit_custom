@@ -184,6 +184,7 @@ export function createInstanceRuntime(instance: ProviderInstance, dataRoot: stri
     ...(descriptor.capabilities.goals === "thread-api" && { goalIsOpen: (id: string) => rpc<boolean>("goalIsOpen", [native(id)]) }),
     ...(descriptor.capabilities.goals === "thread-api" && {
       threadControl: {
+        compact: (id) => threadRpc("thread.compact", id),
         getGoal: (id) => scopedGoal("thread.getGoal", id),
         setGoal: (id, update, loadThread) => scopedGoal("thread.setGoal", id, [update, loadThread]),
         clearGoal: (id) => threadRpc("thread.clearGoal", id),

@@ -30,6 +30,7 @@ function HandoffActions(props: Omit<ComponentProps<typeof ConversationActions>, 
 }
 
 beforeEach(() => {
+  localStorage.clear()
   mocks.events.length = 0
   mocks.navigationPopups.length = 0
   mocks.navigate.mockReset()
@@ -52,10 +53,25 @@ describe("conversation handoff navigation", () => {
     fireEvent.click(screen.getByRole("button", { name: "Open provider handoff" }))
     await waitFor(() => expect(screen.getByRole("combobox", { name: "Handoff provider" })).toHaveTextContent("Work"))
     expect(mocks.fetch.mock.calls.some(([url]) => url === "/api/conversation-transition")).toBe(false)
+    expect(localStorage.getItem("cogpit-preferred-agent-account:codex")).toBeNull()
     fireEvent.click(screen.getByRole("button", { name: "Start context handoff" }))
     await waitFor(() => expect(mocks.navigate).toHaveBeenCalledOnce())
     const request = mocks.fetch.mock.calls.find(([url]) => url === "/api/conversation-transition")
     expect(JSON.parse(String(request?.[1]?.body))).toMatchObject({ agent: "codex", instanceId: "work", mode: "handoff" })
+    expect(localStorage.getItem("cogpit-preferred-agent-account:codex")).toBe("work")
+  })
+
+  it("keeps the previous preference when a handoff fails", async () => {
+    localStorage.setItem("cogpit-preferred-agent-account:codex", "work")
+    const originalFetch = mocks.fetch.getMockImplementation()!
+    mocks.fetch.mockImplementation((url: string, init?: RequestInit) => url === "/api/conversation-transition"
+      ? Promise.resolve(Response.json({ error: "Could not switch" }, { status: 409 }))
+      : originalFetch(url, init))
+    render(<HandoffActions sessionId="source" initialTarget="codex" onOpen={mocks.navigate} />)
+    fireEvent.click(screen.getByRole("button", { name: "Open provider handoff" }))
+    fireEvent.click(await screen.findByRole("button", { name: "Start context handoff" }))
+    expect(await screen.findByText("Could not switch")).toBeInTheDocument()
+    expect(localStorage.getItem("cogpit-preferred-agent-account:codex")).toBe("work")
   })
 
   it.each([false, true])("finishes closing the dialog before navigating and replacing its session (browser animations: %s)", async (browserAnimations) => {

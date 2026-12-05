@@ -546,7 +546,8 @@ describe("useNewSession", () => {
     mockedAuthFetch
       .mockResolvedValueOnce(Response.json({ dirName: "codex__L3RtcC9wcm9qZWN0", fileName: "new.jsonl", sessionId: "new" }))
       .mockResolvedValueOnce(Response.json({ goal: {} }))
-    await act(async () => { expect(await result.current.createAndSend("First step")).toBe("new") })
+    await act(async () => { expect(await result.current.createAndSend("```ts\nrun()\n```\nFirst step")).toBe("new") })
+    expect(renameSession).toHaveBeenCalledWith("new", "First step")
     expect(mockedAuthFetch.mock.calls[1][0]).toBe("/api/codex/goals/new")
     expect(JSON.parse(String(mockedAuthFetch.mock.calls[1][1]?.body))).toEqual({ objective: "Finish the migration", status: "active" })
     act(() => result.current.handleNewSession("another"))

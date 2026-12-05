@@ -3,6 +3,7 @@ import type { ProviderInstance } from "../../shared/contracts/orchestration"
 import { AGENT_KINDS, descriptorFor, type AgentKind } from "@/lib/agents"
 import { authFetch } from "@/lib/auth"
 import { conversationStateFor } from "@/lib/conversationState"
+import { usePreferredAccount } from "@/lib/agents/preferredAccount"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field"
@@ -18,6 +19,7 @@ export function ConversationActions({ sessionId, onOpen, open, initialTarget, on
   onOpenChange: (open: boolean) => void
 }) {
   const owner = useMemo(() => conversationStateFor(sessionId), [sessionId])
+  const { remember: rememberAccount } = usePreferredAccount()
   const state = useSyncExternalStore(owner.subscribe, owner.snapshot)
   const [instances, setInstances] = useState<ProviderInstance[]>([])
   const [target, setTarget] = useState(initialTarget ?? AGENT_KINDS.at(-1)!)
@@ -68,7 +70,10 @@ export function ConversationActions({ sessionId, onOpen, open, initialTarget, on
       const result = await response.json() as { error?: string; dirName?: string; fileName?: string }
       if (epoch !== ownerEpoch.current) return
       if (!response.ok) throw new Error(result.error || "Provider handoff failed")
-      if (result.dirName && result.fileName) setPendingDestination({ dirName: result.dirName, fileName: result.fileName, epoch })
+      if (result.dirName && result.fileName) {
+        if (mode === "handoff") rememberAccount(body.agent, body.instanceId)
+        setPendingDestination({ dirName: result.dirName, fileName: result.fileName, epoch })
+      }
       onOpenChange(false); attempt.current = null
     } catch (cause) { if (epoch === ownerEpoch.current) setError(cause instanceof Error ? cause.message : "Provider handoff failed") } finally { if (epoch === ownerEpoch.current) setBusy(false) }
   }

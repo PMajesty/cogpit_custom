@@ -187,6 +187,24 @@ describe("useComposerSettings", () => {
     expect(result.current.ultracodeActive).toBe(false)
   })
 
+  it("restores each chat's selection immediately and isolates the home draft", () => {
+    const a = { agentKind: "codex" as const, source: sessionSource }
+    const b = { ...a, source: { ...sessionSource, fileName: "second.jsonl" } }
+    const { result, rerender } = renderSettings(a)
+    act(() => result.current.setSelectedModel("gpt-6.2-astra"))
+    const rejectA = result.current.handleModelRejected
+    rerender(b)
+    expect(result.current.selectedModel).toBe("")
+    act(() => result.current.setSelectedModel("gpt-6.2-sol"))
+    act(() => result.current.setDraftModel("draft"))
+    rerender(a)
+    expect(result.current.selectedModel).toBe("gpt-6.2-astra")
+    rerender(b)
+    act(() => rejectA("gpt-6.2-sol"))
+    expect(result.current.selectedModel).toBe("gpt-6.2-sol")
+    expect(result.current.draftModel).toBe("draft")
+  })
+
   it("clears a selected model when the active provider does not offer it", async () => {
     const { result, rerender } = renderSettings({
       agentKind: "claude",

@@ -1,5 +1,6 @@
 import { splitInstanceDirName } from "../../shared/session/instances"
 import { useCallback, useEffect, useRef, useState } from "react"
+import { useDeviceScopedKey } from "@/contexts/DevicePaneContext"
 import { useModelCapabilities } from "@/hooks/useModelCapabilities"
 import type { SessionSource } from "@/lib/sessionSource"
 import type { ModelFallbackNotice } from "../../shared/session/sessionDigest"
@@ -34,7 +35,19 @@ export function useComposerSettings({
   const effectiveAgentKind = agentKind ?? DEFAULT_AGENT_KIND
 
   // An empty model or effort delegates to the provider's recommended default.
-  const [selectedModel, setSelectedModel] = useState("")
+  const [draftModel, setDraftModel] = useState("")
+  const [sessionModels, setSessionModels] = useState<Record<string, string>>({})
+  const modelKey = useDeviceScopedKey(JSON.stringify([effectiveAgentKind, sessionSource?.dirName, sessionSource?.fileName]))
+  const inSession = !!sessionSource
+  const selectedModel = inSession ? sessionModels[modelKey] ?? "" : draftModel
+  const setSelectedModel = useCallback((model: string | ((current: string) => string)) => {
+    if (!inSession) return setDraftModel(model)
+    setSessionModels(previous => {
+      const current = previous[modelKey] ?? ""
+      const next = typeof model === "function" ? model(current) : model
+      return next === current ? previous : { ...previous, [modelKey]: next }
+    })
+  }, [inSession, modelKey])
   const [selectedEffort, setSelectedEffort] = useState("")
   const [contextWindowTokens, setContextWindowTokens] = useState<number | null>(null)
   const [fastModeEnabled, setFastModeEnabled] = useState(false)
@@ -92,7 +105,7 @@ export function useComposerSettings({
     setModelFallbackNotice(
       `${rejectedModel} is unavailable for this account. Cogpit retried the turn with ${descriptorFor(effectiveAgentKind).displayName}'s default model.`,
     )
-  }, [effectiveAgentKind])
+  }, [effectiveAgentKind, setSelectedModel])
 
   const dismissModelFallbackNotice = useCallback(() => {
     setModelFallbackNotice(null)
@@ -102,11 +115,11 @@ export function useComposerSettings({
   // session after the user changes project or agent.
   useEffect(() => {
     if (!selectedModel) return
-    if (!sessionSource && !pendingDirName) return
+    if (sessionSource || !pendingDirName || !availableModelOptions.some(option => option.value)) return
     if (!availableModelOptions.some((option) => option.value === selectedModel)) {
       setSelectedModel("")
     }
-  }, [availableModelOptions, selectedModel, sessionSource, pendingDirName])
+  }, [availableModelOptions, selectedModel, sessionSource, pendingDirName, setSelectedModel])
 
   useEffect(() => {
     if (!modelFallbackNotice) return
@@ -126,6 +139,8 @@ export function useComposerSettings({
   }, [isLive, fallback, effectiveAgentKind])
 
   return {
+    draftModel,
+    setDraftModel,
     contextWindowTokens,
     setContextWindowTokens,
     contextWindowAvailable: capabilitiesFor(effectiveAgentKind).configurableContextWindow,

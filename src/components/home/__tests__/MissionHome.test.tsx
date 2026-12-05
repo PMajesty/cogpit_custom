@@ -107,8 +107,8 @@ describe("MissionHome", () => {
     ]
     const user = userEvent.setup()
     const launch = { ...start(), onUsageAccountChange: vi.fn() }
-    render(<MissionHome onOpenSession={vi.fn()} start={launch} />)
-    fireEvent.change(screen.getByRole("textbox", { name: "First message" }), { target: { value: "Read this" } })
+    const home = () => <MissionHome onOpenSession={vi.fn()} start={launch} />
+    const { unmount } = render(home())
     screen.getByRole("combobox", { name: "Agent account" }).focus()
     await user.keyboard("{ArrowDown}")
     expect(screen.queryByRole("option", { name: "Retired" })).not.toBeInTheDocument()
@@ -119,6 +119,10 @@ describe("MissionHome", () => {
       instanceId: "work",
       onChange: expect.any(Function),
     })
+    unmount()
+    render(home())
+    expect(screen.getByRole("combobox", { name: "Agent account" })).toHaveTextContent("Work")
+    fireEvent.change(screen.getByRole("textbox", { name: "First message" }), { target: { value: "Read this" } })
     await user.click(screen.getByRole("button", { name: "Start chat" }))
     expect(launch.onStart).toHaveBeenCalledExactlyOnceWith(instanceDirName("work", "-workspace"), "/workspace", "Read this", undefined, undefined, undefined)
   })

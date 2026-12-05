@@ -75,6 +75,7 @@ export interface SessionConfigSync {
    * to hold: not in the last read, and not in a save of this client it stored
    * since. A send names these as its `settingsChange`.
    */
+  saveModelBeforeHydration: (model: string) => void
   picked: readonly SessionSettingField[]
   /** Call once a send or live apply carrying the picks went through: this client's waiting saves of the session go out now, each clearing the picks it stored. */
   settlePicked: () => void
@@ -212,5 +213,12 @@ export function useSessionConfigSync({
   const settlePicked = useCallback(() => {
     if (sessionKey) void flushSessionConfig(sessionKey)
   }, [sessionKey])
-  return { picked, settlePicked }
+  // A click can precede the initial GET and be followed immediately by navigation.
+  // Persist that click under its own key and let a fresh read flush the pending save.
+  const saveModelBeforeHydration = useCallback((model: string) => {
+    if (!sessionKey || savedRef.current?.key === sessionKey || !permissionsForAccess(accessRef.current).configure) return
+    void saveSessionConfig(sessionKey, { model })
+    read(sessionKey)
+  }, [sessionKey, read])
+  return { picked, settlePicked, saveModelBeforeHydration }
 }

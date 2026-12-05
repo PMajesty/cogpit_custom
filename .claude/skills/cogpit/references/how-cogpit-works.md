@@ -19,9 +19,12 @@
 - **Accounts.** In Settings → Agent accounts, add a named profile and sign in
   through the agent's CLI. Each profile keeps its own login, settings and
   history. The profile's sign-in status refreshes when you open Settings or
-  use Check sign-in. Choose the account before sending a new chat's first message.
+  use Check sign-in. Cogpit remembers your last account choice for each agent
+  and machine in this app, including an explicit switch back to Default.
+  New chats reuse that choice. Existing chats keep their own accounts.
   Click the desktop Codex usage meter to pick an account. In an open chat the
   meter opens the handoff dialog with that account selected for confirmation.
+  A successful handoff also remembers the selected account for future chats.
 - **Devices.** One Cogpit can switch between other machines that run Cogpit,
   from the device menu, ⌃⌘1–9 (Ctrl+Alt+1–9) or a two-finger sideways swipe. Machines already
   opened stay loaded, so switching back finds them as they were. Each session

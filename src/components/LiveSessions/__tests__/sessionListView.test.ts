@@ -143,6 +143,18 @@ describe("primaryProjectSession", () => {
 })
 
 describe("sessionHeadline fallback", () => {
+  it("uses the reader's prompt when the latest message is a goal event", () => {
+    const goal = '<codex_internal_context source="user_goal">User set goal status: "active".</codex_internal_context>'
+    expect(sessionHeadline(makeSession({ firstUserMessage: "Finish migration", lastUserMessage: goal }), goal.slice(0, 60))).toBe("Finish migration")
+  })
+
+  it("recovers a readable title from a fenced opening and an old fence-only name", () => {
+    const firstUserMessage = "```ts\r\n\r\nconst value = 42\r\n```\r\nExplain the result"
+    expect(sessionHeadline(makeSession({ firstUserMessage }), "```ts")).toBe("Explain the result")
+    expect(sessionHeadline(makeSession({ firstUserMessage: "~~~sql\nSELECT 1" }))).toBe("SELECT 1")
+    expect(sessionHeadline(makeSession({ firstUserMessage }), "My chat")).toBe("My chat")
+  })
+
   it("never shows a raw session id", () => {
     expect(sessionHeadline(makeSession({ sessionId: "80725bd8-25cf-485f-95c2" }))).toBe(UNTITLED_SESSION_TITLE)
     expect(sessionHeadline(makeSession({ slug: "quirky-otter" }))).toBe("quirky-otter")

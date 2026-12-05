@@ -1,6 +1,6 @@
 import { mayActHostWide, markDecided } from "../edition"
 import { orchestrationStore } from "../orchestration/storage"
-import { createProviderInstance } from "../agents/instanceConfigurations"
+import { configuredModelProvider, createProviderInstance } from "../agents/instanceConfigurations"
 import { providerSetupCommand } from "../agents/signIn"
 import { checkProviderSignIn } from "../agents/agentCheck"
 import { runtimeFor } from "../agents/runtimes"
@@ -25,11 +25,13 @@ export function registerAgentAccountRoutes(use: UseFn) {
       const administer = mayActHostWide(req)
       const checkSignIn = administer && new URL(req.url || "/", "http://localhost").searchParams.get("checkSignIn") === "1"
       const instances = await Promise.all(orchestrationStore().instances().map(async (instance) => {
-        if (!administer) return { id: instance.id, agent: instance.agent, label: instance.label, retired: instance.retired }
+          const provider = await configuredModelProvider(instance)
+        if (!administer) return { provider, id: instance.id, agent: instance.agent, label: instance.label, retired: instance.retired }
         return {
           ...instance,
-          setupCommand: providerSetupCommand(instance),
-          ...(checkSignIn && !instance.retired && { signedIn: await checkProviderSignIn(instance).catch(() => "unknown" as const) }),
+          provider,
+          setupCommand: provider ? undefined : providerSetupCommand(instance),
+          ...(checkSignIn && !provider && !instance.retired && { signedIn: await checkProviderSignIn(instance).catch(() => "unknown" as const) }),
         }
       }))
       if (checkSignIn) res.setHeader("Cache-Control", "no-store")

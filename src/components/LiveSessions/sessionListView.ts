@@ -1,3 +1,4 @@
+import { titleCandidate } from "@/lib/agents/messagePresentation"
 import { shortPath, dirNameToPath, parseWorktreePath, truncate } from "@/lib/format"
 import { sortSessionsByRecency } from "../../../shared/session-ordering"
 import type { ActiveSessionInfo, RunningProcess } from "./types"
@@ -8,7 +9,7 @@ import type { ActiveSessionInfo, RunningProcess } from "./types"
  * is the clearest label.
  */
 export function sessionTitle(s: ActiveSessionInfo, customName?: string): string {
-  return customName || truncate(sessionHeadline(s), 50)
+  return titleCandidate(customName) || truncate(sessionHeadline(s), 50)
 }
 
 /** What a session with no title, prompt or slug is called; a raw id says nothing. */
@@ -16,12 +17,12 @@ export const UNTITLED_SESSION_TITLE = "Untitled session"
 
 function ownTitle(s: ActiveSessionInfo, customName?: string): string | undefined {
   const teammateName = s.teamName && s.agentName ? s.agentName : ""
-  return customName
-    || s.customTitle
-    || s.aiTitle
+  return titleCandidate(customName)
+    || titleCandidate(s.customTitle)
+    || titleCandidate(s.aiTitle)
     || teammateName
-    || s.lastUserMessage
-    || s.firstUserMessage
+    || titleCandidate(s.lastUserMessage)
+    || titleCandidate(s.firstUserMessage)
     || s.slug
     || undefined
 }

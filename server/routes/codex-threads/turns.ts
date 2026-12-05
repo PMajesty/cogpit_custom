@@ -88,6 +88,12 @@ export async function handleThreadAction(
   const session = await authorizeThread(req, res, threadId, "interact")
   if (!session) return
   const { thread, handoff } = threadTarget(session, defaultThread)
+  if (action === "compact") {
+    if (!thread.compact) throw new RequestError(501, "UNSUPPORTED", "Compaction is unavailable for this session")
+    await thread.compact(session.sessionId)
+    sendJson(res, 202, { started: true })
+    return
+  }
   await handoff?.cancelPending(session.sessionId)
   await thread.interruptTurn(session.sessionId, turnId)
   reportSessionEvent(req, "session.interrupt", session, turnId ? { turnId } : undefined)

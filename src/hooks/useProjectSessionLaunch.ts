@@ -1,7 +1,8 @@
-import { splitInstanceDirName } from "../../shared/session/instances"
+import { instanceDirName, splitInstanceDirName } from "../../shared/session/instances"
 import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch } from "react"
 import { useNewSession } from "@/hooks/useNewSession"
 import { loadProjects } from "@/lib/projectsStore"
+import { usePreferredAccount } from "@/lib/agents/preferredAccount"
 import type { SessionView } from "../../shared/session/sessionDigest"
 import type { PermissionsConfig } from "@/lib/permissions"
 import type { SessionAction } from "@/hooks/useSessionState"
@@ -9,6 +10,7 @@ import type { SessionController } from "@/lib/sessionLoader"
 import {
   DISCOVERED_DIRNAME_KIND,
   agentKindForDirName,
+  descriptorFor,
   findProjectDirNameForCwd,
   projectDirNameFor,
   type AgentKind,
@@ -83,6 +85,7 @@ export function useProjectSessionLaunch({
     mcpConfig,
   })
   const beginNewSession = newSession.handleNewSession
+  const { read: preferredAccount, remember: rememberAccount } = usePreferredAccount()
 
   const [pendingAgentSource, setPendingAgentSource] = useState<{
     /**
@@ -109,50 +112,55 @@ export function useProjectSessionLaunch({
     return match
   }, [fetchProjects])
 
-  const handleStartNewSession = useCallback(async (dirName: string, cwd?: string) => {
+  const handleStartNewSession = useCallback(async (dirName: string, cwd?: string, accountAlreadyChosen = false) => {
     // A sidebar entry may only know the project's dirName. The project list
     // knows the real path, and without it there is no cwd to re-encode for
     // another agent, so the provider picker would be stuck on this one.
     const normalizedCwd = cwd
       ?? (await fetchProjects()).find((project) => project.dirName === dirName)?.path
       ?? null
+    const project = splitInstanceDirName(dirName)
+    const kind = agentKindForDirName(project.nativeDirName)
+    const canChooseAccount = Boolean(normalizedCwd) || !descriptorFor(kind).dirName.lossy
+    const account = (!accountAlreadyChosen && canChooseAccount ? preferredAccount(kind) : null) ?? project.instanceId
     if (!normalizedCwd) {
       setPendingAgentSource(null)
-      beginNewSession(dirName)
+      beginNewSession(instanceDirName(account, project.nativeDirName))
       return
     }
 
     // Starting in the lossy agent's own project re-derives its dirName from
     // the cwd, which normalises a stale one; starting anywhere else has to
     // look it up.
-    if (splitInstanceDirName(dirName).instanceId !== "default") { setPendingAgentSource({ discoveredDirName: null, cwd: normalizedCwd }); beginNewSession(dirName, normalizedCwd); return }
-    const startsInLossyKind = agentKindForDirName(dirName) === DISCOVERED_DIRNAME_KIND
+    const startsInLossyKind = kind === DISCOVERED_DIRNAME_KIND
       ? DISCOVERED_DIRNAME_KIND
       : null
     const discoveredDirName = startsInLossyKind ? projectDirNameFor(startsInLossyKind, normalizedCwd) : null
     const source = { discoveredDirName, cwd: normalizedCwd, resolving: !startsInLossyKind }
     setPendingAgentSource(source)
-    beginNewSession(discoveredDirName ?? dirName, normalizedCwd)
+    beginNewSession(instanceDirName(account, discoveredDirName ?? project.nativeDirName), normalizedCwd)
     if (!startsInLossyKind) {
       const match = await resolveDiscoveredDirName(normalizedCwd)
       setPendingAgentSource(current => current === source ? { cwd: normalizedCwd, discoveredDirName: match } : current)
     }
-  }, [beginNewSession, fetchProjects, resolveDiscoveredDirName])
+  }, [beginNewSession, fetchProjects, preferredAccount, resolveDiscoveredDirName])
 
   const handleStartNewFolder = useCallback((cwd: string) => {
     const dirName = projectDirNameFor(defaultAgentKind, cwd)
     void handleStartNewSession(dirName, cwd)
   }, [defaultAgentKind, handleStartNewSession])
 
-  const handlePendingSessionAgentChange = useCallback((agentKind: AgentKind) => {
+  const handlePendingSessionAgentChange = useCallback((agentKind: AgentKind, instance?: string) => {
     if (!pendingAgentSource) return
     const nextDirName = projectDirNameFor(
       agentKind,
       pendingAgentSource.cwd,
       pendingAgentSource.discoveredDirName ?? undefined,
     )
-    beginNewSession(nextDirName, pendingAgentSource.cwd)
-  }, [pendingAgentSource, beginNewSession])
+    const project = splitInstanceDirName(nextDirName)
+    if (instance) rememberAccount(agentKind, instance)
+    beginNewSession(instanceDirName(instance ?? preferredAccount(agentKind) ?? project.instanceId, project.nativeDirName), pendingAgentSource.cwd)
+  }, [pendingAgentSource, beginNewSession, preferredAccount, rememberAccount])
 
   const pendingSessionInfo = useMemo(() => {
     if (!newSession.creatingSession || !pendingDirName) return null
@@ -180,7 +188,9 @@ export function useProjectSessionLaunch({
     setInitialGoal: newSession.setInitialGoal,
     worktreeEnabled: newSession.worktreeEnabled,
     setWorktreeEnabled: newSession.setWorktreeEnabled,
-    pendingAccountChange: pendingAgentSource ? newSession.setPendingAccount : undefined,
+    pendingAccountChange: pendingAgentSource || (pendingDirName && !descriptorFor(agentKindForDirName(pendingDirName)).dirName.lossy)
+      ? newSession.setPendingAccount
+      : undefined,
     sessionFinalizedRef,
     liveSessionsRefreshRef,
     pendingSessionInfo,

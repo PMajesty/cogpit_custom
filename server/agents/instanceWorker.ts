@@ -23,6 +23,7 @@ const readiness = new Map<number, { resolve: () => void; reject: (error: Error) 
 const answers = new Map<string, () => void>()
 const methods = new Set(["start", "send", "interrupt", "stop", "stopAll", "deleteSession", "respondToApproval", "respondToAllApprovals", "respondToPlan", "answerQuestion", "describeRuntime", "listModels", "liveUsageRecords", "fork", "shutdown", "snapshot", "commitAnswer", "goalIsOpen", "listSkills"])
 const threadMethods = {
+  "thread.compact": "compact",
   "thread.getGoal": "getGoal",
   "thread.setGoal": "setGoal",
   "thread.clearGoal": "clearGoal",
@@ -90,7 +91,9 @@ process.on("message", (message: unknown) => {
       if (!control) throw new AgentRuntimeError(501, "THREAD_CONTROL_UNAVAILABLE", "This agent does not expose native thread controls")
       if (threadMethod !== "getGoal" && typeof args[0] === "string") watch(args[0])
       try {
-        return await Reflect.apply(control[threadMethod], control, args)
+        const operation = control[threadMethod]
+        if (!operation) throw new AgentRuntimeError(501, "THREAD_CONTROL_UNAVAILABLE", "Thread operation unavailable")
+        return await Reflect.apply(operation, control, args)
       } catch (error) {
         const failure = codexThreadFailure(error)
         if (!failure || !(error instanceof Error)) throw error

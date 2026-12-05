@@ -4,6 +4,8 @@ An unofficial, local Windows customization of [Cogpit v3.8.2](https://github.com
 
 ## Current changes
 
+- New chats remember the last explicitly selected profile per agent and machine, including a manual switch back to Default. A confirmed, successful handoff also saves that choice. Existing chats keep their own profiles.
+
 - The desktop workspace keeps chats reachable from Mission Control and labels the panel rail. New chat and Settings open in one click. The file panel remembers its split, accepts Enter on a filter result, and keeps the editor when toggled in the same project. Compact chat controls respond to the width of the conversation when another panel opens. Goal details expand above the composer. The session inventory checks the named account that owns each running turn.
 
 - Compact sidebar with pinned chats, collapsible project folders, native Codex names, and a separate archived-history view. Canonical thread IDs and continuation aliases resolve to the current native rollout. The native SQLite database is opened read-only.

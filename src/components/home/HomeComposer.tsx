@@ -16,6 +16,7 @@ import { SlashSuggestions } from "@/components/SlashSuggestions"
 import { agentKindForDirName, capabilitiesFor, descriptorFor, projectDirNameFor, type AgentKind } from "@/lib/agents"
 import { isAgentInstalled, useAgentAvailability } from "@/lib/agents/availability"
 import type { UsageAccountSelection } from "@/lib/agents/providerAccounts"
+import { usePreferredAccountSelection } from "@/lib/agents/preferredAccount"
 import { AgentInstallHelp } from "@/components/AgentSetupHelp"
 import { AgentAccountPicker } from "@/components/AgentAccountPicker"
 import { projectName } from "@/lib/format"
@@ -88,7 +89,6 @@ export function HomeComposer({
   const mobile = useIsMobile()
   // Access chosen here, per agent: a draft for the next session, never the open one's.
   const [accessDraft, setAccessDraft] = useState<Partial<Record<AgentKind, PermissionMode>>>({})
-  const [accounts, setAccounts] = useState<Partial<Record<AgentKind, string>>>({})
   const fieldRef = useRef<HTMLTextAreaElement>(null)
   const project = picked ?? recent[0] ?? null
   const chips = (picked && !recent.some((candidate) => sameFolder(candidate, picked)) ? [picked, ...recent] : [...recent]).slice(0, MAX_CHIPS)
@@ -96,11 +96,12 @@ export function HomeComposer({
   const agentKind = project ? agentKindForDirName(project.dirName) : start.defaultAgentKind
   const { instanceId: projectInstanceId, nativeDirName } = splitInstanceDirName(project?.dirName)
   const canChooseAccount = !project || Boolean(project.cwd) || !descriptorFor(agentKind).dirName.lossy
-  const instanceId = (canChooseAccount ? accounts[agentKind] : undefined) ?? projectInstanceId
+  const { instanceId: preferredInstanceId, remember } = usePreferredAccountSelection(agentKind)
+  const instanceId = (canChooseAccount ? preferredInstanceId : null) ?? projectInstanceId
   const chooseAccount = useCallback((id: string) => {
     if (startingRef.current) return
-    setAccounts((current) => ({ ...current, [agentKind]: id }))
-  }, [agentKind])
+    remember(agentKind, id)
+  }, [agentKind, remember])
   const { onUsageAccountChange } = start
   useEffect(() => {
     onUsageAccountChange?.({ agentKind, instanceId, onChange: canChooseAccount ? chooseAccount : undefined })
@@ -273,6 +274,10 @@ export function HomeComposer({
               isNewSession
               agentKind={agentKind}
               instanceId={instanceId}
+              onProviderChange={switchAgent && canChooseAccount ? (kind, id) => {
+                remember(kind, id)
+                if (kind !== agentKind) switchAgent(kind)
+              } : undefined}
               onAgentKindChange={switchAgent}
               selectedModel={start.model.selectedModel}
               onModelChange={start.model.onModelChange}

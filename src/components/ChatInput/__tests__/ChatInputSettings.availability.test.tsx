@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 
 import { makeProviderUpdateInfo } from "@/__tests__/fixtures"
+import * as providerAccounts from "@/lib/agents/providerAccounts"
 
 const mocks = vi.hoisted(() => ({ fetchProviderUpdates: vi.fn() }))
 vi.mock("@/lib/providerUpdates", async (importOriginal) => ({
@@ -33,6 +34,32 @@ function openPicker(agentKind: "claude" | "codex", mobile = false) {
 }
 
 describe("provider availability in the picker", () => {
+  it("switches between a branded provider and the default account of the same harness", () => {
+    mocks.fetchProviderUpdates.mockResolvedValue([makeProviderUpdateInfo()])
+    const listing = vi.spyOn(providerAccounts, "useProviderAccounts").mockReturnValue({
+      scope: "test",
+      listing: { administer: true, instances: [
+        { id: "ref-profile", agent: "codex", label: "Refuseless ∞", provider: "refuseless", retired: false },
+      ] },
+    })
+    const change = vi.fn()
+    const props = { agentKind: "codex" as const, onAgentKindChange: vi.fn(), onProviderChange: change,
+      selectedModel: "", onModelChange: vi.fn(), selectedEffort: "", onEffortChange: vi.fn(), isNewSession: true }
+    try {
+      const { rerender } = render(<ChatInputSettings {...props} instanceId="default" />)
+      fireEvent.click(screen.getByRole("button", { name: /^Codex/ }))
+      fireEvent.click(screen.getByRole("radio", { name: /Refuseless/ }))
+      expect(change).toHaveBeenLastCalledWith("codex", "ref-profile")
+      rerender(<ChatInputSettings {...props} instanceId="ref-profile" />)
+      expect(screen.getByRole("button", { name: /^Refuseless/ })).toBeInTheDocument()
+      fireEvent.click(screen.getByRole("radio", { name: "Codex" }))
+      expect(change).toHaveBeenLastCalledWith("codex", "default")
+    } finally {
+      cleanup()
+      listing.mockRestore()
+    }
+  })
+
   it("marks agents this computer does not have and hides an unconfigured ACP agent", async () => {
     mocks.fetchProviderUpdates.mockResolvedValue([makeProviderUpdateInfo(), missing("codex"), missing("copilot"), missing("acp")])
     const panel = openPicker("claude")

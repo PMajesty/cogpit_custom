@@ -435,7 +435,7 @@ export function DesktopWorkspace({
         ]}
         railFooter={(
           <AppDock
-            usageAccount={isHome ? homeUsageAccount : view === "pending" && state.pendingDirName ? {
+            usageAccount={view === "mission" || view === "dashboard" ? homeUsageAccount : view === "pending" && state.pendingDirName ? {
               agentKind: agentKindForDirName(state.pendingDirName),
               instanceId: splitInstanceDirName(state.pendingDirName).instanceId,
               onChange: navigation.creatingSession ? undefined : navigation.onPendingAccountChange,

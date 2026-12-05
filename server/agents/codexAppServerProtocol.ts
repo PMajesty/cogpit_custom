@@ -12,6 +12,7 @@ export type JsonObject = Record<string, unknown>
 
 /** These operations run in the process that owns the account's native thread. */
 export interface ThreadControl {
+  compact?(id: string): Promise<JsonObject>
   getGoal(id: string): Promise<ThreadGoalResponse>
   setGoal(id: string, update: Omit<ThreadGoalSetParams, "threadId">, loadThread: boolean): Promise<ThreadGoalResponse>
   clearGoal(id: string): Promise<ThreadGoalClearResponse>

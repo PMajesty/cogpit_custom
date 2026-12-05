@@ -397,6 +397,8 @@ export default function App() {
     contextWindowTokens,
     setContextWindowTokens,
     contextWindowAvailable,
+    draftModel,
+    setDraftModel,
     selectedModel,
     setSelectedModel,
     selectedEffort,
@@ -549,7 +551,7 @@ export default function App() {
   const [queuedFirstMessage, setQueuedFirstMessage] = useState<{ message: string; images?: Array<{ data: string; mediaType: string }>; settle: (sent: boolean) => void } | null>(null)
   const setPermissionModeFor = perms.setModeFor
   const handleStartNewSessionWith = useCallback(async (dirName: string, cwd: string | undefined, message: string, images?: Array<{ data: string; mediaType: string }>, permissionMode?: PermissionMode, goal?: string) => {
-    await handleStartNewSession(dirName, cwd)
+    await handleStartNewSession(dirName, cwd, true)
     // Access chosen on the home is the new session's: stored only once the
     // session open behind the home is closed, so it never changes that one.
     setInitialGoal(goal ?? null)
@@ -567,8 +569,8 @@ export default function App() {
     }, () => settle(false))
   }, [queuedFirstMessage, state.pendingDirName, sendQueuedFirstMessage])
   const newSessionModel = {
-    selectedModel,
-    onModelChange: setSelectedModel,
+    selectedModel: draftModel,
+    onModelChange: setDraftModel,
     selectedEffort: effectiveEffort,
     onEffortChange: setSelectedEffort,
     permissionModeFor: perms.modeFor,
@@ -1194,9 +1196,14 @@ export default function App() {
       mobile={isMobile}
       agentKind={currentAgentKind}
       instanceId={instanceId}
+      compactSessionId={!isNewSession && !isReadOnlySession && sessionPermissions.canInteract && agentCapabilities.goals === "thread-api" ? sessionId ?? undefined : undefined}
+      onProviderChange={isNewSession ? pendingAgentKindChange : undefined}
       onAgentKindChange={isNewSession ? pendingAgentKindChange : undefined}
       selectedModel={selectedModel}
-      onModelChange={setSelectedModel}
+      onModelChange={model => {
+        setSelectedModel(model)
+        sessionConfig.saveModelBeforeHydration(model)
+      }}
       selectedEffort={effectiveEffort}
       onEffortChange={setSelectedEffort}
       contextWindowTokens={contextWindowTokens}

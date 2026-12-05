@@ -64,7 +64,7 @@ export function ProviderAccountsSection({ active, defaultAgent, onSignInStarted 
                 <div className="min-w-0 flex-1">
                   <p className="break-words text-sm font-medium">{account.label}</p>
                   <p className="text-xs text-muted-foreground" aria-live="polite">
-                    {descriptorFor(account.agent).displayName}
+                    {account.provider === "refuseless" ? `Refuseless API · ${descriptorFor(account.agent).displayName} harness` : descriptorFor(account.agent).displayName}
                     {account.retired && " · Retired"}
                     {account.signedIn === true && " · Signed in"}
                     {account.signedIn === false && " · Signed out"}

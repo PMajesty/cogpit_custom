@@ -90,6 +90,19 @@ describe("Codex thread routes", () => {
     handlers = register(client)
   })
 
+  it("compacts the named provider thread on its own worker", async () => {
+    const id = instanceSessionId("refuseless", "thread-7")
+    const compact = vi.fn().mockResolvedValue({})
+    handoff.scoped.mockReturnValue({ threadControl: { compact } })
+    const result = await invoke(handlers.get("/api/codex/threads")!, {
+      method: "POST", url: `/${id}/compact`, body: {},
+    })
+    expect(result.response.statusCode).toBe(202)
+    expect(handoff.scoped).toHaveBeenCalledWith("refuseless")
+    expect(compact).toHaveBeenCalledWith(id)
+    expect(client.interruptTurn).not.toHaveBeenCalled()
+  })
+
   it("prepares handoff before a resumed goal can start its turn", async () => {
     const prepare = vi.fn(async () => true)
     handoff.current = {

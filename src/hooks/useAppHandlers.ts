@@ -209,6 +209,8 @@ export function useAppHandlers(deps: AppHandlersDeps): AppHandlersResult {
   onSettingsChangeSentRef.current = onSettingsChangeSent
 
   const currentSessionId = state.sessionId
+  const visibleSessionId = useRef(currentSessionId)
+  visibleSessionId.current = currentSessionId
   const prevSessionIdRef = useRef<string | null>(null)
   // Records what each session's process was started with. Never written back
   // into the composer: useSessionConfigSync owns that state, and replaying a
@@ -247,6 +249,7 @@ export function useAppHandlers(deps: AppHandlersDeps): AppHandlersResult {
   // ── Apply settings ─────────────────────────────────────────────────────────
   const handleApplySettings = useCallback(async () => {
     if (!currentSessionId || !canInteract) return
+    if (currentSessionId !== visibleSessionId.current) return
     // Settings controls update React state immediately and schedule this action
     // for the next tick. Read refs here so the native Claude update always gets
     // the value the user just selected, rather than the previous render's value.

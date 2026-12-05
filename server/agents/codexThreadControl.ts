@@ -5,8 +5,14 @@ export type CodexThreadClient = Pick<CodexAppServer,
   "resumeThread" | "getActiveTurnId" | "getGoal" | "setGoal" | "clearGoal" | "steerTurn" | "interruptTurn"
 >
 
-export function createCodexThreadControl(client: CodexThreadClient): ThreadControl {
+export function createCodexThreadControl(client: CodexThreadClient & Partial<Pick<CodexAppServer, "call">>): ThreadControl {
   return {
+    async compact(id) {
+      if (!client.call) throw new CodexAppServerError("Compaction is unavailable")
+      if (client.getActiveTurnId(id)) throw new CodexAppServerError("Finish the current turn before compacting.")
+      await client.resumeThread(id, { excludeTurns: true })
+      return client.call("thread/compact/start", { threadId: id })
+    },
     getGoal: (id) => client.getGoal(id),
     async setGoal(id, update, loadThread) {
       // Saving to a cold app-server persists the goal but won't schedule it.

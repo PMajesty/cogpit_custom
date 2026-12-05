@@ -10,10 +10,13 @@ import { toast } from "sonner"
 import { readError } from "@/lib/httpJson"
 import { GOAL_OBJECTIVE_LIMIT, goalObjectiveLength } from "../../shared/session/goalObjective"
 import { instanceDirName, splitInstanceDirName } from "../../shared/session/instances"
+import { titleCandidate } from "@/lib/agents/messagePresentation"
+import { composerPromptText } from "../../shared/session/composerContext"
 import { threadGoalPath } from "@/lib/agents/goals"
 import { slugifyWorktreeName } from "@/lib/utils"
 import { agentKindForDirName, descriptorFor, type AgentKind } from "@/lib/agents"
 import { fetchWithModelFallback } from "@/lib/agents/modelFallback"
+import { usePreferredAccount } from "@/lib/agents/preferredAccount"
 import { rename as renameSession } from "@/hooks/useSessionNames"
 import { rememberStartPrompt } from "@/lib/startPrompts"
 import { codeModeTerminalReady, codeModeTerminalStatus, startCodeModeSession, startsInCodeMode } from "@/lib/agents/codeMode"
@@ -62,7 +65,7 @@ interface SessionsListResponse {
 
 /** Derive a short session name from the first user message. */
 function deriveSessionName(message: string): string {
-  const cleaned = message.replace(/<[^>]+>[\s\S]*?<\/[^>]+>/g, "").trim()
+  const cleaned = titleCandidate(composerPromptText(message)).trim()
   if (!cleaned) return ""
   // Take first line, truncate to 60 chars
   const firstLine = cleaned.split("\n")[0].trim()
@@ -324,15 +327,17 @@ export function useNewSession({
     [dispatch, isMobile]
   )
 
+  const { remember: rememberAccount } = usePreferredAccount()
   const setPendingAccount = useCallback((instanceId: string) => {
     if (!pendingDirNameRef.current || creatingSession) return
     const pending = splitInstanceDirName(pendingDirNameRef.current)
+    rememberAccount(agentKindForDirName(pending.nativeDirName), instanceId)
     if (pending.instanceId === instanceId) return
     const dirName = instanceDirName(instanceId, pending.nativeDirName)
     pendingDirNameRef.current = dirName
     setCreateError(null)
     dispatch({ type: "SET_PENDING_DIR_NAME", dirName })
-  }, [creatingSession, dispatch])
+  }, [creatingSession, dispatch, rememberAccount])
 
   /**
    * Create the session on the backend and send the first message.
@@ -366,7 +371,7 @@ export function useNewSession({
       const deviceScope = getActiveDeviceScope()
       const identity = getActiveIdentity()
       const startedAt = Date.now()
-      const sessionName = deriveSessionName(message)
+      const sessionName = deriveSessionName(message) || deriveSessionName(objective ?? "")
 
       /** Show a session this client created, as its creator's own. */
       async function adoptCreatedSession(created: CreateSessionResponse): Promise<string> {

@@ -52,7 +52,7 @@ export function registerCodexThreadRoutes(
     if (
       req.method !== "POST" ||
       parts.length !== 2 ||
-      (parts[1] !== "steer" && parts[1] !== "interrupt")
+      (parts[1] !== "steer" && parts[1] !== "interrupt" && parts[1] !== "compact")
     ) {
       next()
       return
