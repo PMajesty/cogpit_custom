@@ -177,7 +177,7 @@ html.electron-win .window-inset-end {
   gap: 0.1875rem;
   font-size: 0.65625rem;
   line-height: 0.75rem;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.025em;
 }
 .workspace-rail-tile > svg,
 .workspace-rail-tile > span > svg:first-child {
