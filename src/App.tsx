@@ -17,7 +17,6 @@ import {
 } from "@/components/ui/empty"
 import { AppStatusToasts } from "@/components/AppStatusToasts"
 import { ChatInputSettings } from "@/components/ChatInput/ChatInputSettings"
-import { AgentAccountPicker } from "@/components/AgentAccountPicker"
 import { TeamMembersBar } from "@/components/TeamMembersBar"
 import { ChatInput, type ChatInputHandle } from "@/components/ChatInput"
 import { InitialGoalField, InitialGoalTrigger } from "@/components/goal/InitialGoal"
@@ -840,8 +839,9 @@ export default function App() {
     setProviderHandoff({ sessionId: currentSessionId, target: instanceId === "default" ? currentAgentKind : instanceId })
   }, [canHandoff, currentSessionId, currentAgentKind, sessionPermissions.send])
   const handleProviderHandoffOpenChange = useCallback((open: boolean) => {
-    if (!open) setProviderHandoff((owner) => owner?.sessionId === currentSessionId ? null : owner)
-  }, [currentSessionId])
+    if (open) handleProviderHandoff()
+    else setProviderHandoff((owner) => owner?.sessionId === currentSessionId ? null : owner)
+  }, [currentSessionId, handleProviderHandoff])
 
   // Collect all error messages for toast display — first non-null wins
   const activeError = actions.loadError || createError || null
@@ -1198,13 +1198,6 @@ export default function App() {
     <InitialGoalTrigger goal={initialGoal} onChange={setInitialGoal} disabled={creatingSession} />
   ) : goalSessionId && <GoalTrigger />
   const { instanceId } = splitInstanceDirName(source?.dirName ?? state.pendingDirName)
-  const changeChatAccount = isNewSession ? pendingAccountChange
-    : agentCapabilities.nativeAccountSwitch && canHandoff && sessionPermissions.send ? handleAccountHandoff : undefined
-  const accountPicker = changeChatAccount && (
-    <AgentAccountPicker kind={currentAgentKind} instanceId={instanceId} onChange={changeChatAccount} disabled={creatingSession}
-      label={isNewSession ? "Agent account" : "Account for this chat"} />
-  )
-
   const watchdogControl = sessionId && !isNewSession && !isReadOnlySession && sessionPermissions.send
     ? <ChatWatchdogs key={`watchdog-${sessionId}`} sessionId={sessionId} /> : null
 
@@ -1214,8 +1207,13 @@ export default function App() {
       agentKind={currentAgentKind}
       instanceId={instanceId}
       compactSessionId={!isNewSession && !isReadOnlySession && sessionPermissions.canInteract && agentCapabilities.goals === "thread-api" ? sessionId ?? undefined : undefined}
-      onProviderChange={isNewSession ? pendingAgentKindChange : undefined}
-      onAgentKindChange={isNewSession ? pendingAgentKindChange : undefined}
+      onProviderChange={isNewSession && (pendingAgentKindChange || pendingAccountChange) ? (kind, id) => {
+        if (kind === currentAgentKind) pendingAccountChange?.(id)
+        else pendingAgentKindChange?.(kind, id)
+      } : undefined}
+      canChangeAgent={Boolean(pendingAgentKindChange)}
+      connectionDisabled={creatingSession}
+      projectPath={isNewSession ? pendingPath : null}
       selectedModel={selectedModel}
       onModelChange={model => {
         setSelectedModel(model)
@@ -1245,8 +1243,8 @@ export default function App() {
       onMcpAuth={mcpEnabled ? handleMcpAuth : undefined}
       permissionMode={perms.config.mode}
       onPermissionModeChange={perms.setMode}
-      mobileExtra={includeGoal ? <>{accountPicker}{goalTrigger}{curiousControl}{handoffControl}{watchdogControl}{recapControl}</> : undefined}
-      trailingExtra={includeGoal ? <>{accountPicker}{goalTrigger}{curiousControl}{handoffControl}{watchdogControl}{recapControl}</> : undefined}
+      mobileExtra={includeGoal ? <>{goalTrigger}{curiousControl}{handoffControl}{watchdogControl}{recapControl}</> : undefined}
+      trailingExtra={includeGoal ? <>{goalTrigger}{curiousControl}{handoffControl}{watchdogControl}{recapControl}</> : undefined}
     />
   )
   const chatInputSettingsNode = buildChatInputSettings(true)
@@ -1431,7 +1429,6 @@ export default function App() {
             onStartNewFolder: handleStartNewFolder,
             onSelectProject: handleSelectProject,
             onOpenPaletteProject: handleOpenPaletteProject,
-            onPendingAccountChange: pendingAccountChange,
             liveSessionsRefreshRef,
             onPrefetchSession: prefetchSession,
           }}

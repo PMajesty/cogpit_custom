@@ -10,6 +10,19 @@ afterEach(closeTaskMonitor)
 async function refreshUntil(predicate: () => boolean) { const until = Date.now() + 1000; while (!predicate()) { if (Date.now() > until) throw new Error("Delegation did not settle"); await refreshDelegatedTasks(); await new Promise((resolve) => setTimeout(resolve, 5)) } }
 async function until(predicate: () => boolean) { const until = Date.now() + 1000; while (!predicate()) { if (Date.now() > until) throw new Error("Delegation did not settle"); await new Promise((resolve) => setTimeout(resolve, 5)) } }
 describe("durable delegated results", () => {
+  it("stores a snapshot review for Crew without calling the lead runtime", async () => {
+    const store = orchestrationStore()
+    const task = store.putTask("owner", { sourceId: "review-fixture", parentSessionId: "parent", childSessionId: "child", deliveryDisposition: "crew-only" })
+    const host = { state: async () => ({ outcome: "completed" }), result: async () => ({ reply: "Review complete" }), send: vi.fn(), stop: async () => true }
+    const lookup = vi.fn(async () => host)
+    attachTaskAuthority("owner", "parent", { authorize: async () => true, host: lookup })
+    await refreshUntil(() => store.task("owner", task.id)?.state === "completed")
+    await refreshDelegatedTasks()
+    expect(store.task("owner", task.id)?.result).toEqual({ reply: "Review complete" })
+    expect(lookup).toHaveBeenCalledExactlyOnceWith("child")
+    expect(host.send).not.toHaveBeenCalled()
+  })
+
   it("does not forward a result when child access is revoked while it is being read", async () => {
     const store = orchestrationStore()
     store.putTask("owner", { sourceId: "revoked-result", parentSessionId: "parent", childSessionId: "child" })

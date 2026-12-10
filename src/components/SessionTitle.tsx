@@ -161,7 +161,7 @@ export const SessionTitle = memo(function SessionTitle({
             {onHandoff && (
               <DropdownMenuItem onClick={onHandoff}>
                 <ArrowRightLeft />
-                Continue with another provider or account…
+                Transfer task…
               </DropdownMenuItem>
             )}
             {archive && (

@@ -92,6 +92,16 @@ describe("Codex session configuration", () => {
     }
   })
 
+  it("disables account tools for the first turn of a snapshot review", async () => {
+    installShim()
+    client.call.mockResolvedValue({ config: { developer_instructions: "Personal instructions", mcp_servers: { account: { enabled: true } } } })
+    const config = await codexSessionConfig(client, root, undefined, true)
+    expect(config).toMatchObject({ web_search: "disabled", "features.shell_tool": false, "features.apps": false, "features.hooks": false, mcp_servers: { account: { enabled: false } } })
+    expect(config.developer_instructions).not.toContain("Personal instructions")
+    expect(config["mcp_servers.cogpit_threads"]).toBeUndefined()
+    expect(config["shell_environment_policy.set.PATH"]).toBeUndefined()
+  })
+
   it("does not silently replace instructions if effective config cannot be read", async () => {
     installShim()
     client.call.mockRejectedValue(new Error("config unavailable"))

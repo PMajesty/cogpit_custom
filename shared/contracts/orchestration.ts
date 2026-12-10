@@ -67,7 +67,7 @@ export interface DelegatedTask {
   result?: unknown
   acknowledgedAt?: number
   wakeupCommandId?: string
-  deliveryDisposition?: "blocking" | "async"
+  deliveryDisposition?: "blocking" | "async" | "crew-only"
   blockingDeadline?: number
   /** The follow-up message this task tracks; absent for the task that started the child. */
   commandId?: string

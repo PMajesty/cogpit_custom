@@ -963,12 +963,14 @@ export const codexRuntime: AgentRuntime = {
     if (!req.permissions?.mode && (getConfig()?.preferApprovalHook || process.env.COGPIT_DEFAULT_CODEX_ACCESS === "approval-hook")) {
       req = { ...req, permissions: { ...req.permissions, mode: "bypassPermissions" } }
     }
+    if (req.snapshotReview) req = { ...req, permissions: { mode: "plan" }, worktreeName: undefined }
     req = await prepareManagedWorktree(req)
     validateContextWindow(req.contextWindowTokens)
     if (req.worktreeName) return startLegacy(req)
     let threadStarted = false
     try {
-      const options = prepareHandoff({ ...executionOptions(req), beforeFirstTurn: (identity: { sessionId?: string; cwd: string }) => beforeFirstTurn(req, identity) })
+      const base = { ...executionOptions(req), beforeFirstTurn: (identity: { sessionId?: string; cwd: string }) => beforeFirstTurn(req, identity) }
+      const options = req.snapshotReview ? { ...base, snapshotReview: true, curiousMode: false } : prepareHandoff(base)
       const started = await startCodexExecution(codexAppServer, options, (threadId) => {
         threadStarted = true
         reportSessionId(req, threadId)
@@ -995,7 +997,7 @@ export const codexRuntime: AgentRuntime = {
       // Once the app-server has created the thread, that thread is the session;
       // falling back to the CLI would start a second one.
       if (isStartupFailure(error)) throw error
-      if (threadStarted || !isCodexAppServerUnavailable(error)) {
+      if (threadStarted || req.snapshotReview || !isCodexAppServerUnavailable(error)) {
         throw new AgentRuntimeError(
           500,
           "INTERNAL_ERROR",

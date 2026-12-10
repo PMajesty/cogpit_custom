@@ -74,7 +74,7 @@ async function progressOf(task: MonitoredTask, host: TaskHost, told: () => Reado
 type MonitoredTask = Omit<DelegatedTask, "result">
 const blocked = (task: MonitoredTask) => task.deliveryDisposition === "blocking" && (task.blockingDeadline ?? 0) > Date.now()
 /** Running, or finished without its parent woken yet; anything else waits on the parent alone. */
-const needsWork = (task: MonitoredTask) => task.state === "running" || !task.wakeupCommandId
+const needsWork = (task: MonitoredTask) => task.state === "running" || (task.deliveryDisposition !== "crew-only" && !task.wakeupCommandId)
 const stillRunning = (scope: string, id: string) => {
   const task = orchestrationStore().task(scope, id)
   return task?.state === "running" && !task.acknowledgedAt
@@ -103,7 +103,7 @@ export async function refreshDelegatedTasks(): Promise<void> {
               continue
             }
             if (progress.kind === "attention") {
-              await notifyParent(scope, task, authority, progress, current)
+              if (task.deliveryDisposition !== "crew-only") await notifyParent(scope, task, authority, progress, current)
               continue
             }
             const result = progress.result ?? await host.result(task.childSessionId)
@@ -114,7 +114,7 @@ export async function refreshDelegatedTasks(): Promise<void> {
             orchestrationStore().updateTask(scope, task.id, { state: progress.state, result }, "running")
           }
           const persisted = orchestrationStore().task(scope, task.id)
-          if (!persisted || blocked(persisted) || persisted.acknowledgedAt || persisted.state === "cancelled" || persisted.wakeupCommandId) continue
+          if (!persisted || persisted.deliveryDisposition === "crew-only" || blocked(persisted) || persisted.acknowledgedAt || persisted.state === "cancelled" || persisted.wakeupCommandId) continue
           const commandId = `task-result-${task.id}`
           const host = await authority.host(task.parentSessionId)
           if (!await authority.authorize(task.parentSessionId) || !await authority.authorize(task.childSessionId)) continue

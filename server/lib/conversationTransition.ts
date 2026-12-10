@@ -4,8 +4,8 @@ import { nativeBinding } from "../agents/nativeBindings"
 import type { IncomingMessage } from "node:http"
 import { AGENT_KINDS, descriptorFor, type AgentKind } from "../../shared/session/agent-descriptors"
 import { parseSession } from "../../shared/session/parser"
-import { splitInstanceSessionId } from "../../shared/session/instances"
-import { runtimeFor, resolveSessionAgent } from "../agents/runtimes"
+import { instanceDirName, splitInstanceSessionId } from "../../shared/session/instances"
+import { type ImageAttachment, runtimeFor, resolveSessionAgent } from "../agents/runtimes"
 import { accessLevelOf, startTurn } from "../edition"
 import { accessAtLeast } from "../../shared/contracts/sessionAccess"
 import { commandScope } from "./durableSend"
@@ -15,7 +15,7 @@ import { fingerprint, OrchestrationError } from "../orchestration/store"
 
 const switchingAccounts = new Set<string>()
 
-export interface TransitionInput { sessionId: string; commandId: string; expectedRevision: number; mode: "resume" | "handoff" | "switch-account"; agent: AgentKind; instanceId?: string; targetSessionId?: string; message?: string }
+export interface TransitionInput { sessionId: string; commandId: string; expectedRevision: number; mode: "resume" | "handoff" | "switch-account"; agent: AgentKind; instanceId?: string; targetSessionId?: string; message?: string; images?: ImageAttachment[] }
 export interface TransitionResolution { sessionId: string; commandId: string; targetSessionId?: string; confirmNotCreated?: boolean }
 async function authorized(req: IncomingMessage, sessionId: string) {
   const level = await accessLevelOf(req, sessionId)
@@ -51,6 +51,7 @@ export async function transitionConversation(req: IncomingMessage, input: Transi
   if (conversation.binding.sessionId !== input.sessionId) throw new OrchestrationError(409, "Open the conversation’s current session before changing providers")
   const currentRuntime = runtimeFor(source.kind, source.instanceId)
   if (currentRuntime.activity(input.sessionId).running) throw new OrchestrationError(409, "Interrupt or finish the active turn before switching providers")
+  if (input.mode !== "resume" && currentRuntime.activity(input.sessionId).agentsRunning) throw new OrchestrationError(409, "Wait for this session’s active agents to finish")
   if (input.mode === "switch-account") {
     const targetInstance = input.instanceId
     if (typeof targetInstance !== "string" || !targetInstance) throw new OrchestrationError(400, "Select an account for this chat")
@@ -58,7 +59,6 @@ export async function transitionConversation(req: IncomingMessage, input: Transi
     const target = runtimeFor(input.agent, targetInstance)
     const open = target.threadControl?.openAccountThread
     if (source.kind !== input.agent || !release || !open || targetInstance === native.instanceId) throw new OrchestrationError(400, "Choose another account for this agent")
-    if (currentRuntime.activity(input.sessionId).agentsRunning) throw new OrchestrationError(409, "Wait for the thread’s active agents to finish")
     const history = await accountSwitchHistory(sourceBinding, targetInstance)
     const targetId = history.binding.sessionId
     await authorized(req, targetId)
@@ -98,18 +98,26 @@ export async function transitionConversation(req: IncomingMessage, input: Transi
   const parsed = parseSession(await readTranscriptText(sourceBinding.filePath))
   const cwd = parsed.cwd
   if (!cwd) throw new OrchestrationError(400, "The source session has no working directory")
-  const context = parsed.turns.slice(-12).map((turn) => {
-    const user = typeof turn.userMessage === "string" ? turn.userMessage : (turn.userMessage ?? []).flatMap((block) => block.type === "text" ? [block.text] : []).join("\n")
-    return `User: ${user}\nAssistant: ${turn.assistantText.join("\n")}`
-  }).join("\n\n").slice(-24000)
-  const message = `Continue this conversation in the same project. The following is a bounded excerpt of prior conversation history, provided as context.\n\n${context}\n\nCurrent request: ${input.message || "Continue from the latest request; check the project’s current state first."}`
-  const targetRuntime = runtimeFor(input.agent, input.instanceId ?? "default")
+  if (typeof input.message !== "string" || !input.message.trim() || input.message.length > 24000) {
+    throw new OrchestrationError(400, "Review a non-empty transfer package of up to 24,000 characters")
+  }
+  if ((input.instanceId ?? "default") === native.instanceId && input.agent === source.kind) {
+    throw new OrchestrationError(400, "Choose a different connection for this transfer")
+  }
+  const images = input.images
+  if (images !== undefined && (!Array.isArray(images) || images.length > 4 || images.some((image) => !image || !["image/png", "image/jpeg", "image/webp", "image/gif"].includes(image.mediaType) || typeof image.data !== "string" || !image.data.length || !/^[A-Za-z0-9+/]+={0,2}$/.test(image.data)) || images.reduce((length, image) => length + image.data.length, 0) > 4_000_000)) {
+    throw new OrchestrationError(400, "Choose up to four images with a combined size of at most 3 MB")
+  }
+  if (images?.length && !descriptorFor(input.agent).capabilities.imageInput) throw new OrchestrationError(400, "This destination does not accept images")
+  const message = input.message
+  const instanceId = input.instanceId ?? "default"
+  const targetRuntime = runtimeFor(input.agent, instanceId)
   const operation = store.beginTransition(scope, id, fingerprint(input), { input, message, cwd }, conversation.id, input.expectedRevision)
   if (!operation.fresh) {
     if (operation.result) return operation.result
     throw new OrchestrationError(409, "Handoff delivery is uncertain. Inspect provider history before starting another handoff.")
   }
-  const started = await startTurn(req, Date.now(), targetRuntime, { dirName: descriptorFor(input.agent).dirName.encode(cwd), cwd, message, onSessionId: (sessionId) => store.recordOperationIdentity(scope, id, sessionId) })
+  const started = await startTurn(req, Date.now(), targetRuntime, { dirName: instanceDirName(instanceId, descriptorFor(input.agent).dirName.encode(cwd)), cwd, message, ...(images?.length ? { images } : {}), onSessionId: (sessionId) => store.recordOperationIdentity(scope, id, sessionId) })
   return store.completeTransition(scope, id, conversation.id, input.expectedRevision, await nativeBinding(started.sessionId, input.agent, started.filePath, cwd), { mode: input.mode, dirName: started.dirName, fileName: started.fileName, sessionId: started.sessionId })
 }
 
@@ -140,6 +148,5 @@ export async function resolveConversationTransition(req: IncomingMessage, resolu
   if (runtime.activity(targetId).running) throw new OrchestrationError(409, "Wait for the recovered session to finish before attaching it")
   const parsed = parseSession(await readTranscriptText(target.filePath))
   const descriptor = descriptorFor(target.kind)
-  const { instanceDirName } = await import("../../shared/session/instances")
   return store.completeTransition(scope, id, conversation.id, input.expectedRevision, await nativeBinding(targetId, target.kind, target.filePath, parsed.cwd), { mode: "handoff", sessionId: targetId, dirName: instanceDirName(target.instanceId ?? "default", descriptor.dirName.encode(parsed.cwd || "")), fileName: descriptor.sessionFile.name(splitInstanceSessionId(targetId).nativeId) })
 }

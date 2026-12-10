@@ -43,24 +43,13 @@ afterEach(() => {
   else Reflect.deleteProperty(HTMLElement.prototype, "getAnimations")
 })
 
+async function preparePackage() {
+  const input = await screen.findByRole("textbox", { name: "Package to send" })
+  fireEvent.change(input, { target: { value: "Goal: add a test. Next: run the suite." } })
+  return screen.findByRole("button", { name: /^Transfer to / })
+}
+
 describe("conversation handoff navigation", () => {
-  it("switches the open native thread from the meter without prompting or sending a message", async () => {
-    const binding = mocks.state!.conversation!.binding
-    const previous = binding.agent
-    binding.agent = "codex"
-    try {
-      render(<HandoffActions sessionId="source" initialTarget="work" onOpen={mocks.navigate} />)
-      fireEvent.click(screen.getByRole("button", { name: "Open provider handoff" }))
-      await waitFor(() => expect(mocks.navigate).toHaveBeenCalledOnce())
-      expect(screen.queryByRole("dialog")).toBeNull()
-      const requests = mocks.fetch.mock.calls.filter(([url]) => url === "/api/conversation-transition")
-      expect(requests).toHaveLength(1)
-      const body = JSON.parse(String(requests[0][1].body))
-      expect(body).toMatchObject({ mode: "switch-account", sessionId: "source", instanceId: "work", agent: "codex" })
-      expect(body).not.toHaveProperty("message")
-      expect(localStorage.getItem("cogpit-preferred-agent-account:codex")).toBe("work")
-    } finally { binding.agent = previous }
-  })
   it("preselects the account from the meter and waits for confirmation to start", async () => {
     const originalFetch = mocks.fetch.getMockImplementation()!
     mocks.fetch.mockImplementation((url: string, init?: RequestInit) => url === "/api/provider-instances"
@@ -68,14 +57,14 @@ describe("conversation handoff navigation", () => {
       : originalFetch(url, init))
     render(<HandoffActions sessionId="source" initialTarget="work" onOpen={mocks.navigate} />)
     fireEvent.click(screen.getByRole("button", { name: "Open provider handoff" }))
-    await waitFor(() => expect(screen.getByRole("combobox", { name: "Handoff provider" })).toHaveTextContent("Work"))
+    await waitFor(() => expect(screen.getByRole("combobox", { name: "Destination connection" })).toHaveTextContent("Work"))
     expect(mocks.fetch.mock.calls.some(([url]) => url === "/api/conversation-transition")).toBe(false)
     expect(localStorage.getItem("cogpit-preferred-agent-account:codex")).toBeNull()
-    fireEvent.click(screen.getByRole("button", { name: "Start context handoff" }))
+    fireEvent.click(await preparePackage())
     await waitFor(() => expect(mocks.navigate).toHaveBeenCalledOnce())
     const request = mocks.fetch.mock.calls.find(([url]) => url === "/api/conversation-transition")
-    expect(JSON.parse(String(request?.[1]?.body))).toMatchObject({ agent: "codex", instanceId: "work", mode: "handoff" })
-    expect(localStorage.getItem("cogpit-preferred-agent-account:codex")).toBe("work")
+    expect(JSON.parse(String(request?.[1]?.body))).toMatchObject({ agent: "codex", instanceId: "work", mode: "handoff", message: "Goal: add a test. Next: run the suite." })
+    expect(localStorage.getItem("cogpit-preferred-agent-account:codex")).toBeNull()
   })
 
   it("keeps the previous preference when a handoff fails", async () => {
@@ -86,7 +75,7 @@ describe("conversation handoff navigation", () => {
       : originalFetch(url, init))
     render(<HandoffActions sessionId="source" initialTarget="codex" onOpen={mocks.navigate} />)
     fireEvent.click(screen.getByRole("button", { name: "Open provider handoff" }))
-    fireEvent.click(await screen.findByRole("button", { name: "Start context handoff" }))
+    fireEvent.click(await preparePackage())
     expect(await screen.findByText("Could not switch")).toBeInTheDocument()
     expect(localStorage.getItem("cogpit-preferred-agent-account:codex")).toBe("work")
   })
@@ -97,7 +86,7 @@ describe("conversation handoff navigation", () => {
     }
     function Host() {
       const [sessionId, setSessionId] = useState("source")
-      return <HandoffActions key={sessionId} sessionId={sessionId} onOpen={async (dirName, fileName) => {
+      return <HandoffActions key={sessionId} sessionId={sessionId} initialTarget="codex" onOpen={async (dirName, fileName) => {
         mocks.events.push("navigate")
         mocks.navigationPopups.push(Boolean(document.querySelector('[data-slot="dialog-content"]')))
         mocks.navigate(dirName, fileName)
@@ -108,9 +97,8 @@ describe("conversation handoff navigation", () => {
     render(<Host />)
     expect(mocks.fetch).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole("button", { name: "Open provider handoff" }))
-    await screen.findByRole("button", { name: "Start context handoff" })
     mocks.events.length = 0
-    fireEvent.click(screen.getByRole("button", { name: "Start context handoff" }))
+    fireEvent.click(await preparePackage())
     await waitFor(() => expect(mocks.navigate).toHaveBeenCalledOnce())
     expect(mocks.events.indexOf("closed")).toBeLessThan(mocks.events.indexOf("navigate"))
     expect(mocks.navigate).toHaveBeenCalledWith("target", "target.jsonl")
@@ -120,7 +108,7 @@ describe("conversation handoff navigation", () => {
   })
 
   it("does not navigate or create a session when the user closes the dialog", async () => {
-    render(<HandoffActions sessionId="source" onOpen={mocks.navigate} />)
+    render(<HandoffActions sessionId="source" initialTarget="codex" onOpen={mocks.navigate} />)
     fireEvent.click(screen.getByRole("button", { name: "Open provider handoff" }))
     fireEvent.click(await screen.findByRole("button", { name: "Close" }))
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument())
@@ -134,9 +122,9 @@ describe("conversation handoff navigation", () => {
     mocks.fetch.mockImplementation((url: string) => url === "/api/conversation-transition" ? new Promise((resolve) => {
       completeRequest = () => resolve({ ok: true, json: async () => ({ dirName: "target", fileName: "target.jsonl" }) })
     }) : originalFetch(url))
-    render(<HandoffActions sessionId="source" onOpen={mocks.navigate} />)
+    render(<HandoffActions sessionId="source" initialTarget="codex" onOpen={mocks.navigate} />)
     fireEvent.click(screen.getByRole("button", { name: "Open provider handoff" }))
-    fireEvent.click(await screen.findByRole("button", { name: "Start context handoff" }))
+    fireEvent.click(await preparePackage())
     await waitFor(() => expect(completeRequest).toBeTypeOf("function"))
     fireEvent.click(screen.getByRole("button", { name: "Close" }))
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument())
@@ -151,9 +139,9 @@ describe("conversation handoff navigation", () => {
     mocks.fetch.mockImplementation((url: string) => url === "/api/conversation-transition" ? new Promise((resolve) => {
       completeRequest = () => resolve({ ok: true, json: async () => ({ dirName: "target", fileName: "target.jsonl" }) })
     }) : originalFetch(url))
-    const { rerender } = render(<HandoffActions key="source" sessionId="source" onOpen={mocks.navigate} />)
+    const { rerender } = render(<HandoffActions key="source" sessionId="source" initialTarget="codex" onOpen={mocks.navigate} />)
     fireEvent.click(screen.getByRole("button", { name: "Open provider handoff" }))
-    fireEvent.click(await screen.findByRole("button", { name: "Start context handoff" }))
+    fireEvent.click(await preparePackage())
     await waitFor(() => expect(completeRequest).toBeTypeOf("function"))
     fireEvent.click(screen.getByRole("button", { name: "Close" }))
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument())
@@ -170,7 +158,7 @@ describe("conversation handoff navigation", () => {
     mocks.fetch.mockImplementation((url: string) => url === "/api/conversation-transition" ? new Promise((resolve) => {
       completeRequest = () => resolve({ ok: true, json: async () => ({ dirName: "target", fileName: "target.jsonl" }) })
     }) : originalFetch(url))
-    const { rerender, unmount } = render(<HandoffActions sessionId="source" onOpen={mocks.navigate} />)
+    const { rerender, unmount } = render(<HandoffActions sessionId="source" initialTarget="codex" onOpen={mocks.navigate} />)
     fireEvent.click(screen.getByRole("button", { name: "Attach recovered session" }))
     await waitFor(() => expect(completeRequest).toBeTypeOf("function"))
     if (unmountOwner) unmount()

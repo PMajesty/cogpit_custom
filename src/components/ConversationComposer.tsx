@@ -1,6 +1,7 @@
 import type { ReactNode } from "react"
 import { GoalSection } from "./goal"
-import { LoaderCircle } from "lucide-react"
+import { ArrowRightLeft, LoaderCircle } from "lucide-react"
+import { Button } from "@/components/ui/button"
 import { ConversationActions } from "./ConversationActions"
 import { DelegatedSessions } from "./DelegatedSessions"
 import { BoardLine } from "./board/BoardLine"
@@ -29,6 +30,7 @@ export function ConversationComposer({ sessionId, readOnly, isCompacting, onOpen
     <div className="mx-3 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 empty:hidden">
       <BoardLine key={crewRootId ?? sessionId} boardSessionId={crewRootId ?? sessionId} />
       <GoalSection />
+      {sessionId && !readOnly && <Button type="button" variant="ghost" size="xs" onClick={() => onHandoffOpenChange(true)}><ArrowRightLeft data-icon="inline-start" /> Transfer task</Button>}
       {isCompacting && <span role="status" className="inline-flex shrink-0 items-center gap-1.5 px-1 text-xs text-muted-foreground">
         <LoaderCircle aria-hidden="true" className="size-3.5 animate-spin motion-reduce:animate-none" />Compacting context…
       </span>}

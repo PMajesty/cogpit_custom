@@ -16,21 +16,14 @@
   ⌘K → "Check agent setup", which show each CLI's state and the command that
   fixes it. `GET /api/agent-check` returns the same as JSON, read from local
   state without calling a model.
-- **Accounts.** In Settings → Agent accounts, add a named profile and sign in
+- **Accounts.** In Settings → Model connections, add a named profile and sign in
   through the agent's CLI. Each profile keeps its own login, settings and
-  history. The profile's sign-in status refreshes when you open Settings or
-  use Check sign-in. Cogpit remembers your last account choice for each agent
-  and machine in this app, including an explicit switch back to the CLI login.
-  New chats reuse that choice. Existing chats keep their own accounts.
-  Every account has the same supported features. The historical `default`
-  identifier addresses the existing CLI login; it is not a privileged account.
-  Automatic handoff, model restoration and notifications follow the chat's
-  owning account. Code Mode and config-backup recovery also use that account's
-  executable and home.
-  Click the desktop Codex usage meter to pick an account. In an open chat the
-  meter switches an idle Codex thread directly, keeping its full native history.
-  The chat composer also shows its account picker. A successful switch remembers
-  the selected account for future chats. Other existing chats keep their account.
+  history. Model connections checks each named CLI login. New chats choose one
+  connection separately from the model; choosing it does not change another
+  chat or a project default. Set project defaults explicitly in the picker.
+  The usage meter reports the open connection or says why it has no data.
+  Transfer task previews what a new connection receives without copying the
+  native transcript; Invite to review sends a frozen diff, with results in Crew.
 - **Devices.** One Cogpit can switch between other machines that run Cogpit,
   from the device menu, ⌃⌘1–9 (Ctrl+Alt+1–9) or a two-finger sideways swipe. Machines already
   opened stay loaded, so switching back finds them as they were. Each session
@@ -98,7 +91,7 @@ source checkout for the local setup and its limits.
   Select terminal text and use Copy selection, Ctrl+C on Windows or Linux,
   or Cmd+C on macOS. Ctrl+C still interrupts a process when no text is selected.
 - On desktop, the **+** button in the project sidebar opens a general chat. Its arrow opens folder and recent-chat choices. Type in **Search chats** to filter the sidebar. Project folders can be collapsed or expanded together.
-- The desktop rail labels the workspace panels. Dragging its divider remembers the split. Hiding Files in the same project keeps the open editor and its unsaved text. In Files, Enter in a filter opens the first matching file, and Escape clears the filter. Settings opens directly from the rail or Ctrl+, on Windows and remembers the last section. Agent accounts lists the profiles on this machine.
+- The desktop rail labels the workspace panels. Dragging its divider remembers the split. Hiding Files in the same project keeps the open editor and its unsaved text. In Files, Enter in a filter opens the first matching file, and Escape clears the filter. Settings opens directly from the rail or Ctrl+, on Windows and remembers the last section. Model connections lists the profiles on this machine.
 - Search in the sidebar and in a
   project’s dashboard filters session names immediately.
   With at least two characters, **In conversations** also finds stored conversation

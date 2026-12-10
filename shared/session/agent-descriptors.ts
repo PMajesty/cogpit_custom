@@ -29,6 +29,8 @@ export const NATIVE_NAVIGATION_ENV = "COGPIT_CODEX_SIDEBAR"
  */
 export interface AgentCapabilities {
   readonly nativeAccountSwitch?: true
+  /** The plan permission mode enforces a read-only shell sandbox. */
+  readonly readOnlyReview?: true
   readonly modelHandoff?: boolean
   /** Launch a session in a worktree managed by its CLI. */
   readonly worktrees: boolean
@@ -272,6 +274,8 @@ export interface AgentProcessMatch {
  * Cogpit's own dependencies happen to ship a copy of.
  */
 export interface AgentCli {
+  /** Service used by the built-in CLI sign-in, when there is one. */
+  readonly loginProvider?: string
   /** Official published release notes for this CLI. */
   readonly releaseNotes?: { repository: string; tagPrefix: string }
   /** npm package publishing this CLI. */
@@ -692,6 +696,7 @@ const claude: AgentDescriptor = {
   },
   serviceTier: null,
   cli: {
+    loginProvider: "Anthropic",
     packageName: "@anthropic-ai/claude-code",
     homebrew: { name: "claude-code", cask: false },
     wingetId: null,
@@ -899,6 +904,7 @@ const codex: AgentDescriptor = {
   },
   serviceTier: CODEX_SERVICE_TIER,
   cli: {
+    loginProvider: "OpenAI",
     packageName: "@openai/codex",
     releaseNotes: { repository: "openai/codex", tagPrefix: "rust-v" },
     homebrew: { name: "codex", cask: false },
@@ -967,6 +973,7 @@ const codex: AgentDescriptor = {
     skillMentions: true,
     sharing: true,
     nativeAccountSwitch: true,
+    readOnlyReview: true,
     goals: "thread-api",
     undo: true,
     redo: true,
@@ -1042,6 +1049,7 @@ const copilot: AgentDescriptor = {
   },
   serviceTier: null,
   cli: {
+    loginProvider: "GitHub",
     packageName: "@github/copilot",
     homebrew: { name: "copilot-cli", cask: true },
     wingetId: "GitHub.Copilot",

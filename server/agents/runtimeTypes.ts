@@ -54,6 +54,8 @@ export interface AgentTurnSettings {
 
 export interface StartSessionRequest extends AgentTurnSettings {
   parentSessionId?: string
+  /** A one-shot diff review, without host or external tools. Set by the host, never from a public start body. */
+  snapshotReview?: boolean
   /** Project dirName the session is being created under. */
   dirName: string
   /** Absolute working directory the agent runs in. */

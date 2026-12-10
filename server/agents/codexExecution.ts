@@ -39,6 +39,7 @@ export interface CodexImageInput {
 }
 
 export interface CodexExecutionOptions {
+  snapshotReview?: boolean
   onlyWhileRunning?: boolean
   deliveryIntent?: "queue" | "steer" | "restart"
   commandId?: string
@@ -170,8 +171,8 @@ async function threadSettings(client: CodexExecutionClient, options: CodexExecut
   const tier = options.serviceTier === undefined ? serviceTier(options.fastMode) : options.serviceTier || null
   if (tier !== undefined) settings.serviceTier = tier
   const [sessionConfig, instructions] = await Promise.all([
-    codexSessionConfig(client, options.cwd, sessionId),
-    pluginSkillContext(options.cwd),
+    options.snapshotReview ? codexSessionConfig(client, options.cwd, sessionId, true) : codexSessionConfig(client, options.cwd, sessionId),
+    options.snapshotReview ? undefined : pluginSkillContext(options.cwd),
   ])
   const config: JsonObject = { ...sessionConfig }
   if (options.automaticHandoff !== undefined) config["features.step_model_switching"] = true
