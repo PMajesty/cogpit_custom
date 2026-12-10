@@ -99,7 +99,7 @@ describe("useProjectSessionLaunch", () => {
     expect(JSON.parse(String(call?.[1]?.body))).toMatchObject({ dirName: scoped, message: "First turn" })
   })
 
-  it("uses a manually selected account for the next project after remounting", async () => {
+  it("does not reuse a draft connection for another project after remounting", async () => {
     mockAuthFetch.mockImplementation(async () => Response.json([]))
     const first = renderHook(() => useProjectSessionLaunch(baseOptions))
     await act(async () => first.result.current.handleStartNewSession(encodeCodexDirName("/repo"), "/repo"))
@@ -115,16 +115,16 @@ describe("useProjectSessionLaunch", () => {
     const dirName = encodeCodexDirName("/next")
     const namedProject = instanceDirName("work", dirName)
     expect(dispatch).toHaveBeenLastCalledWith({
-      type: "INIT_PENDING_SESSION", dirName: namedProject, cwd: "/next", isMobile: false,
+      type: "INIT_PENDING_SESSION", dirName, cwd: "/next", isMobile: false,
     })
     await act(async () => result.current.handleStartNewSession(dirName, "/next"))
     expect(dispatch).toHaveBeenLastCalledWith({
-      type: "INIT_PENDING_SESSION", dirName: namedProject, cwd: "/next", isMobile: false,
+      type: "INIT_PENDING_SESSION", dirName, cwd: "/next", isMobile: false,
     })
     act(() => result.current.pendingAccountChange?.("default"))
     await act(async () => result.current.handleStartNewSession(namedProject, "/next"))
     expect(dispatch).toHaveBeenLastCalledWith({
-      type: "INIT_PENDING_SESSION", dirName, cwd: "/next", isMobile: false,
+      type: "INIT_PENDING_SESSION", dirName: namedProject, cwd: "/next", isMobile: false,
     })
   })
 

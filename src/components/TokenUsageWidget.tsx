@@ -1,12 +1,12 @@
 import { useRef, useState, type ReactNode } from "react"
-import { Check, Users } from "lucide-react"
+import { Gauge } from "lucide-react"
 import { useTokenUsage, type UsageData } from "@/hooks/useTokenUsage"
 import { useCapability } from "@/hooks/useCapability"
 import { agentShortName } from "@/lib/agents/presentation"
 import { cn } from "@/lib/utils"
 import { authFetch } from "@/lib/auth"
 import { quotaSourceFor } from "@/lib/agents/quota"
-import { useProviderAccounts } from "@/lib/agents/providerAccounts"
+import { connectionLabel, useProviderAccounts } from "@/lib/agents/providerAccounts"
 import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/popover"
 import { DEFAULT_AGENT_KIND, type AgentKind } from "@/lib/agents"
 import { formatTokenCount } from "@/lib/format"
@@ -173,19 +173,16 @@ function UsagePanel({ usage, accountLabel, resets }: { usage: UsageData; account
   )
 }
 
-export function TokenUsageIndicator({ agentKind = DEFAULT_AGENT_KIND, instanceId = "default", onAccountChange }: {
+export function TokenUsageIndicator({ agentKind = DEFAULT_AGENT_KIND, instanceId = "default" }: {
   agentKind?: AgentKind
   instanceId?: string
-  onAccountChange?: (instanceId: string) => void
 }) {
   const { usage, loading, available, refresh } = useTokenUsage(agentKind, instanceId)
   const canViewUsage = useCapability("viewUsage")
   const source = quotaSourceFor(agentKind)
-  const canSwitch = canViewUsage && source.accountPicker && onAccountChange
-  const accounts = useProviderAccounts(instanceId !== "default" || Boolean(canSwitch))?.listing?.instances
-  const named = accounts?.filter((account) => account.agent === agentKind && !account.retired) ?? []
-  const showAccounts = canSwitch && (named.length > 0 || instanceId !== "default")
-  const accountLabel = instanceId === "default" ? "CLI login" : accounts?.find((account) => account.id === instanceId)?.label ?? "Account"
+  const accounts = useProviderAccounts(canViewUsage && instanceId !== "default")?.listing?.instances
+  const account = accounts?.find(entry => entry.agent === agentKind && entry.id === instanceId)
+  const accountLabel = connectionLabel(agentKind, instanceId, account)
   const [open, setOpen] = useState(false)
   const [confirming, setConfirming] = useState<string | null>(null)
   const [resetting, setResetting] = useState(false)
@@ -195,7 +192,7 @@ export function TokenUsageIndicator({ agentKind = DEFAULT_AGENT_KIND, instanceId
   const inFlight = useRef(false)
 
   const primary = available && usage ? headline(usage) : null
-  if (!primary && !showAccounts) return null
+  if (!canViewUsage || (!primary && instanceId === "default")) return null
 
   const endpoint = source.resetEndpoint
   const balance = usage?.agentKind === agentKind ? usage.bankedResets : undefined
@@ -267,32 +264,18 @@ export function TokenUsageIndicator({ agentKind = DEFAULT_AGENT_KIND, instanceId
       else setConfirming(null)
     }}>
       <PopoverTrigger render={<Button type="button" variant="ghost" size="xs"
-        aria-label={`Usage${instanceId === "default" ? "" : ` for ${accountLabel}`}${primary?.pct == null ? "" : `, ${primary.text} remaining`}`}
+        aria-label={`Usage for ${accountLabel}${primary?.pct == null ? "" : `, ${primary.text} remaining`}`}
         title={`Usage for ${accountLabel}`}
         className="size-10 rounded-md px-0 font-mono text-[10px]" />}>
-        {primary ? primary.pct == null ? primary.text : <UsageRing text={primary.text} used={primary.pct} /> : <Users data-icon="icon" />}
+        {primary ? primary.pct == null ? primary.text : <UsageRing text={primary.text} used={primary.pct} /> : <Gauge data-icon="icon" />}
       </PopoverTrigger>
       <PopoverContent side="left" align="end" className="flex min-w-[200px] max-w-72 flex-col gap-2 overflow-auto p-3">
-        {showAccounts && (
-          <div role="group" aria-label="Switch account" className="flex flex-col gap-0.5">
-            {[{ id: "default", label: "CLI login" }, ...named].map(({ id, label }) => (
-              <Button key={id} type="button" size="xs" variant="ghost" className="justify-between px-1.5"
-                aria-pressed={id === instanceId} disabled={resetting}
-                onClick={() => {
-                  setOpen(false)
-                  setConfirming(null)
-                  if (id !== instanceId) onAccountChange?.(id)
-                }}>
-                <span className="truncate">{label}</span>
-                {id === instanceId && <Check data-icon="inline-end" />}
-              </Button>
-            ))}
-          </div>
-        )}
-        {showAccounts && <Separator />}
         {primary && usage
-          ? <UsagePanel usage={usage} accountLabel={showAccounts ? undefined : accountLabel} resets={resetControls} />
-          : <p role="status" className="text-xs text-muted-foreground">{loading ? "Checking usage…" : "Usage unavailable"}</p>}
+          ? <UsagePanel usage={usage} accountLabel={accountLabel} resets={resetControls} />
+          : <div className="space-y-1 text-xs"><p className="font-medium">{accountLabel}</p>
+              <p role="status" className="text-muted-foreground">{loading ? "Checking usage…"
+                : account?.provider === "qcode" ? "Team quota is not reported by this connection. Check the QCode dashboard."
+                : "This connection did not report usable quota data."}</p></div>}
       </PopoverContent>
     </Popover>
   )

@@ -27,11 +27,12 @@ export function registerAgentAccountRoutes(use: UseFn) {
       const administer = mayActHostWide(req)
       const checkSignIn = administer && new URL(req.url || "/", "http://localhost").searchParams.get("checkSignIn") === "1"
       const instances = await Promise.all(orchestrationStore().instances().map(async (instance) => {
-          const provider = await configuredModelProvider(instance)
-        if (!administer) return { provider, id: instance.id, agent: instance.agent, label: instance.label, retired: instance.retired }
+        const { provider, teamHost } = await configuredModelProvider(instance)
+        if (!administer) return { provider, teamHost, id: instance.id, agent: instance.agent, label: instance.label, retired: instance.retired }
         return {
           ...instance,
           provider,
+          teamHost,
           setupCommand: provider ? undefined : providerSetupCommand(instance),
           ...(checkSignIn && !provider && !instance.retired && { signedIn: await checkProviderSignIn(instance).catch(() => "unknown" as const) }),
         }

@@ -16,7 +16,6 @@ import { threadGoalPath } from "@/lib/agents/goals"
 import { slugifyWorktreeName } from "@/lib/utils"
 import { agentKindForDirName, descriptorFor, type AgentKind } from "@/lib/agents"
 import { fetchWithModelFallback } from "@/lib/agents/modelFallback"
-import { usePreferredAccount } from "@/lib/agents/preferredAccount"
 import { rename as renameSession } from "@/hooks/useSessionNames"
 import { curiousMessage } from "../../shared/curiousMode"
 import { rememberStartPrompt } from "@/lib/startPrompts"
@@ -330,17 +329,15 @@ export function useNewSession({
     [dispatch, isMobile]
   )
 
-  const { remember: rememberAccount } = usePreferredAccount()
   const setPendingAccount = useCallback((instanceId: string) => {
     if (!pendingDirNameRef.current || creatingSession) return
     const pending = splitInstanceDirName(pendingDirNameRef.current)
-    rememberAccount(agentKindForDirName(pending.nativeDirName), instanceId)
     if (pending.instanceId === instanceId) return
     const dirName = instanceDirName(instanceId, pending.nativeDirName)
     pendingDirNameRef.current = dirName
     setCreateError(null)
     dispatch({ type: "SET_PENDING_DIR_NAME", dirName })
-  }, [creatingSession, dispatch, rememberAccount])
+  }, [creatingSession, dispatch])
 
   /**
    * Create the session on the backend and send the first message.

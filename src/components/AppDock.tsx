@@ -54,14 +54,13 @@ export function AppDock({
   onOpenMainView,
 }: AppDockProps) {
   const { config: { defaultAgentKind } } = useAppContext()
-  const { sessionSource, actions } = useSessionControls()
+  const { sessionSource } = useSessionControls()
   const inventory = useSessionInventoryOptional()
   const { AccountControl } = useEditionUi()
   const [monitorOpen, setMonitorOpen] = useState(false)
   const sessionAccount = sessionSource && {
     agentKind: sessionSource.agentKind ?? agentKindForDirName(sessionSource.dirName),
     instanceId: splitInstanceDirName(sessionSource.dirName).instanceId,
-    onChange: actions.handleAccountHandoff,
   }
   const account = usageAccount === undefined ? sessionAccount : usageAccount
 
@@ -69,7 +68,7 @@ export function AppDock({
     <>
       {/* The scan sees every agent process on the machine; before any session it can only be another app's. */}
       {(!inventory || inventory.sessions.length > 0) && <LeakIndicator onReview={() => setMonitorOpen(true)} />}
-      <TokenUsageIndicator agentKind={account?.agentKind ?? defaultAgentKind} instanceId={account?.instanceId} onAccountChange={account?.onChange} />
+      <TokenUsageIndicator agentKind={account?.agentKind ?? defaultAgentKind} instanceId={account?.instanceId} />
       <DeviceSwitcher />
       <UpdatesMenu />
       {onToggleTerminal && (

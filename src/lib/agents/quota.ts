@@ -242,7 +242,6 @@ export interface QuotaSource {
   /** Endpoint carrying this agent's live quota. */
   endpoint: string
   resetEndpoint?: string
-  accountPicker?: boolean
   /** Reads that endpoint's own response shape into the shared meter. */
   read(data: Record<string, unknown>): UsageData | null
   /** Older runtime shape, tried only when the primary endpoint fails. */
@@ -257,7 +256,7 @@ const QUOTA_SOURCES: Record<AgentKind, QuotaSource> = {
     read: mapClaudeRuntimeResponse,
     legacy: { endpoint: "/api/usage", read: mapLegacyClaudeUsage },
   },
-  codex: { endpoint: "/api/codex/runtime", resetEndpoint: "/api/codex/usage/reset", accountPicker: true, read: mapCodexRuntimeResponse },
+  codex: { endpoint: "/api/codex/runtime", resetEndpoint: "/api/codex/usage/reset", read: mapCodexRuntimeResponse },
   copilot: { endpoint: "/api/copilot/runtime", read: mapCopilotRuntimeResponse },
 }
 

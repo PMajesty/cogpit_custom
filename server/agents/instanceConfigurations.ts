@@ -1,3 +1,5 @@
+import { writeOwnerOnlyJson } from "../atomicJsonFile"
+import { parse as parseToml } from "smol-toml"
 import { randomUUID } from "node:crypto"
 import { chmod, mkdir, readFile, writeFile } from "node:fs/promises"
 import { join } from "node:path"
@@ -9,10 +11,64 @@ import { OrchestrationError } from "../orchestration/store"
 import { findExecutableOnPath } from "../lib/binaryResolver"
 import { providerInstanceEnvironment } from "./instanceRuntime"
 
-export async function configuredModelProvider(instance: ProviderInstance): Promise<"refuseless" | undefined> {
-  if (instance.agent !== "codex") return undefined
+export async function configuredModelProvider(instance: ProviderInstance): Promise<{ provider?: "refuseless" | "qcode"; teamHost?: string }> {
+  if (instance.agent !== "codex") return {}
   const marker = await readFile(join(instance.homeDir, "refuseless-provider"), "utf8").catch(() => "")
-  return marker.trim() === "refuseless" ? "refuseless" : undefined
+  if (marker.trim() === "refuseless") return { provider: "refuseless" }
+  try {
+    const config = parseToml(await readFile(join(instance.homeDir, "config.toml"), "utf8"))
+    if (config.model_provider === "qcode") {
+      const base = (config.model_providers as { qcode?: { base_url?: unknown } } | undefined)?.qcode?.base_url
+      const teamHost = typeof base === "string" ? /^https:\/\/(e-[a-z0-9-]+\.qcode\.cc)\/openai(?:\/v1)?\/?$/.exec(base.toLowerCase())?.[1] : undefined
+      return { provider: "qcode", ...(teamHost ? { teamHost } : {}) }
+    }
+  } catch { /* Missing or invalid config does not identify a gateway. */ }
+  return {}
+}
+
+// The Team guide and product page name different base paths. Try the CLI guide
+// first and fall back only when that path is absent, never on auth/quota errors.
+const QCODE_TEAM_BASES = ["/openai", "/openai/v1"] as const
+
+/** Fixed smoke prompt; no project data leaves the host. */
+export async function probeQCodeTeam(value: unknown, request = fetch) {
+  const { host, key } = qcodeTeamProfile(value)
+  const signal = AbortSignal.timeout(12_000)
+  for (const base of QCODE_TEAM_BASES) {
+    const response = await request(`https://${host}${base}/responses`, {
+      method: "POST", redirect: "error", signal,
+      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ model: "gpt-6.2-sol", input: "Reply OK.", reasoning: { effort: "low" }, max_output_tokens: 32, store: false }),
+    }).catch(() => { throw new OrchestrationError(502, "QCode Team endpoint could not be reached") })
+    if (!response.ok) {
+      await response.body?.cancel()
+      if (response.status === 404 || response.status === 405) continue
+      if (response.status === 401 || response.status === 403) throw new OrchestrationError(400, "QCode rejected the key or Responses access")
+      if (response.status === 402 || response.status === 429) throw new OrchestrationError(400, "QCode reported a rate or usage limit")
+      throw new OrchestrationError(400, `QCode Responses check failed (HTTP ${response.status})`)
+    }
+    if (!/^application\/json\b/i.test(response.headers.get("content-type") ?? "")) {
+      await response.body?.cancel()
+      throw new OrchestrationError(502, "QCode did not return a Responses API result")
+    }
+    const result = await response.json().catch(() => null) as { object?: unknown; error?: unknown; status?: unknown } | null
+    if (result?.object !== "response" || result.error || !["completed", "incomplete"].includes(String(result.status))) throw new OrchestrationError(502, "QCode did not return a Responses API result")
+    return base
+  }
+  throw new OrchestrationError(400, "No QCode Responses route was found on this team hostname")
+}
+
+export function qcodeTeamProfile(value: unknown, base: typeof QCODE_TEAM_BASES[number] = QCODE_TEAM_BASES[0]): { host: string; key: string; toml: string } {
+  const { host: rawHost, key } = (value ?? {}) as { host?: unknown; key?: unknown }
+  const host = typeof rawHost === "string" ? rawHost.trim().toLowerCase() : ""
+  if (!/^e-[a-z0-9](?:[a-z0-9-]{0,59}[a-z0-9])?\.qcode\.cc$/.test(host)) throw new OrchestrationError(400, "Enter the QCode Team hostname, for example e-yourteam.qcode.cc")
+  if (typeof key !== "string" || !/^cr_[A-Za-z0-9_-]{8,256}$/.test(key)) throw new OrchestrationError(400, "Enter a valid QCode Team API key")
+  const toml = [
+    'cli_auth_credentials_store = "file"', 'model_provider = "qcode"', 'model = "gpt-6.2-sol"', 'model_reasoning_effort = "high"', 'model_reasoning_summary = "auto"', '',
+    '[model_providers.qcode]', 'name = "QCode"', `base_url = "https://${host}${base}"`,
+    'wire_api = "responses"', 'requires_openai_auth = true', '',
+  ].join("\n")
+  return { host, key, toml }
 }
 
 /**
@@ -33,10 +89,11 @@ export function providerInstance(id: string): ProviderInstance {
   if (!found) throw new OrchestrationError(404, "Provider instance not found")
   return found
 }
-export async function createProviderInstance(input: { agent?: unknown; label?: unknown; executable?: unknown; args?: unknown }): Promise<ProviderInstance> {
+export async function createProviderInstance(input: { agent?: unknown; label?: unknown; executable?: unknown; args?: unknown; qcodeTeam?: { host?: unknown; key?: unknown } }): Promise<ProviderInstance> {
   if (!AGENT_KINDS.includes(input.agent as AgentKind) || typeof input.label !== "string" || !input.label.trim() || input.label.length > 80) throw new OrchestrationError(400, "An agent and a label of 1–80 characters are required")
   if (input.args !== undefined && (!Array.isArray(input.args) || input.args.length > 32 || !input.args.every((arg) => typeof arg === "string" && arg.length <= 4096 && !arg.includes("\0")))) throw new OrchestrationError(400, "args must contain up to 32 plain arguments")
   const descriptor = descriptorFor(input.agent as AgentKind)
+  if (input.qcodeTeam !== undefined && descriptor.kind !== "codex") throw new OrchestrationError(400, "QCode Team setup is available for the Codex Responses route")
   let executable: string | undefined
   if (input.executable !== undefined && input.executable !== "") {
     if (typeof input.executable !== "string" || input.executable.includes("\0")) throw new OrchestrationError(400, "Invalid executable")
@@ -45,6 +102,7 @@ export async function createProviderInstance(input: { agent?: unknown; label?: u
   }
   if (descriptor.kind === "acp" && !executable) throw new OrchestrationError(400, "An ACP executable is required")
   if (descriptor.kind !== "acp" && (input.args as string[] | undefined)?.length) throw new OrchestrationError(400, "Custom arguments are supported for ACP instances")
+  const gateway = input.qcodeTeam === undefined ? undefined : qcodeTeamProfile(input.qcodeTeam, await probeQCodeTeam(input.qcodeTeam))
   const id = randomUUID()
   const homeDir = join(process.env.COGPIT_ORCHESTRATION_ROOT || getDataRoot(), "provider-instances", id)
   await mkdir(homeDir, { recursive: true, mode: 0o700 })
@@ -52,7 +110,8 @@ export async function createProviderInstance(input: { agent?: unknown; label?: u
   const instance: ProviderInstance = { id, agent: descriptor.kind, label: input.label.trim(), homeDir, executable, args: input.args as string[] | undefined, createdAt: Date.now() }
   await writeFile(join(homeDir, "config.json"), JSON.stringify({ providerInstance: { id, agent: descriptor.kind }, claudeDir: homeDir, claudeDirIsPlaceholder: descriptor.cli.homeIsDiscoverable, ...(descriptor.cli.bundledBySdk && executable ? { agentExecutable: { source: "custom", path: executable } } : {}) }), { mode: 0o600 })
   if (descriptor.kind === "codex") {
-    await writeFile(join(homeDir, "config.toml"), 'cli_auth_credentials_store = "file"\n', { mode: 0o600, flag: "wx" })
+    await writeFile(join(homeDir, "config.toml"), gateway?.toml ?? 'cli_auth_credentials_store = "file"\n', { mode: 0o600, flag: "wx" })
+    if (gateway) await writeOwnerOnlyJson(join(homeDir, "auth.json"), { OPENAI_API_KEY: gateway.key })
   }
   orchestrationStore().putInstance(instance)
   return instance

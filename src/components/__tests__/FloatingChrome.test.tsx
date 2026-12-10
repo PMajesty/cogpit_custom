@@ -233,9 +233,9 @@ describe("FloatingChrome", () => {
   it("keeps provider handoff inside the session menu", async () => {
     const user = userEvent.setup()
     renderChrome()
-    expect(screen.queryByText("Continue with another provider or account…")).not.toBeInTheDocument()
+    expect(screen.queryByText("Transfer task…")).not.toBeInTheDocument()
     await openSessionMenu(user)
-    await user.click(await screen.findByRole("menuitem", { name: "Continue with another provider or account…" }))
+    await user.click(await screen.findByRole("menuitem", { name: "Transfer task…" }))
     expect(mocks.handoff).toHaveBeenCalledOnce()
   })
 
@@ -244,7 +244,7 @@ describe("FloatingChrome", () => {
     const user = userEvent.setup()
     renderChrome()
     await openSessionMenu(user)
-    expect(screen.queryByRole("menuitem", { name: "Continue with another provider or account…" })).not.toBeInTheDocument()
+    expect(screen.queryByRole("menuitem", { name: "Transfer task…" })).not.toBeInTheDocument()
   })
 
   it("owns the window-drag strip and paints it under the title row", () => {

@@ -1,3 +1,4 @@
+import { AgentAccountPicker } from "@/components/AgentAccountPicker"
 import { ProviderSelection } from "./settings/ProviderSelection"
 import { memo, useCallback, useState, type ReactNode } from "react"
 import { useModelCapabilities } from "@/hooks/useModelCapabilities"
@@ -14,7 +15,10 @@ export interface ChatInputSettingsProps {
   instanceId?: string
   compactSessionId?: string
   onProviderChange?: (agent: AgentKind, instanceId: string) => void
-  onAgentKindChange?: (agentKind: AgentKind) => void
+  canChangeAgent?: boolean
+  connectionDisabled?: boolean
+  projectPath?: string | null
+  showConnection?: boolean
   selectedModel: string
   onModelChange: (model: string) => void
   selectedEffort: string
@@ -66,7 +70,10 @@ export const ChatInputSettings = memo(function ChatInputSettings({
   instanceId,
   onProviderChange,
   compactSessionId,
-  onAgentKindChange,
+  canChangeAgent,
+  connectionDisabled,
+  projectPath,
+  showConnection = true,
   selectedModel,
   onModelChange,
   selectedEffort,
@@ -149,7 +156,6 @@ export const ChatInputSettings = memo(function ChatInputSettings({
   })
   const commonSettingsProps: CommonSettingsControlProps = {
     agentKind,
-    onAgentKindChange,
     selectedModel,
     resolvedDefaultName,
     modelOptions,
@@ -188,7 +194,10 @@ export const ChatInputSettings = memo(function ChatInputSettings({
     onModelChange("")
     onEffortChange("")
   } : undefined
-  const selection = { instanceId, compactSessionId, change: changeProvider }
+  const selection = { compactSessionId }
+  const connection = showConnection ? <AgentAccountPicker kind={agentKind} instanceId={instanceId ?? "default"}
+    onChange={isNewSession ? changeProvider : undefined} canChangeAgent={canChangeAgent}
+    disabled={connectionDisabled} projectPath={projectPath} isNewSession={isNewSession} /> : null
   if (mobile) {
     return (
       <ProviderSelection.Provider value={selection}>
@@ -198,6 +207,7 @@ export const ChatInputSettings = memo(function ChatInputSettings({
           onOpenChange={setMobileOpen}
           catalogOptions={catalogOptions}
           mobileExtra={mobileExtra}
+          connection={connection}
         />
         {fullAccess.dialog}
       </ProviderSelection.Provider>
@@ -206,7 +216,7 @@ export const ChatInputSettings = memo(function ChatInputSettings({
 
   return (
     <ProviderSelection.Provider value={selection}>
-      <DesktopChatInputSettings {...commonSettingsProps} trailingExtra={trailingExtra} />
+      <DesktopChatInputSettings {...commonSettingsProps} trailingExtra={trailingExtra} connection={connection} />
       {fullAccess.dialog}
     </ProviderSelection.Provider>
   )

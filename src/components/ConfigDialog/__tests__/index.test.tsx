@@ -77,7 +77,7 @@ function renderDialog(initialSection?: "accounts" | "connections") {
       onSaved={onSaved}
     />,
   )
-  if (initialSection) fireEvent.click(screen.getByRole("tab", { name: initialSection === "accounts" ? "Agent accounts" : "Connections" }))
+  if (initialSection) fireEvent.click(screen.getByRole("tab", { name: initialSection === "accounts" ? "Model connections" : "Integrations" }))
   return { onSaved }
 }
 
@@ -151,8 +151,8 @@ describe("ConfigDialog editor routing", () => {
     renderDialog()
     await waitFor(() => expect(editorInput()).toHaveValue("cursor"))
     await user.click(screen.getByRole("checkbox", { name: /Open files in Cogpit/ }))
-    await user.click(screen.getByRole("tab", { name: "Agent accounts" }))
-    expect(await screen.findByRole("heading", { name: "Profiles" })).toBeVisible()
+    await user.click(screen.getByRole("tab", { name: "Model connections" }))
+    expect(await screen.findByRole("heading", { name: "Model connections" })).toBeVisible()
     expect(screen.queryByRole("checkbox", { name: /Open files in Cogpit/ })).not.toBeInTheDocument()
     await user.click(screen.getByRole("tab", { name: "General" }))
     expect(screen.getByRole("checkbox", { name: /Open files in Cogpit/ })).toBeChecked()
@@ -201,7 +201,7 @@ describe("ConfigDialog network password", () => {
     renderDialog()
 
     await waitFor(() => expect(editorInput()).toHaveValue("cursor"))
-    await user.click(screen.getByRole("tab", { name: "Connections" }))
+    await user.click(screen.getByRole("tab", { name: "Integrations" }))
     await user.click(screen.getByRole("switch", { name: "Network Access" }))
     const password = screen.getByLabelText("Password")
     await user.type(password, "a".repeat(PASSWORD_MIN_LENGTH - 1))

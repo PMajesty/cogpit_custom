@@ -16,6 +16,7 @@ import { cn } from "@/lib/utils"
 interface DesktopChatInputSettingsProps extends CommonSettingsControlProps {
   /** Additional desktop-only controls appended after the built-in chips. */
   trailingExtra?: ReactNode
+  connection?: ReactNode
 }
 
 /**
@@ -25,7 +26,6 @@ interface DesktopChatInputSettingsProps extends CommonSettingsControlProps {
  */
 export function DesktopChatInputSettings({
   agentKind,
-  onAgentKindChange,
   selectedModel,
   resolvedDefaultName,
   modelOptions,
@@ -58,6 +58,7 @@ export function DesktopChatInputSettings({
   onMcpAuth,
   changeAndApply,
   trailingExtra,
+  connection,
 }: DesktopChatInputSettingsProps) {
   const { worktrees: showWorktree } = capabilitiesFor(agentKind)
   const dirName = useSessionControlsOptional()?.sessionSource?.dirName
@@ -149,9 +150,9 @@ export function DesktopChatInputSettings({
             onChange={tier => changeAndApply(() => onServiceTierChange(tier))} isNewSession={isNewSession} />
         )}
 
+        {connection}
         <ModelPicker
           agentKind={agentKind}
-          onAgentKindChange={onAgentKindChange}
           selectedModel={selectedModel}
           resolvedDefaultName={resolvedDefaultName}
           modelOptions={modelOptions}

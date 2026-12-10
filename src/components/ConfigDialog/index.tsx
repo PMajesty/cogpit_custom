@@ -290,10 +290,10 @@ export function ConfigDialog({ open, currentPath, defaultAgentKind, onClose, onS
               <SlidersHorizontal aria-hidden="true" className="hidden sm:block" /> General
             </TabsTrigger>
             <TabsTrigger value="accounts" className="min-h-8 flex-none px-2 text-xs sm:text-sm">
-              <UserRound aria-hidden="true" className="hidden sm:block" /> Agent accounts
+              <UserRound aria-hidden="true" className="hidden sm:block" /> Model connections
             </TabsTrigger>
             <TabsTrigger value="connections" className="min-h-8 flex-none px-2 text-xs sm:text-sm">
-              <Link2 aria-hidden="true" className="hidden sm:block" /> Connections
+              <Link2 aria-hidden="true" className="hidden sm:block" /> Integrations
             </TabsTrigger>
           </TabsList>
           <TabsContent value="general" className={PANEL_CLASS}>

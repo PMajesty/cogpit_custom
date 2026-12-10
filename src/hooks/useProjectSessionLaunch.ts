@@ -2,7 +2,7 @@ import { instanceDirName, splitInstanceDirName } from "../../shared/session/inst
 import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch } from "react"
 import { useNewSession } from "@/hooks/useNewSession"
 import { loadProjects } from "@/lib/projectsStore"
-import { usePreferredAccount } from "@/lib/agents/preferredAccount"
+import { usePreferredAccount, useReadProjectConnection } from "@/lib/agents/preferredAccount"
 import type { SessionView } from "../../shared/session/sessionDigest"
 import type { PermissionsConfig } from "@/lib/permissions"
 import type { SessionAction } from "@/hooks/useSessionState"
@@ -87,7 +87,8 @@ export function useProjectSessionLaunch({
     mcpConfig,
   })
   const beginNewSession = newSession.handleNewSession
-  const { read: preferredAccount, remember: rememberAccount } = usePreferredAccount()
+  const { read: preferredAccount } = usePreferredAccount()
+  const readProjectConnection = useReadProjectConnection()
 
   const [pendingAgentSource, setPendingAgentSource] = useState<{
     /**
@@ -122,10 +123,11 @@ export function useProjectSessionLaunch({
       ?? (await fetchProjects()).find((project) => project.dirName === dirName)?.path
       ?? null
     const project = splitInstanceDirName(dirName)
-    const kind = agentKindForDirName(project.nativeDirName)
+    const saved = accountAlreadyChosen ? null : readProjectConnection(normalizedCwd)
+    const kind = saved?.kind ?? agentKindForDirName(project.nativeDirName)
     beginPermissionDraft?.(kind)
     const canChooseAccount = Boolean(normalizedCwd) || !descriptorFor(kind).dirName.lossy
-    const account = (!accountAlreadyChosen && canChooseAccount ? preferredAccount(kind) : null) ?? project.instanceId
+    const account = saved?.id ?? (!accountAlreadyChosen && canChooseAccount ? preferredAccount(kind) : null) ?? project.instanceId
     if (!normalizedCwd) {
       setPendingAgentSource(null)
       beginNewSession(instanceDirName(account, project.nativeDirName))
@@ -141,12 +143,12 @@ export function useProjectSessionLaunch({
     const discoveredDirName = startsInLossyKind ? projectDirNameFor(startsInLossyKind, normalizedCwd) : null
     const source = { discoveredDirName, cwd: normalizedCwd, resolving: !startsInLossyKind }
     setPendingAgentSource(source)
-    beginNewSession(instanceDirName(account, discoveredDirName ?? project.nativeDirName), normalizedCwd)
+    beginNewSession(instanceDirName(account, discoveredDirName ?? (saved ? projectDirNameFor(kind, normalizedCwd) : project.nativeDirName)), normalizedCwd)
     if (!startsInLossyKind) {
       const match = await resolveDiscoveredDirName(normalizedCwd)
       setPendingAgentSource(current => current === source ? { cwd: normalizedCwd, discoveredDirName: match } : current)
     }
-  }, [beginNewSession, beginPermissionDraft, fetchProjects, preferredAccount, resolveDiscoveredDirName])
+  }, [beginNewSession, beginPermissionDraft, fetchProjects, preferredAccount, readProjectConnection, resolveDiscoveredDirName])
 
   const handleStartNewFolder = useCallback((cwd: string) => {
     const dirName = projectDirNameFor(defaultAgentKind, cwd)
@@ -162,9 +164,8 @@ export function useProjectSessionLaunch({
       pendingAgentSource.discoveredDirName ?? undefined,
     )
     const project = splitInstanceDirName(nextDirName)
-    if (instance) rememberAccount(agentKind, instance)
     beginNewSession(instanceDirName(instance ?? preferredAccount(agentKind) ?? project.instanceId, project.nativeDirName), pendingAgentSource.cwd)
-  }, [pendingAgentSource, beginNewSession, beginPermissionDraft, preferredAccount, rememberAccount])
+  }, [pendingAgentSource, beginNewSession, beginPermissionDraft, preferredAccount])
 
   const pendingSessionInfo = useMemo(() => {
     if (!newSession.creatingSession || !pendingDirName) return null

@@ -1,14 +1,12 @@
 import { useId, type ReactNode } from "react"
-import { ExternalLink, Sparkles, Zap } from "lucide-react"
+import { Sparkles, Zap } from "lucide-react"
 import { Popover, PopoverTrigger } from "@/components/ui/popover"
 import { Toggle } from "@/components/ui/toggle"
-import { capabilitiesFor, descriptorFor, type AgentKind } from "@/lib/agents"
-import { refreshAgentAvailability } from "@/lib/agents/availability"
+import { capabilitiesFor, type AgentKind } from "@/lib/agents"
 import { loadModelCatalog } from "@/hooks/useModelOptions"
 import { cn, type ServiceTierOption } from "@/lib/utils"
 import { friendlyModelName } from "./modelOptions"
 import { SettingsSlider } from "./SettingsSlider"
-import { useProviderChoices } from "./ProviderSelection"
 import {
   PickerChip,
   PickerList,
@@ -21,8 +19,6 @@ import type { SettingOption } from "./types"
 
 interface ModelPickerProps {
   agentKind: AgentKind
-  /** Absent once a session exists: its provider cannot change. */
-  onAgentKindChange?: (agentKind: AgentKind) => void
   selectedModel: string
   resolvedDefaultName: string
   modelOptions: readonly SettingOption[]
@@ -43,7 +39,6 @@ interface ModelPickerProps {
 
 export function ModelPicker({
   agentKind,
-  onAgentKindChange,
   selectedModel,
   resolvedDefaultName,
   modelOptions,
@@ -60,22 +55,14 @@ export function ModelPicker({
   isNewSession,
 }: ModelPickerProps) {
   const capabilities = capabilitiesFor(agentKind)
-  const choices = useProviderChoices(agentKind, onAgentKindChange)
-  const providerOptions = choices.options
-  const selectedMissing = providerOptions.some((option) => option.value === agentKind && !option.installed)
-  const installPage = descriptorFor(agentKind).cli.install?.page
-  const provider = providerOptions.find((option) => option.value === choices.value)
-  const ProviderIcon = provider?.Icon
-  const providerLabel = provider?.label ?? agentKind
   const modelLabel = modelOptions.find((option) => option.value === selectedModel)?.label ?? (selectedModel ? friendlyModelName(selectedModel) : resolvedDefaultName)
   const selectedEffortOption = effortOptions.find((option) => option.value === selectedEffort)
-  const providerLocked = !onAgentKindChange
 
   // A row for every option the provider has, greyed out when the selected
   // model lacks it, so switching models explains what changed instead of
   // silently dropping a control.
   const showEffort = capabilities.reasoningEffort
-  const showFast = capabilities.fastTier && !hideFastMode && (!choices.gateway || !!fastTier)
+  const showFast = capabilities.fastTier && !hideFastMode
   const showUltracode = capabilities.ultracode
   const fastAvailable = !!fastTier && !!onFastModeEnabledChange
   const ultracodeAvailable = !!onUltracodeEnabledChange
@@ -84,18 +71,17 @@ export function ModelPicker({
 
   const effortCaption = selectedEffortOption?.description
 
-  const chipLabel = [providerLabel, modelLabel, selectedEffortOption?.label].filter(Boolean).join(" · ")
+  const chipLabel = [modelLabel, selectedEffortOption?.label].filter(Boolean).join(" · ")
   const chipState = [
     fastOn ? "Fast mode on" : null,
     ultracodeOn ? "Ultracode on" : null,
   ].filter(Boolean).join(", ")
 
-  const providerLabelId = useId()
   const modelLabelId = useId()
   const effortLabelId = useId()
 
   return (
-    <Popover modal={false} onOpenChange={(open) => { if (open) { void loadModelCatalog(); void refreshAgentAvailability() } }}>
+    <Popover modal={false} onOpenChange={(open) => { if (open) { void loadModelCatalog() } }}>
       <PopoverTrigger
         render={(
           <PickerChip
@@ -104,7 +90,6 @@ export function ModelPicker({
           />
         )}
       >
-        {ProviderIcon && <ProviderIcon data-icon="inline-start" />}
         <span className="flex min-w-0 items-center gap-1">
           <span className="truncate">{modelLabel}</span>
           {selectedEffortOption && (
@@ -122,45 +107,8 @@ export function ModelPicker({
         side={pickerSideFor(isNewSession)}
         align="end"
         aria-label="Model settings"
-        className="w-[34rem] max-w-[calc(100vw-1.5rem)]"
+        className="w-[23rem] max-w-[calc(100vw-1.5rem)]"
       >
-        <div className="grid min-h-0 flex-1 grid-cols-[10.5rem_minmax(0,1fr)] overflow-hidden">
-          <div className="flex min-h-0 flex-col overflow-y-auto border-r bg-muted/30 p-1.5">
-            <PickerSectionLabel id={providerLabelId}>Provider</PickerSectionLabel>
-            <PickerList
-              value={choices.value}
-              onValueChange={choices.choose}
-              aria-labelledby={providerLabelId}
-            >
-              {providerOptions.map((option) => (
-                <PickerOption
-                  key={option.value}
-                  value={option.value}
-                  title={option.label}
-                  description={option.installed ? option.description : "Not installed"}
-                  icon={option.Icon}
-                  disabled={option.locked}
-                />
-              ))}
-            </PickerList>
-            {selectedMissing && installPage && (
-              <a
-                href={installPage}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="mx-2 mt-1 inline-flex items-center gap-1 text-xs text-info underline-offset-2 hover:underline"
-              >
-                How to install
-                <ExternalLink className="size-3" aria-hidden />
-              </a>
-            )}
-            {providerLocked && !isNewSession && (
-              <p className="mt-auto px-2 pb-1 pt-3 text-[11px] leading-4 text-muted-foreground">
-                Fixed for this session. Start a new one to switch.
-              </p>
-            )}
-          </div>
-
           <div className="flex min-h-0 flex-col p-1.5">
             <div className="flex items-center justify-between gap-2 pr-0.5">
               <PickerSectionLabel id={modelLabelId}>Model</PickerSectionLabel>
@@ -212,7 +160,6 @@ export function ModelPicker({
               ))}
             </PickerList>
           </div>
-        </div>
 
         {showEffort && (
           <div className="shrink-0 border-t px-2 pb-1.5 pt-2">

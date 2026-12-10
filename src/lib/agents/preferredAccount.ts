@@ -1,6 +1,6 @@
 import { useCallback, useSyncExternalStore } from "react"
 import { useDeviceScopedKey } from "@/contexts/DevicePaneContext"
-import type { AgentKind } from "@/lib/agents"
+import { AGENT_KINDS, type AgentKind } from "@/lib/agents"
 
 const changed = new EventTarget()
 
@@ -40,4 +40,40 @@ export function usePreferredAccountSelection(kind: AgentKind) {
   const snapshot = useCallback(() => read(kind), [read, kind])
   const instanceId = useSyncExternalStore(subscribe, snapshot, () => null)
   return { instanceId, remember }
+}
+
+export function useConnectionPreferences(projectPath?: string | null) {
+  const scope = useDeviceScopedKey("cogpit-connections")
+  const pathKey = connectionProjectKey(scope, projectPath)
+  const favoriteKey = `${scope}:favorites`
+  const read = (key: string | null) => {
+    try { return key ? localStorage.getItem(key) ?? "" : "" } catch { return "" }
+  }
+  function write(key: string, value: string) {
+    try { localStorage.setItem(key, value); changed.dispatchEvent(new Event("change")) } catch { /* Storage can be disabled. */ }
+  }
+  const favoriteValue = useSyncExternalStore(subscribe, () => read(favoriteKey), () => "")
+  const defaultValue = useSyncExternalStore(subscribe, () => read(pathKey), () => "")
+  const favorites = favoriteValue.split(" ").filter(Boolean)
+  const defaultConnection = decodeConnection(defaultValue)
+  return {
+    favorites, defaultConnection,
+    toggleFavorite(key: string) { write(favoriteKey, (favorites.includes(key) ? favorites.filter((favorite) => favorite !== key) : [...favorites, key]).join(" ")) },
+    setProjectDefault(key: string) { if (pathKey) write(pathKey, key === defaultValue ? "" : key) },
+  }
+}
+
+function connectionProjectKey(scope: string, path?: string | null) {
+  return path ? `${scope}:project:${path.replace(/\\/g, "/").replace(/\/$/, "")}` : null
+}
+function decodeConnection(value: string) {
+  const [kind, id] = value.split(":")
+  return AGENT_KINDS.includes(kind as AgentKind) && id && /^[a-z0-9-]+$/i.test(id) ? { kind: kind as AgentKind, id } : null
+}
+export function useReadProjectConnection() {
+  const scope = useDeviceScopedKey("cogpit-connections")
+  return useCallback((path: string | null) => {
+    const key = connectionProjectKey(scope, path)
+    try { return key ? decodeConnection(localStorage.getItem(key) ?? "") : null } catch { return null }
+  }, [scope])
 }

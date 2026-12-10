@@ -13,7 +13,7 @@ afterEach(() => {
 describe("ChatInputSettings mobile", () => {
   it("opens a bottom sheet with the core controls and applies selections", async () => {
     const user = userEvent.setup()
-    const onAgentKindChange = vi.fn()
+    const onProviderChange = vi.fn()
     const onModelChange = vi.fn()
     const onEffortChange = vi.fn()
     const onFastModeEnabledChange = vi.fn()
@@ -23,7 +23,8 @@ describe("ChatInputSettings mobile", () => {
       <ChatInputSettings
         mobile
         agentKind="codex"
-        onAgentKindChange={onAgentKindChange}
+        onProviderChange={onProviderChange}
+        canChangeAgent
         selectedModel="gpt-5.6-sol"
         onModelChange={onModelChange}
         selectedEffort="medium"
@@ -37,6 +38,7 @@ describe("ChatInputSettings mobile", () => {
       />,
     )
 
+    expect(screen.getByRole("button", { name: "Connection: Codex · OpenAI" })).toBeVisible()
     expect(screen.queryByRole("dialog", { name: "Session controls" })).not.toBeInTheDocument()
 
     await user.click(screen.getByRole("button", { name: "Session controls" }))
@@ -46,11 +48,9 @@ describe("ChatInputSettings mobile", () => {
     expect(within(sheet).getByRole("heading", { name: "Automation" })).toBeInTheDocument()
     expect(within(sheet).getByRole("button", { name: "Set goal" })).toBeInTheDocument()
 
-    const agentSelect = within(sheet).getByRole("combobox", { name: "Agent" })
     const modelSelect = within(sheet).getByRole("combobox", { name: "Model" })
     const effortSelect = within(sheet).getByRole("combobox", { name: "Reasoning effort" })
     const accessSelect = within(sheet).getByRole("combobox", { name: "Access policy" })
-    expect(agentSelect).toHaveTextContent("Codex")
     expect(modelSelect).toHaveTextContent("GPT-5.6 Sol")
     expect(effortSelect).toHaveTextContent("Medium")
     const selectOption = async (trigger: HTMLElement, name: string) => {
@@ -60,13 +60,11 @@ describe("ChatInputSettings mobile", () => {
       await waitFor(() => expect(trigger).toHaveAttribute("aria-expanded", "false"))
     }
 
-    await selectOption(agentSelect, "Claude")
     await selectOption(modelSelect, "GPT-5.6 Terra")
     await selectOption(effortSelect, "High")
     await selectOption(accessSelect, "Read only")
     await user.click(within(sheet).getByRole("button", { name: "Standard" }))
 
-    expect(onAgentKindChange).toHaveBeenCalledWith("claude")
     expect(onModelChange).toHaveBeenCalledWith("gpt-5.6-terra")
     expect(onEffortChange).toHaveBeenCalledWith("high")
     expect(onPermissionModeChange).toHaveBeenCalledWith("plan")

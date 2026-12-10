@@ -76,7 +76,6 @@ export interface SessionStartNavigation {
 }
 
 export interface DesktopNavigation extends SessionStartNavigation {
-  onPendingAccountChange?: (instanceId: string) => void
   panels: DesktopPanels
   actions: DesktopSessionActions
   handlers: DesktopAppHandlers

@@ -1,7 +1,6 @@
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { useState } from "react"
 
 vi.mock("@/lib/auth", () => ({ authFetch: vi.fn() }))
 
@@ -51,37 +50,21 @@ describe("TokenUsageIndicator", () => {
   ])("draws the remaining quota without a seam at either limit ($label)", async ({ used, label, circles, dash }) => {
     claudeRuntime({ five_hour: { utilization: used, resets_at: null } })
     render(<TokenUsageIndicator agentKind="claude" />)
-    const button = await screen.findByRole("button", { name: `Usage, ${label} remaining` })
+    const button = await screen.findByRole("button", { name: `Usage for Claude Code · Anthropic, ${label} remaining` })
     expect(button.querySelector("svg")).toHaveAttribute("aria-hidden", "true")
     const strokes = button.querySelectorAll("svg circle")
     expect(strokes).toHaveLength(circles)
     expect(strokes[strokes.length - 1].getAttribute("stroke-dasharray")).toBe(dash)
   })
 
-  it("switches between existing Codex profiles even when a profile has no usage", async () => {
-    vi.mocked(authFetch).mockImplementation(async (url) => {
-      if (url === "/api/provider-instances") return Response.json({ instances: [
-        { id: "work", agent: "codex", label: "Work" },
-        { id: "old", agent: "codex", label: "Old account", retired: true },
-        { id: "other", agent: "claude", label: "Other provider" },
-      ] })
-      if (url === "/api/codex/runtime?instanceId=work") return Response.json({ available: false })
-      return Response.json({ available: true, rateLimits: { rateLimits: { primary: { usedPercent: 96 } } } })
-    })
-    function Usage() {
-      const [instanceId, setInstanceId] = useState("default")
-      return <TokenUsageIndicator agentKind="codex" instanceId={instanceId} onAccountChange={setInstanceId} />
-    }
-    render(<Usage />)
-    await openUsage(await screen.findByRole("button", { name: "Usage, 4% remaining" }))
-    expect(screen.getByRole("button", { name: "CLI login" })).toHaveAttribute("aria-pressed", "true")
-    expect(screen.queryByRole("button", { name: /Old account|Other provider/ })).not.toBeInTheDocument()
-    const user = userEvent.setup()
-    await user.click(screen.getByRole("button", { name: "Work" }))
-    await openUsage(await screen.findByRole("button", { name: "Usage for Work" }))
-    expect(await screen.findByText("Usage unavailable")).toBeInTheDocument()
-    await user.click(screen.getByRole("button", { name: "CLI login" }))
-    expect(await screen.findByRole("button", { name: "Usage, 4% remaining" })).toBeVisible()
+  it("explains unavailable QCode quota without offering to switch the chat", async () => {
+    vi.mocked(authFetch).mockImplementation(async (url) => url === "/api/provider-instances"
+      ? Response.json({ instances: [{ id: "work", agent: "codex", label: "Work", provider: "qcode" }] })
+      : Response.json({ available: false }))
+    render(<TokenUsageIndicator agentKind="codex" instanceId="work" />)
+    await openUsage(await screen.findByRole("button", { name: "Usage for Codex · QCode / Work" }))
+    expect(await screen.findByText(/Team quota is not reported/)).toBeVisible()
+    expect(screen.queryByRole("group", { name: "Switch account" })).not.toBeInTheDocument()
   })
 
   it("shows remaining credits for an account without plan windows", async () => {
@@ -206,7 +189,7 @@ describe("TokenUsageIndicator", () => {
       })
     })
     render(<TokenUsageIndicator agentKind="codex" />)
-    await openUsage(await screen.findByRole("button", { name: "Usage, 40% remaining" }))
+    await openUsage(await screen.findByRole("button", { name: "Usage for Codex · OpenAI, 40% remaining" }))
     const user = userEvent.setup()
     const useReset = screen.getByRole("button", { name: "Use reset" })
     await waitFor(() => expect(useReset).toBeEnabled())

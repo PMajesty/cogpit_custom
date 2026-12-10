@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react"
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react"
 import { ArrowUp, FolderOpen, LoaderCircle, MessageSquarePlus } from "lucide-react"
 import { CuriousModeButton } from "@/components/CuriousModeButton"
 import { InitialGoalField, InitialGoalTrigger } from "@/components/goal/InitialGoal"
@@ -17,9 +17,8 @@ import { SlashSuggestions } from "@/components/SlashSuggestions"
 import { agentKindForDirName, capabilitiesFor, descriptorFor, projectDirNameFor, type AgentKind } from "@/lib/agents"
 import { isAgentInstalled, useAgentAvailability } from "@/lib/agents/availability"
 import type { UsageAccountSelection } from "@/lib/agents/providerAccounts"
-import { usePreferredAccountSelection } from "@/lib/agents/preferredAccount"
+import { useConnectionPreferences, usePreferredAccountSelection } from "@/lib/agents/preferredAccount"
 import { AgentInstallHelp } from "@/components/AgentSetupHelp"
-import { AgentAccountPicker } from "@/components/AgentAccountPicker"
 import { projectName } from "@/lib/format"
 import type { PermissionMode } from "@/lib/permissions"
 import { cn } from "@/lib/utils"
@@ -95,20 +94,20 @@ export function HomeComposer({
   const project = picked ?? recent[0] ?? null
   const chips = (picked && !recent.some((candidate) => sameFolder(candidate, picked)) ? [picked, ...recent] : [...recent]).slice(0, MAX_CHIPS)
   const message = text.trim()
-  const agentKind = project ? agentKindForDirName(project.dirName) : start.defaultAgentKind
-  const { instanceId: projectInstanceId, nativeDirName } = splitInstanceDirName(project?.dirName)
+  const { defaultConnection } = useConnectionPreferences(project?.cwd)
+  const [connectionDraft, setConnectionDraft] = useState<{ kind: AgentKind; id: string; folder: string } | null>(null)
+  const folder = project?.cwd ?? project?.dirName ?? ""
+  const selectedConnection = (connectionDraft?.folder === folder ? connectionDraft : null) ?? defaultConnection
+  const agentKind = (project?.cwd ? selectedConnection?.kind : null) ?? (project ? agentKindForDirName(project.dirName) : start.defaultAgentKind)
+  const { instanceId: projectInstanceId, nativeDirName } = splitInstanceDirName(project?.cwd && agentKind !== agentKindForDirName(project.dirName) ? projectDirNameFor(agentKind, project.cwd) : project?.dirName)
   const canChooseAccount = !project || Boolean(project.cwd) || !descriptorFor(agentKind).dirName.lossy
-  const { instanceId: preferredInstanceId, remember } = usePreferredAccountSelection(agentKind)
-  const instanceId = (canChooseAccount ? preferredInstanceId : null) ?? projectInstanceId
-  const chooseAccount = useCallback((id: string) => {
-    if (startingRef.current) return
-    remember(agentKind, id)
-  }, [agentKind, remember])
+  const { instanceId: preferredInstanceId } = usePreferredAccountSelection(agentKind)
+  const instanceId = (canChooseAccount ? (selectedConnection?.kind === agentKind ? selectedConnection.id : preferredInstanceId) : null) ?? projectInstanceId
   const { onUsageAccountChange } = start
   useEffect(() => {
-    onUsageAccountChange?.({ agentKind, instanceId, onChange: canChooseAccount ? chooseAccount : undefined })
+    onUsageAccountChange?.({ agentKind, instanceId })
     return () => onUsageAccountChange?.(null)
-  }, [onUsageAccountChange, agentKind, instanceId, chooseAccount, canChooseAccount])
+  }, [onUsageAccountChange, agentKind, instanceId])
   const goalSupported = capabilitiesFor(agentKind).goals === "thread-api"
   const firstMessage = message || (goalSupported ? goal?.trim() ?? "" : "")
   const goalTooLong = goalSupported && goal !== null && goalObjectiveLength(goal) > GOAL_OBJECTIVE_LIMIT
@@ -147,6 +146,7 @@ export function HomeComposer({
         setStartError("Could not start the chat. Your draft is still here.")
         return
       }
+      setConnectionDraft(null)
       setGoal(null)
       setCurious(false)
       setText("")
@@ -268,9 +268,6 @@ export function HomeComposer({
           />
           {startError && <p role="alert" className="px-2 text-xs wrap-anywhere text-destructive">{startError}</p>}
           <div className="flex min-w-0 flex-wrap items-center justify-between gap-1.5 border-t border-border/70 pt-2">
-            {project && canChooseAccount && (
-              <AgentAccountPicker kind={agentKind} instanceId={instanceId} onChange={chooseAccount} disabled={starting} />
-            )}
             <ChatInputSettings
               mobileExtra={<>{goalTrigger}{curiousControl}</>}
               trailingExtra={<>{goalTrigger}{curiousControl}</>}
@@ -278,11 +275,14 @@ export function HomeComposer({
               isNewSession
               agentKind={agentKind}
               instanceId={instanceId}
-              onProviderChange={switchAgent && canChooseAccount ? (kind, id) => {
-                remember(kind, id)
-                if (kind !== agentKind) switchAgent(kind)
+              onProviderChange={project && canChooseAccount ? (kind, id) => {
+                if (startingRef.current) return
+                setConnectionDraft({ kind, id, folder })
+                if (kind !== agentKind) switchAgent?.(kind)
               } : undefined}
-              onAgentKindChange={switchAgent}
+              canChangeAgent={Boolean(switchAgent)}
+              connectionDisabled={starting}
+              projectPath={project?.cwd}
               selectedModel={start.model.selectedModel}
               onModelChange={start.model.onModelChange}
               selectedEffort={start.model.selectedEffort}

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react"
 import { useDeviceScopedKey } from "@/contexts/DevicePaneContext"
+import { descriptorFor } from "@/lib/agents"
 import { authFetch } from "@/lib/auth"
 import { deviceScopedKey } from "@/lib/device"
 import { readError } from "@/lib/httpJson"
@@ -7,7 +8,8 @@ import type { ProviderInstance } from "../../../shared/contracts/orchestration"
 import type { SignInState } from "../../../shared/contracts/agentCheck"
 
 export type ProviderAccount = Pick<ProviderInstance, "id" | "agent" | "label" | "retired"> & {
-  provider?: "refuseless"
+  provider?: "refuseless" | "qcode"
+  teamHost?: string
   setupCommand?: string
   signedIn?: SignInState
 }
@@ -15,7 +17,15 @@ export type ProviderAccount = Pick<ProviderInstance, "id" | "agent" | "label" | 
 export interface UsageAccountSelection {
   agentKind: ProviderAccount["agent"]
   instanceId: string
-  onChange?: (instanceId: string) => void
+}
+
+export function connectionLabel(kind: ProviderAccount["agent"], id: string, account?: ProviderAccount): string {
+  const agent = descriptorFor(kind).displayName
+  const provider = account?.provider === "qcode" ? "QCode" : account?.provider === "refuseless" ? "Refuseless" : null
+  if (id === "default") return `${agent} · ${descriptorFor(kind).cli.loginProvider ?? "CLI sign-in"}`
+  if (!account) return `${agent} · Named connection`
+  if (!provider) return `${agent} · ${account.label}`
+  return `${agent} · ${provider}${account.label === provider ? "" : ` / ${account.label}`}`
 }
 
 interface AccountListing {
@@ -25,7 +35,7 @@ interface AccountListing {
 
 const changed = new EventTarget()
 
-export async function updateProviderAccounts(action: { action: "create"; agent: ProviderAccount["agent"]; label: string } | { action: "remove" | "restore"; instanceId: string }): Promise<void> {
+export async function updateProviderAccounts(action: { action: "create"; agent: ProviderAccount["agent"]; label: string; qcodeTeam?: { host: string; key: string } } | { action: "remove" | "restore"; instanceId: string }): Promise<void> {
   const scope = deviceScopedKey("agent-accounts")
   const response = await authFetch("/api/provider-instances", {
     method: "POST",

@@ -438,7 +438,6 @@ export function DesktopWorkspace({
             usageAccount={view === "mission" || view === "dashboard" ? homeUsageAccount : view === "pending" && state.pendingDirName ? {
               agentKind: agentKindForDirName(state.pendingDirName),
               instanceId: splitInstanceDirName(state.pendingDirName).instanceId,
-              onChange: navigation.creatingSession ? undefined : navigation.onPendingAccountChange,
             } : undefined}
             killing={chrome.killing}
             onKillAll={chrome.onKillAll}

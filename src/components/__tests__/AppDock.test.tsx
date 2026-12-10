@@ -27,8 +27,8 @@ vi.mock("@/components/LeakIndicator", () => ({
   LeakIndicator: ({ onReview }: { onReview: () => void }) => <button onClick={onReview}>Leak monitor</button>,
 }))
 vi.mock("@/components/TokenUsageWidget", () => ({
-  TokenUsageIndicator: ({ agentKind, instanceId = "default", onAccountChange }: { agentKind: string; instanceId?: string; onAccountChange?: (id: string) => void }) =>
-    <button onClick={() => onAccountChange?.("alternate")}>Usage for {agentKind}{instanceId !== "default" && ` · ${instanceId}`}</button>,
+  TokenUsageIndicator: ({ agentKind, instanceId = "default" }: { agentKind: string; instanceId?: string }) =>
+    <button>Usage for {agentKind}{instanceId !== "default" && ` · ${instanceId}`}</button>,
 }))
 vi.mock("@/components/DeviceSwitcher", () => ({ DeviceSwitcher: () => null }))
 vi.mock("@/components/UpdatesMenu", () => ({ UpdatesMenu: () => null }))
@@ -103,16 +103,14 @@ describe("AppDock", () => {
     expect(screen.getByText("Usage for codex")).toBeInTheDocument()
   })
 
-  it("switches the draft account on Home and opens a handoff for an open chat", async () => {
+  it("reads the draft or live connection without changing it", async () => {
     mocks.sessionSource = { dirName: "instance__work__codex__L3RtcA", fileName: "s.jsonl" }
-    const changeDraft = vi.fn()
-    const { rerender } = render(<AppDock {...PROPS} usageAccount={{ agentKind: "codex", instanceId: "personal", onChange: changeDraft }} />)
+    const { rerender } = render(<AppDock {...PROPS} usageAccount={{ agentKind: "codex", instanceId: "personal" }} />)
     await userEvent.click(screen.getByRole("button", { name: "Usage for codex · personal" }))
-    expect(changeDraft).toHaveBeenCalledWith("alternate")
     expect(mocks.handoff).not.toHaveBeenCalled()
     rerender(<AppDock {...PROPS} />)
     await userEvent.click(screen.getByRole("button", { name: "Usage for codex · work" }))
-    expect(mocks.handoff).toHaveBeenCalledWith("alternate")
+    expect(mocks.handoff).not.toHaveBeenCalled()
   })
 
   it("offers the terminal toggle only with a handler", async () => {
