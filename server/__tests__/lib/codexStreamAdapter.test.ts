@@ -1,9 +1,11 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { instanceSessionId } from "../../../shared/session/instances"
 import { forwardCodexStreamNotification } from "../../lib/codexStreamAdapter"
 import {
   _resetForTests,
   getSnapshot,
+  forwardEvent,
   isCompacting,
   subscribe,
   type StreamBusEvent,
@@ -39,6 +41,38 @@ describe("forwardCodexStreamNotification", () => {
         blocks: [{ index: 0, blockType: "text", text: "**live** text" }],
       },
     ])
+  })
+
+  it("streams summary deltas, never raw reasoning, and uses completed-only summaries", () => {
+    const note = (method: string, params: Record<string, unknown>) =>
+      forwardCodexStreamNotification({ method, params: { threadId: THREAD_ID, turnId: "turn-1", ...params } })
+    note("item/reasoning/textDelta", { itemId: "reason", contentIndex: 0, delta: "hidden" })
+    note("item/reasoning/summaryTextDelta", { itemId: "reason", summaryIndex: 1, delta: "Part " })
+    note("item/reasoning/summaryTextDelta", { itemId: "reason", summaryIndex: 1, delta: "two" })
+    expect(getSnapshot(THREAD_ID)?.[0].blocks).toEqual([{ index: 1, text: "Part two", blockType: "reasoning_summary" }])
+    note("item/completed", { item: { type: "reasoning", id: "reason", summary: ["Part one", "Part two"], content: ["hidden"] } })
+    note("item/completed", { item: { type: "reasoning", id: "other", summary: ["Completion only"] } })
+    expect(getSnapshot(THREAD_ID)?.map((entry) => entry.blocks.map((block) => block.text))).toEqual([["Part one", "Part two"], ["Completion only"]])
+  })
+
+  it("routes worker summaries with the same native ID to separate account streams and replaces sparse live parts", () => {
+    const first = instanceSessionId("account-one", THREAD_ID)
+    const other = instanceSessionId("account-two", THREAD_ID)
+    const disconnect = subscribe(THREAD_ID, (event) => forwardEvent(first, event))
+    const note = (method: string, fields: Record<string, unknown>) =>
+      forwardCodexStreamNotification({ method, params: { threadId: THREAD_ID, ...fields } })
+    const delta = (text: string) => note("item/reasoning/summaryTextDelta", { summaryIndex: 3, itemId: "same-item", delta: text })
+    delta("First account")
+    const done = { item: { type: "reasoning", id: "same-item", summary: ["First final", "Second part"] } }
+    note("item/completed", done)
+    note("item/completed", done)
+    vi.runAllTimers()
+    disconnect()
+    note("turn/started", {})
+    subscribe(THREAD_ID, (event) => forwardEvent(other, event))
+    delta("Other account")
+    expect(getSnapshot(first)?.[0].blocks.map((block) => block.text)).toEqual(["First final", "Second part"])
+    expect(getSnapshot(other)?.[0].blocks.map((block) => block.text)).toEqual(["Other account"])
   })
 
   it("removes completed messages from late-subscriber snapshots", () => {

@@ -21,3 +21,13 @@ export const ThinkingBlock = memo(function ThinkingBlock({ blocks }: ThinkingBlo
     </div>
   )
 })
+
+/** Explicit model summaries are never folded into the tool-activity transcript. */
+export function ReasoningSummary({ children, forceOpen = false }: { children: React.ReactNode; forceOpen?: boolean }) {
+  return (
+    <details open={forceOpen || undefined} className="min-w-0 rounded-md px-2 text-muted-foreground" data-scroll-anchor="">
+      <summary className="cursor-pointer rounded-md py-1.5 text-xs font-medium hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">Reasoning summary</summary>
+      <div className="ml-1 max-h-96 overflow-y-auto border-l px-3 py-1 whitespace-pre-wrap wrap-anywhere text-xs leading-5">{children}</div>
+    </details>
+  )
+}

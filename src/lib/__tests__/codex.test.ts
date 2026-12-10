@@ -26,6 +26,16 @@ it("keeps an interrupted turn idle across user goal updates until native work st
   expect(deriveCodexSessionStatus([...events, events[0]!]).status).toBe("processing")
 })
 
+it("renders only the documented summary fields in historical reasoning items", () => {
+  const records = [sessionMeta(), turnContext(), ...[
+    { id: "rs_1", summary: ["Legacy part", { type: "summary_text", text: "Provider part" }, { type: "reasoning_text", text: "private" }], content: [{ text: "raw" }], encrypted_content: "opaque" },
+    { id: "rs_2", summary: [], encrypted_content: "opaque" },
+  ].map((payload) => JSON.stringify({ type: "response_item", payload: { type: "reasoning", ...payload } }))]
+  const [turn] = parseCodexSession(records.join("\n")).turns
+  expect(turn.providerReasoningRecorded).toBe(true)
+  expect(turn.thinking).toEqual([{ type: "thinking", thinking: "Legacy part\nProvider part", signature: "", providerSummary: true, providerItemId: "rs_1" }])
+})
+
 describe("Codex reader-facing completion metadata", () => {
   const timestamp = "2026-12-02T10:00:00Z"
   const event = (type: string, details: Record<string, unknown> = {}) =>

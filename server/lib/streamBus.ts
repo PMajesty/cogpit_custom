@@ -21,7 +21,7 @@ import type { RateLimitBlock } from "../../shared/session/rateLimit"
 
 // ── Public types ─────────────────────────────────────────────────────
 
-export type StreamBlockType = "text" | "thinking" | "tool_use"
+export type StreamBlockType = "text" | "thinking" | "reasoning_summary" | "tool_use"
 
 export interface StreamDelta {
   messageId: string
@@ -34,7 +34,7 @@ export interface StreamDelta {
   /** accumulated text/thinking/partial_json chunk for this batch window */
   delta: string
   /** lifecycle markers; absent for plain content deltas */
-  event?: "block_start" | "message_stop"
+  event?: "block_start" | "message_stop" | "replace"
 }
 
 export interface StreamBlockState {
@@ -317,6 +317,14 @@ export function publishTextDelta(
   text: string,
   parentToolUseId: string | null = null,
 ): void {
+  publishItemDelta(sessionId, messageId, text, parentToolUseId, "text", 0)
+}
+
+export function publishReasoningSummaryDelta(sessionId: string, itemId: string, part: number, text: string): void {
+  publishItemDelta(sessionId, itemId, text, null, "reasoning_summary", part)
+}
+
+function publishItemDelta(sessionId: string, messageId: string, text: string, parentToolUseId: string | null, blockType: StreamBlockType, index: number): void {
   if (!sessionId || !messageId || !text) return
 
   const state = getOrCreate(sessionId)
@@ -327,20 +335,16 @@ export function publishTextDelta(
     capMessages(state)
   }
 
-  let block = msg.blocks.find((candidate) => candidate.index === 0)
+  if (msg.stopped) return
+  let block = msg.blocks.find((candidate) => candidate.index === index)
   if (!block) {
-    block = { index: 0, blockType: "text", text: "" }
+    block = { index, blockType, text: "" }
     msg.blocks.push(block)
   }
-  if (block.text.length < MAX_BLOCK_TEXT) block.text += text
-
-  queueDelta(state, {
-    messageId,
-    parentToolUseId,
-    blockIndex: 0,
-    blockType: "text",
-    delta: text,
-  })
+  const delta = text.slice(0, MAX_BLOCK_TEXT - block.text.length)
+  if (!delta) return
+  block.text += delta
+  queueDelta(state, { messageId, parentToolUseId, blockIndex: index, blockType, delta })
 }
 
 /**
@@ -359,9 +363,11 @@ export function publishCompleteMessage(
     messageId: string
     parentToolUseId: string | null
     blocks: Array<{ blockType: StreamBlockType; toolName?: string; text: string }>
+    replace?: boolean
   },
 ): void {
   const state = getOrCreate(sessionId)
+  if (msg.replace) state.pending = state.pending.filter((event) => event.messageId !== msg.messageId)
   const blocks: StreamBlockState[] = msg.blocks.map((b, i) => ({
     index: i,
     blockType: b.blockType,
@@ -383,6 +389,7 @@ export function publishCompleteMessage(
       blockType: b.blockType,
       ...(b.toolName ? { toolName: b.toolName } : {}),
       delta: b.text,
+      ...(msg.replace && b.index === 0 ? { event: "replace" as const } : {}),
     })
   }
   queueDelta(state, {
@@ -554,6 +561,8 @@ export function publishSignInEnd(sessionId: string, endsAt: string | null): void
 export function getSnapshot(sessionId: string): StreamMessageState[] | null {
   const state = sessions.get(sessionId)
   if (!state || state.messages.size === 0) return null
+  // Deliver pending data to existing viewers before another viewer snapshots it.
+  flushPending(state)
   return Array.from(state.messages.values(), (m) => ({
     ...m,
     blocks: m.blocks.map((b) => ({ ...b })),
@@ -573,9 +582,10 @@ export function forwardEvent(sessionId: string, event: StreamBusEvent): void {
       if (!message) { message = { messageId: delta.messageId, parentToolUseId: delta.parentToolUseId, stopped: false, blocks: [] }; state.messages.set(delta.messageId, message) }
       if (delta.event === "message_stop") message.stopped = true
       else {
+        if (delta.event === "replace") message.blocks = []
         let block = message.blocks.find((value) => value.index === delta.blockIndex)
         if (!block) { block = { index: delta.blockIndex, blockType: delta.blockType, toolName: delta.toolName, text: "" }; message.blocks.push(block) }
-        block.text = (block.text + delta.delta).slice(-MAX_BLOCK_TEXT)
+        block.text = (delta.event === "replace" ? delta.delta : block.text + delta.delta).slice(-MAX_BLOCK_TEXT)
       }
     }
     capMessages(state)

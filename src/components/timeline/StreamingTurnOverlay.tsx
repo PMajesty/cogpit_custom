@@ -1,7 +1,9 @@
 import { memo } from "react"
+import type { ThinkingBlock } from "../../../shared/session/types"
 import { useMainThreadOverlay } from "@/contexts/StreamingOverlayContext"
 import type { OverlayBlock } from "@/lib/streamingOverlay"
 import { StreamingMarkdown } from "./StreamingMarkdown"
+import { ReasoningSummary } from "./ThinkingBlock"
 
 /**
  * Renders the in-flight (token-streamed) main-thread assistant output as a
@@ -48,7 +50,7 @@ function StreamCursor() {
   )
 }
 
-export const StreamingTurnOverlay = memo(function StreamingTurnOverlay() {
+export const StreamingTurnOverlay = memo(function StreamingTurnOverlay({ landed }: { landed?: readonly ThinkingBlock[] }) {
   const messages = useMainThreadOverlay()
   if (messages.length === 0) return null
   const messageOccurrences = new Map<string, number>()
@@ -58,6 +60,11 @@ export const StreamingTurnOverlay = memo(function StreamingTurnOverlay() {
       {messages.map((msg) => {
         const occurrence = messageOccurrences.get(msg.messageId) ?? 0
         messageOccurrences.set(msg.messageId, occurrence + 1)
+        if (msg.blocks.some((block) => block.blockType === "reasoning_summary")) {
+          const text = msg.blocks.filter((block) => block.blockType === "reasoning_summary").sort((a, b) => a.index - b.index).map((block) => block.text).filter((part) => part.trim()).join("\n").trim()
+          if (landed?.some((part) => part.providerSummary && (part.providerItemId ? part.providerItemId === msg.messageId : part.thinking === text))) return null
+          return text ? <ReasoningSummary key={`${msg.messageId}:${occurrence}`}>{text}</ReasoningSummary> : null
+        }
         const lastVisibleIdx = msg.blocks.reduce(
           (acc, b, i) => (b.blockType !== "tool_use" && b.text ? i : acc),
           -1,

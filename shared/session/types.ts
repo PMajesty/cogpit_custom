@@ -85,6 +85,9 @@ export interface TextBlock {
 }
 
 export interface ThinkingBlock {
+  /** Text explicitly exposed as a provider summary, not raw reasoning. */
+  providerSummary?: true
+  providerItemId?: string
   type: "thinking"
   thinking: string
   signature: string
@@ -711,6 +714,7 @@ export interface Turn {
   contentBlocks: TurnContentBlock[]
   // Flat arrays kept for search, stats, and backward compat
   thinking: ThinkingBlock[]
+  providerReasoningRecorded?: true
   assistantText: string[]
   toolCalls: ToolCall[]
   subAgentActivity: SubAgentMessage[]

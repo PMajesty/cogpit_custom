@@ -61,6 +61,7 @@ const CONTINUATION_KINDS: ReadonlySet<TurnContentBlock["kind"]> = new Set([
  * can also be the only transcript entry containing a reply typed in chat.
  */
 function holdsStandaloneCall(block: TurnContentBlock): boolean {
+  if (block.kind === "thinking" && block.blocks.some((part) => part.providerSummary)) return true
   return block.kind === "tool_calls" && block.toolCalls.some(call =>
     call.userUpdate || startsCrewSession(call) ||
     (call.unansweredQuestions && Object.values(call.unansweredQuestions).includes("replied_in_chat")),

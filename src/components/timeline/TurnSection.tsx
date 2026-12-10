@@ -12,6 +12,7 @@ import { TaskNotificationBlock } from "./TaskNotificationCard"
 import { LocalCommandBlock } from "./LocalCommandOutput"
 import { NoticeLine } from "./NoticeLine"
 import { CollapsibleToolCalls } from "./CollapsibleToolCalls"
+import { ReasoningSummary, ThinkingBlock } from "./ThinkingBlock"
 import { DelegatedAttentionRow, DelegatedResultRow } from "./DelegatedResultRow"
 import { clockLabel } from "./SessionRow"
 import { CrewStartRows } from "./CrewStartRows"
@@ -328,6 +329,9 @@ const TurnSectionInner = memo(function TurnSectionInner({
         )}
 
         <WindowedItems id="blocks" items={items} pinned={pinned} className="flex flex-col gap-1.5" />
+        {isTurnDone && turn.providerReasoningRecorded && !turn.thinking.some((part) => part.providerSummary) && (
+          <p className="px-2 text-xs text-muted-foreground">No reasoning summary was shared for this turn.</p>
+        )}
 
         {hasFileChanges && (isTurnDone || (!isAgentActive && (workVisible || Object.values(expandedSections).some(Boolean)))) && (
           <div data-scroll-anchor="">
@@ -653,6 +657,11 @@ const TextRun = memo(function TextRun({
   )
 }, sameProps)
 
+function SummaryRow({ blocks, expandAll }: { blocks: Extract<TurnContentBlock, { kind: "thinking" }>["blocks"]; expandAll: boolean }) {
+  const reveal = useRevealTarget()
+  return <ReasoningSummary forceOpen={expandAll || (Array.isArray(reveal) && reveal.some((part) => blocks.includes(part)))}><ThinkingBlock blocks={blocks} /></ReasoningSummary>
+}
+
 const NO_PINS: readonly string[] = []
 
 type KeyFor = (block: TurnContentBlock) => string
@@ -704,6 +713,12 @@ function contentItems(blocks: TurnContentBlock[], keyFor: KeyFor, {
   let i = 0
   while (i < blocks.length) {
     const block = blocks[i]
+
+    if (block.kind === "thinking" && block.blocks.some((part) => part.providerSummary)) {
+      push(keyFor(block), block, block, () => <SummaryRow blocks={block.blocks} expandAll={activity.expandAll} />)
+      i++
+      continue
+    }
 
     if (block.kind === "thinking" || block.kind === "tool_calls") {
       const { items: activityItems, nextIndex } = collectActivity(blocks, i, indexOf)

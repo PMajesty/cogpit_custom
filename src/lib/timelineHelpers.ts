@@ -46,6 +46,7 @@ export function collectActivity(
   while (j < blocks.length) {
     const block = blocks[j]
     if (block.kind === "thinking") {
+      if (block.blocks.some((part) => part.providerSummary)) break
       const ms = thinkingGapMs(blocks, j)
       items.push({ kind: "thinking", blocks: block.blocks, thoughtForMs: ms, block: indexOf(block) })
       thinkingCount += block.blocks.length

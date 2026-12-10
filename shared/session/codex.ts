@@ -422,9 +422,16 @@ function parseTokenUsage(value: unknown): TokenUsage | null {
   }
 }
 
-function appendThinking(turn: Turn, text: string, timestamp: string): void {
+export function readReasoningSummary(value: unknown): string[] {
+  return Array.isArray(value) ? value.map((part: unknown) => {
+    if (typeof part === "string") return part
+    return isObject(part) && part.type === "summary_text" && typeof part.text === "string" ? part.text : ""
+  }) : []
+}
+
+function appendThinking(turn: Turn, text: string, timestamp: string, itemId?: string): void {
   if (!text) return
-  const block: ThinkingBlock = { type: "thinking", thinking: text, signature: "" }
+  const block: ThinkingBlock = { type: "thinking", thinking: text, signature: "", providerSummary: true, ...(itemId ? { providerItemId: itemId } : {}) }
   turn.thinking.push(block)
   const last = turn.contentBlocks[turn.contentBlocks.length - 1]
   if (last && last.kind === "thinking") {
@@ -1252,10 +1259,9 @@ function walkCodexRecords(
     if (record.type !== "response_item" || !payload) continue
 
     if (payload.type === "reasoning") {
-      const summary = Array.isArray(payload.summary)
-        ? payload.summary.filter((item): item is string => typeof item === "string").join("\n")
-        : ""
-      appendThinking(current, summary.trim(), timestamp)
+      current.providerReasoningRecorded = true
+      const summary = readReasoningSummary(payload.summary).filter((part) => part.trim()).join("\n").trim()
+      appendThinking(current, summary, timestamp, typeof payload.id === "string" ? payload.id : undefined)
       continue
     }
 
