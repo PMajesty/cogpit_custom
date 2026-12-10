@@ -44,7 +44,7 @@ export function ContextWindowControl({ value, onChange, isNewSession = false }: 
     <Popover open={open} onOpenChange={setOpen} modal={false}>
       <PopoverTrigger render={<PickerChip data-composer-condense="" aria-label={`Context window: ${label}`} title={`Context window: ${label} (next turn)`} />}>
         <Layers />
-        <span className="composer-setting-label">Context · {label}</span>
+        <span className="composer-setting-label"><span className="composer-context-prefix">Context · </span>{label}</span>
       </PopoverTrigger>
       <PickerPanel side={pickerSideFor(isNewSession)} align="end" className="w-72 p-1.5" aria-label="Context window">
         <PickerSectionLabel>Context window</PickerSectionLabel>

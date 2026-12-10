@@ -43,7 +43,7 @@ export function ActionButtons({
             />}>
               {isStopping ? <Loader2 className="animate-spin" /> : <Square aria-hidden className="scale-75 fill-current" />}
           </TooltipTrigger>
-          <TooltipContent>{interruptLabel} (Esc)</TooltipContent>
+          <TooltipContent>{interruptLabel}</TooltipContent>
         </Tooltip>
       )}
 

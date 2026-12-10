@@ -21,8 +21,11 @@ const runtime = runtimeFor(kind)
 const startups = new Map<number, AbortController>()
 const readiness = new Map<number, { resolve: () => void; reject: (error: Error) => void }>()
 const answers = new Map<string, () => void>()
-const methods = new Set(["start", "send", "interrupt", "stop", "stopAll", "deleteSession", "respondToApproval", "respondToAllApprovals", "respondToPlan", "answerQuestion", "describeRuntime", "listModels", "liveUsageRecords", "fork", "shutdown", "snapshot", "commitAnswer", "goalIsOpen", "listSkills"])
+const methods = new Set(["start", "send", "interrupt", "stop", "stopAll", "deleteSession", "respondToApproval", "respondToAllApprovals", "respondToPlan", "answerQuestion", "describeRuntime", "listModels", "consumeUsageReset", "liveUsageRecords", "fork", "shutdown", "snapshot", "commitAnswer", "goalIsOpen", "listSkills", "restoreConfig"])
 const threadMethods = {
+  "thread.releaseAccountThread": "releaseAccountThread",
+  "thread.openAccountThread": "openAccountThread",
+  "thread.setCuriousMode": "setCuriousMode",
   "thread.compact": "compact",
   "thread.getGoal": "getGoal",
   "thread.setGoal": "setGoal",
@@ -30,6 +33,7 @@ const threadMethods = {
   "thread.steerTurn": "steerTurn",
   "thread.interruptTurn": "interruptTurn",
 } as const
+const handoffMethods = new Set(["status", "prepare", "configure", "prefer", "continue", "restore", "supersede", "cancelPending", "resume"])
 function send(message: unknown) { if (process.connected) process.send?.(message) }
 let skillRequestId = 0
 const skillRequests = new Map<number, { resolve: (value: string) => void; timer: ReturnType<typeof setTimeout> }>()
@@ -43,7 +47,7 @@ const unregisterSkills = registerPluginSkills(cwd => new Promise(resolve => {
 }))
 function snapshot() {
   const ids = runtime.listActive().map((s) => s.sessionId)
-  return { active: runtime.listActive(), activity: Object.fromEntries(ids.map((id) => [id, runtime.activity(id)])), approvals: runtime.listPendingApprovals(), questions: runtime.listPendingQuestions(), plans: runtime.listPendingPlans?.() ?? [] }
+  return { active: runtime.listActive(), activity: Object.fromEntries(ids.map((id) => [id, runtime.activity(id)])), approvals: runtime.listPendingApprovals(), questions: runtime.listPendingQuestions(), plans: runtime.listPendingPlans?.() ?? [], handoffs: Object.fromEntries([...watched].map(id => [id, runtime.modelHandoff?.status(id)]).filter(([, status]) => status)) }
 }
 const watched = new Set<string>()
 const streamSubscriptions = new Map<string, () => void>()
@@ -84,8 +88,19 @@ process.on("message", (message: unknown) => {
   if (!isRecord(message) || typeof message.id !== "number" || typeof message.method !== "string" || !Array.isArray(message.args)) return
   const { id, method, args } = message
   const threadMethod = Object.hasOwn(threadMethods, method) ? threadMethods[method as keyof typeof threadMethods] : undefined
-  if (!threadMethod && !methods.has(method)) return
+  const handoffMethod = method.startsWith("handoff.") ? method.slice(8) : undefined
+  if (!threadMethod && !(handoffMethod && handoffMethods.has(handoffMethod)) && !methods.has(method)) return
   void (async () => {
+    if (handoffMethod) {
+      const control = runtime.modelHandoff
+      if (!control) throw new AgentRuntimeError(501, "HANDOFF_UNAVAILABLE", "This agent does not expose automatic model handoff")
+      const operation = control[handoffMethod as keyof typeof control]
+      if (typeof operation !== "function") throw new AgentRuntimeError(501, "HANDOFF_UNAVAILABLE", "Handoff operation unavailable")
+      if (handoffMethod !== "status" && typeof args[0] === "string") watch(args[0])
+      const value = await Reflect.apply(operation, control, args)
+      publishSnapshot()
+      return value
+    }
     if (threadMethod) {
       const control = runtime.threadControl
       if (!control) throw new AgentRuntimeError(501, "THREAD_CONTROL_UNAVAILABLE", "This agent does not expose native thread controls")
@@ -114,7 +129,7 @@ process.on("message", (message: unknown) => {
       })
       else args[0].beforeFirstTurn = undefined
     }
-    if (typeof args[0] === "string" && method !== "goalIsOpen" && method !== "listSkills") watch(args[0])
+    if (typeof args[0] === "string" && method !== "goalIsOpen" && method !== "listSkills" && method !== "restoreConfig") watch(args[0])
     const operation = runtime[method as keyof typeof runtime]
     if (typeof operation !== "function") throw new Error("Unsupported runtime operation")
     const result: unknown = await Reflect.apply(operation, runtime, args)

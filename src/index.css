@@ -54,14 +54,42 @@
 .desktop-composer {
   container: session-composer / inline-size;
 }
-@container session-composer (max-width: 40rem) {
-  .composer-setting-label,
-  [data-composer-condense] [data-icon="inline-end"] {
+[data-density]:not([data-density="full"]) :is(.composer-context-prefix, [data-composer-condense] [data-icon="inline-end"]),
+:is([data-density="compact"], [data-density="icons"]) .composer-setting-label,
+[data-density="icons"] [data-composer-action] > span {
+  display: none;
+}
+:is([data-density="compact"], [data-density="icons"]) [data-composer-condense],
+[data-density="icons"] [data-composer-action] {
+  min-width: 1.75rem;
+  padding-inline: 0.375rem;
+}
+/* At the tightest size, reserve room for Send and let the model name truncate. */
+@container session-composer (min-width: 24rem) {
+  [data-density="icons"] {
+    flex-wrap: nowrap;
+  }
+  [data-density="icons"] > :first-child {
+    flex: 0 0 auto;
+    max-width: calc(100% - 8.25rem);
+  }
+  [data-density="icons"] > :last-child {
+    flex: 1 1 auto;
+    min-width: 8rem;
+    flex-wrap: nowrap;
+  }
+  [data-density="icons"] > :last-child > button:last-child {
+    min-width: 0;
+    flex-shrink: 1;
+    overflow: hidden;
+  }
+  [data-density="icons"] .composer-effort-label {
     display: none;
   }
-  [data-composer-condense] {
-    min-width: 1.75rem;
-    padding-inline: 0.375rem;
+}
+@container session-composer (max-width: 30rem) {
+  [data-density="icons"] [role="combobox"] {
+    max-width: 5.25rem;
   }
 }
 @container session-composer (max-width: 26rem) {

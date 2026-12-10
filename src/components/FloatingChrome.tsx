@@ -22,7 +22,8 @@ import { useSessionNames } from "@/hooks/useSessionNames"
 import { useStopSession } from "@/hooks/useStopSession"
 import { useCan } from "@/hooks/useCapability"
 import { parseSubAgentPath } from "@/lib/format"
-import { agentKindForDirName, capabilitiesFor, getResumeCommand } from "@/lib/agents"
+import { withResumeTerminal } from "@/lib/agents/sessionTerminal"
+import { agentKindForDirName, capabilitiesFor } from "@/lib/agents"
 import { cn } from "@/lib/utils"
 import { extractPullRequests, mergePullRequests, type SessionPullRequest } from "../../shared/session/prLinks"
 
@@ -115,7 +116,7 @@ export const FloatingChrome = memo(function FloatingChrome({
 
   function handleCopyResumeCmd(): void {
     if (sessionId === null) return
-    copyCmd(getResumeCommand(agentKind, sessionId, sessionCwd))
+    withResumeTerminal(agentKind, sessionId, sessionSource?.dirName, sessionCwd, terminal => copyCmd(terminal.command))
   }
 
   return (

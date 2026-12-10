@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
+import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { DatabaseSync } from "node:sqlite"
@@ -10,6 +10,8 @@ import { generalChatsPath } from "../../lib/folders"
 import { setSessionsArchived } from "../../lib/sessionArchive"
 import { activeProcesses } from "../../processRegistry"
 import { dirs } from "../../helpers"
+import { orchestrationStore } from "../../orchestration/storage"
+import { instanceSessionId } from "../../../shared/session/instances"
 import { registerCodexSidebarRoutes } from "../../routes/codex-threads/sidebar"
 import { collectRoutes, createMockReqRes, getRouteHandler } from "../http-fixtures"
 
@@ -167,6 +169,20 @@ it("lists native chats and revalidates changes from the database, preferences an
     finally { editor.close() }
     expect(JSON.parse((await read())._getData()).names.standalone).toBe("Renamed")
     expect((await read())._getStatus()).toBe(304)
+    for (const id of ["first", "second"]) {
+      const homeDir = join(root, id)
+      await mkdir(homeDir)
+      await copyFile(join(root, "state_5.sqlite"), join(homeDir, "state_5.sqlite"))
+      orchestrationStore().putInstance({ id, agent: "codex", label: id, homeDir, createdAt: 1 })
+      const profile = new DatabaseSync(join(homeDir, "state_5.sqlite"))
+      try { profile.prepare("UPDATE threads SET name=? WHERE id='standalone'").run(id) } finally { profile.close() }
+    }
+    await rm(join(root, "state_5.sqlite"))
+    const named = JSON.parse((await read())._getData())
+    expect(named.indexedAccounts.sort()).toEqual(["first", "second"])
+    expect(named.names[instanceSessionId("first", "standalone")]).toBe("first")
+    expect(named.names[instanceSessionId("second", "standalone")]).toBe("second")
+    expect(named.names.standalone).toBeUndefined()
   } finally {
     activity.running = []
     activity.questions = []

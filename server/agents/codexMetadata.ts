@@ -62,7 +62,7 @@ export async function readCodexSessionIdentity(filePath: string): Promise<Sessio
   return { sessionId, cwd, gitBranch, isSubagent, parentSessionId }
 }
 
-async function* transcriptLines(filePath: string): AsyncGenerator<string> {
+export async function* transcriptLines(filePath: string): AsyncGenerator<string> {
   const input = transcriptReadStream(filePath)
   const lines = createInterface({ input, crlfDelay: Infinity })
   try {

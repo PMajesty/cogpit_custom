@@ -12,6 +12,9 @@ export type JsonObject = Record<string, unknown>
 
 /** These operations run in the process that owns the account's native thread. */
 export interface ThreadControl {
+  releaseAccountThread?(id: string): Promise<void>
+  openAccountThread?(id: string, path: string): Promise<void>
+  setCuriousMode?(id: string, enabled: boolean): Promise<void>
   compact?(id: string): Promise<JsonObject>
   getGoal(id: string): Promise<ThreadGoalResponse>
   setGoal(id: string, update: Omit<ThreadGoalSetParams, "threadId">, loadThread: boolean): Promise<ThreadGoalResponse>

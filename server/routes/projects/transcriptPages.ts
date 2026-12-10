@@ -1,3 +1,4 @@
+import { pipeline } from "node:stream/promises"
 import { stat } from "node:fs/promises"
 import { getDataRoot } from "../../config"
 import type { ServerResponse } from "node:http"
@@ -5,7 +6,7 @@ import type { AgentFormat } from "../../../shared/session/agents"
 import { RESULT_PROJECTION } from "../../../shared/contracts/toolResults"
 import { linesBeforeFirstTurn } from "../../../shared/session/pageCuts"
 import { projectLine, type TranscriptAddress } from "../../agents/resultRefs"
-import { openTranscript, readTranscriptText } from "../../agents/transcriptFile"
+import { openTranscript, readTranscriptText, transcriptReadStream, statTranscript } from "../../agents/transcriptFile"
 import { sendJson } from "../../http"
 import { DEFAULT_PAGE_BYTE_BUDGET, DEFAULT_TAIL_BYTE_BUDGET, lineBytes, oldestKeptLine, parseByteBudget } from "./tailBudget"
 import { extractCompleteLines, splitLines, type LineRun } from "./transcriptLines"
@@ -216,6 +217,11 @@ export async function serveTranscript(
   try {
     if (tailParam === null && beforeParam === null) {
       // Default: return full file as text/plain (original behavior)
+      if ((await statTranscript(filePath)).size >= 16 * 1024 * 1024) {
+        res.setHeader("Content-Type", "text/plain")
+        await pipeline(transcriptReadStream(filePath), res)
+        return
+      }
       const content = await readTranscriptText(filePath)
       res.setHeader("Content-Type", "text/plain")
       res.end(content)

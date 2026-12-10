@@ -7,7 +7,6 @@ const mocks = vi.hoisted(() => ({
   clearImages: vi.fn(),
   images: [] as Array<{ id: string; data: string; mediaType: string }>,
   promptSuggestion: null as string | null,
-  isCompacting: false,
 }))
 
 vi.mock("@/contexts/SessionContext", async () => (await import("@/__tests__/sessionContextMock")).withSessionHooks({
@@ -16,7 +15,6 @@ vi.mock("@/contexts/SessionContext", async () => (await import("@/__tests__/sess
   useSessionChatContextOptional: () => null,
   useSessionContext: () => ({
     isLive: false,
-    isCompacting: mocks.isCompacting,
     actions: { handleEditConfig: vi.fn() },
     pendingInteraction: null,
     permissionRequests: [],
@@ -53,18 +51,9 @@ import { ChatInput } from "../index"
 import { resetUnsentRecoveriesForTest } from "../unsentRecovery"
 import { showSession } from "@/__tests__/sessionContextMock"
 
-beforeEach(() => { localStorage.clear(); resetUnsentRecoveriesForTest(); mocks.promptSuggestion = null; mocks.isCompacting = false })
+beforeEach(() => { localStorage.clear(); resetUnsentRecoveriesForTest(); mocks.promptSuggestion = null })
 
 describe("ChatInput footer", () => {
-  it("keeps compaction visible above the composer until it finishes", () => {
-    mocks.isCompacting = true
-    const { rerender } = render(<ChatInput />)
-    expect(screen.getByRole("status")).toHaveTextContent("Compacting context…")
-    mocks.isCompacting = false
-    rerender(<ChatInput footer={<span>settings</span>} />)
-    expect(screen.queryByText("Compacting context…")).not.toBeInTheDocument()
-  })
-
   it("stacks the message above a control row that ends with Send", () => {
     render(<ChatInput footer={<span>session controls</span>} />)
 

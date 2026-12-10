@@ -2,6 +2,7 @@ import type { MenuItemConstructorOptions } from "electron"
 import { DOCUMENTATION_URL, REPORT_ISSUE_URL } from "../shared/helpLinks"
 
 export interface AppMenuActions {
+  notificationSound?: { enabled: boolean; setEnabled(enabled: boolean): void }
   openExternal(url: string): void
   openKeyboardShortcuts(): void
 }
@@ -28,6 +29,12 @@ export function appMenuTemplate(platform: NodeJS.Platform, actions: AppMenuActio
         { role: "zoomIn" },
         { role: "zoomOut" },
         { type: "separator" },
+        ...(isWindows && actions.notificationSound ? [{
+          label: "Agent notification sounds",
+          type: "checkbox" as const,
+          checked: actions.notificationSound.enabled,
+          click: (item: { checked: boolean }) => actions.notificationSound?.setEnabled(item.checked),
+        }] : []),
         { role: "togglefullscreen" },
       ],
     },

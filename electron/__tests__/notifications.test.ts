@@ -112,6 +112,33 @@ describe("handleWorkerNotification", () => {
     } finally { Reflect.deleteProperty(Notification, "handleActivation") }
   })
 
+  it.each(["permission", "attention", "userReady", "turnComplete"] as const)("presents %s in the focused chat with Windows audio and a session link", kind => {
+    setPlatform("win32")
+    const viewing = fakeWindow({
+      isFocused: () => true,
+      webContents: { getURL: () => "http://localhost/-Users-me-proj/abc-123", executeJavaScript: vi.fn().mockResolvedValue(true) },
+    })
+    handleWorkerNotification({ ...MESSAGE, kind }, viewing as never)
+    expect(created[0].shown).toBe(true)
+    const xml = windowsToastXml({ ...MESSAGE, kind })
+    expect(xml).toContain("session=abc-123")
+    expect(xml).toContain('content="Open chat"')
+    expect(xml).toContain('<audio silent="true"/>')
+    expect(viewing.webContents.executeJavaScript).toHaveBeenCalledWith(expect.stringContaining(kind === "permission" || kind === "attention" ? "[659,880]" : "[587]"), true)
+    expect(viewing.focus).not.toHaveBeenCalled()
+  })
+
+  it("lets a muted agent flash the taskbar without playing audio or raising the window", () => {
+    setPlatform("win32")
+    const win = fakeWindow({ isMinimized: () => true })
+    handleWorkerNotification({ ...MESSAGE, kind: "attention" }, win as never, undefined, false)
+    handleWorkerNotification({ ...MESSAGE, kind: "permission" }, win as never, undefined, false)
+    expect(created).toHaveLength(2)
+    expect(win.webContents.executeJavaScript).not.toHaveBeenCalled()
+    expect(win.flashFrame).toHaveBeenCalledExactlyOnceWith(true)
+    expect(win.focus).not.toHaveBeenCalled()
+  })
+
   it("uses an in-app toast for a requested status update in the focused chat", () => {
     notificationSupported = false
     const viewing = fakeWindow({

@@ -51,6 +51,20 @@ describe("provider transition recovery", () => {
     expect(mocks.start).toHaveBeenCalledOnce()
     expect(await resolveConversationTransition(request(), { sessionId: "source", commandId: input().commandId })).toEqual(resolved)
   })
+  it("requires an explicit destination account for a native switch", async () => {
+    await expect(transitionConversation(request(), { ...input(), mode: "switch-account" })).rejects.toThrow("Select an account")
+  })
+  it("requires a native switch retry to validate history after a restart", async () => {
+    const store = orchestrationStore()
+    const source = store.ensureConversation({ hostId: "local", agent: "claude", sessionId: "source", instanceId: "default" })
+    const command = { ...input(), mode: "switch-account", instanceId: "second" }
+    const target = { ...source.binding, instanceId: "second", sessionId: "second-source" }
+    store.beginTransition("local", `transition-${command.commandId}`, "hash", { input: command }, source.id, 1, target)
+    const requestBody = { sessionId: "source", commandId: command.commandId }
+    await expect(resolveConversationTransition(request(), { ...requestBody, targetSessionId: target.sessionId })).rejects.toThrow("verify the native history")
+    expect(await resolveConversationTransition(request(), { ...requestBody, confirmNotCreated: true })).toMatchObject({ mode: "cancelled" })
+    expect(store.findConversation(target)).toBeNull()
+  })
   it("requires current access and refuses a switch during a running turn", async () => {
     mocks.running = true
     await expect(transitionConversation(request(), input())).rejects.toThrow("active turn")

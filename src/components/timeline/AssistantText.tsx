@@ -91,7 +91,7 @@ export const AssistantText = memo(function AssistantText({
     <div data-scroll-anchor="" className="group/text relative min-w-0">
       <div ref={contentRef} className={cn("overflow-hidden break-words text-sm", compact ? "leading-relaxed" : "md:text-[15px]")}>
         <CogpitBlockScope.Provider value={blockScope}>
-          <MessageMarkdown>{markdownText}</MessageMarkdown>
+          <MessageMarkdown assistant>{markdownText}</MessageMarkdown>
         </CogpitBlockScope.Provider>
       </div>
       {actions && (showMeta ? (

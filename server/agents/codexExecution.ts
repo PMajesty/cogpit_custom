@@ -12,6 +12,7 @@ import {
 import { descriptorFor, type PermissionsConfig } from "../../shared/session/agent-descriptors"
 import { storeFor } from "."
 import { codexSessionConfig } from "./codexSessionConfig"
+import { setCuriousPreference } from "./curiousPreference"
 import { pluginSkillContext } from "../plugins/skillContext"
 import { uncompressedTranscriptName } from "./transcriptFile"
 import { withRefusalInstruction } from "./codexHandoff"
@@ -27,6 +28,7 @@ export interface CodexExecutionClient {
     expectedTurnId?: string,
   ): Promise<TurnSteerResponse>
   interruptTurn(threadId: string, turnId?: string): Promise<JsonObject>
+  idleThreadForTurn?(threadId: string, cwd: string): Promise<ThreadResponse | undefined>
   getActiveTurnId(threadId: string): string | undefined
   call<T = unknown>(method: string, params?: unknown): Promise<T>
 }
@@ -52,6 +54,7 @@ export interface CodexExecutionOptions {
   beforeFirstTurn?: (identity: { sessionId?: string; cwd: string; nativeWorktree?: boolean }) => Promise<void>
   reloadContextWindow?: boolean
   excludeTurns?: boolean
+  curiousMode?: boolean
   automaticHandoff?: boolean
   onThreadReady?: (response: ThreadResponse) => void | Promise<void>
 }
@@ -166,9 +169,12 @@ async function threadSettings(client: CodexExecutionClient, options: CodexExecut
   if (model) settings.model = model
   const tier = options.serviceTier === undefined ? serviceTier(options.fastMode) : options.serviceTier || null
   if (tier !== undefined) settings.serviceTier = tier
-  const config: JsonObject = { ...await codexSessionConfig(client, options.cwd, sessionId) }
+  const [sessionConfig, instructions] = await Promise.all([
+    codexSessionConfig(client, options.cwd, sessionId),
+    pluginSkillContext(options.cwd),
+  ])
+  const config: JsonObject = { ...sessionConfig }
   if (options.automaticHandoff !== undefined) config["features.step_model_switching"] = true
-  const instructions = await pluginSkillContext(options.cwd)
   if (instructions) config.developer_instructions = [config.developer_instructions, instructions].filter(Boolean).join("\n\n")
   if (options.automaticHandoff) config.developer_instructions = withRefusalInstruction(String(config.developer_instructions ?? ""), true)
   if (options.contextWindowTokens != null) {
@@ -256,6 +262,7 @@ export async function startCodexExecution(
   await options.onThreadReady?.(response)
   onThreadStarted?.(response.thread.id)
   await options.beforeFirstTurn?.({ sessionId: response.thread.id, cwd: typeof response.thread.cwd === "string" ? response.thread.cwd : options.cwd })
+  if (options.curiousMode) await setCuriousPreference(client, response.thread.id, true, true)
   const turn = await client.startTurn({
     threadId: response.thread.id,
     input,
@@ -293,10 +300,30 @@ export async function continueCodexExecution(
 
   if (options.onlyWhileRunning) return { action: "busy", threadId }
 
-  const resumed = await resumeCodexContext(client, threadId, options)
+  // The timeline is read separately. Hydrating every past tool result here can
+  // transfer hundreds of megabytes just to decide whether to start or steer.
+  const idle = options.reloadContextWindow ? undefined : await client.idleThreadForTurn?.(threadId, options.cwd)
+  const resumed = idle ?? await resumeCodexContext(client, threadId, { ...options, excludeTurns: true })
+  if (idle) await options.onThreadReady?.(idle)
   const resumedThreadId = resumed.thread.id || threadId
-  const activeTurnId = client.getActiveTurnId(resumedThreadId)
+  let activeTurnId = client.getActiveTurnId(resumedThreadId)
     ?? activeTurnFromThread(resumed.thread)
+
+  const status = resumed.thread.status
+  if (!activeTurnId && status && typeof status === "object" && "type" in status && status.type === "active") {
+    let turns: unknown
+    try {
+      const page = await client.call<{ data: unknown }>("thread/turns/list", {
+        threadId: resumedThreadId, limit: 1, sortDirection: "desc", itemsView: "notLoaded",
+      })
+      turns = page.data
+    } catch (error) {
+      if (!(error instanceof CodexAppServerRpcError) || error.code !== -32601) throw error
+      const current = await client.call<ThreadResponse>("thread/read", { threadId: resumedThreadId, includeTurns: true })
+      turns = current.thread.turns
+    }
+    activeTurnId = client.getActiveTurnId(resumedThreadId) ?? activeTurnFromThread({ id: resumedThreadId, turns })
+  }
 
   if (activeTurnId) {
     if (options.deliveryIntent === "queue") return { action: "busy", threadId: resumedThreadId, turnId: activeTurnId }

@@ -16,6 +16,20 @@ function openModelPicker(name: RegExp | string) {
 }
 
 describe("ChatInputSettings", () => {
+  it.each(["full", "tight", "compact", "icons"])("keeps the most descriptive toolbar that fits (%s)", (fitsAt) => {
+    const rects = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      const density = this.closest<HTMLElement>("[data-density]")?.dataset.density
+      const wrapped = density !== fitsAt && this.getAttribute("aria-label") === "Worktree"
+      return new DOMRect(0, wrapped ? 32 : 0, 32, 28)
+    })
+    try {
+      render(<div className="desktop-composer"><ChatInputSettings agentKind="codex" selectedModel="" onModelChange={vi.fn()}
+        selectedEffort="high" onEffortChange={vi.fn()} isNewSession onWorktreeEnabledChange={vi.fn()} /></div>)
+      expect(screen.getByRole("group", { name: "Session settings" })).toHaveAttribute("data-density", fitsAt)
+      expect(screen.getByRole("button", { name: "Worktree" })).toHaveAttribute("title", "Worktree")
+    } finally { rects.mockRestore() }
+  })
+
   it.each([false, true])("edits context tokens beside model settings, mobile=%s", async (mobile) => {
     const onChange = vi.fn()
     render(<ChatInputSettings mobile={mobile} agentKind="codex" selectedModel="" onModelChange={vi.fn()}
@@ -520,7 +534,9 @@ describe("ChatInputSettings", () => {
     rerender(withMode("bypassPermissions"))
     const hookChip = screen.getByRole("button", { name: "Permissions: Full access · Auto-approve hook" })
     expect(hookChip).toHaveClass("text-warning")
-    expect(within(hookChip).getByText("Auto-approve hook")).not.toHaveClass("group-data-quiet/chips:sr-only")
+    expect(hookChip).toHaveAttribute("title", hookChip.getAttribute("aria-label"))
+    expect(hookChip).toHaveTextContent(/^$/)
+    expect(hookChip.querySelector("svg")).toBeInTheDocument()
 
     rerender(withMode("default"))
     await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument())

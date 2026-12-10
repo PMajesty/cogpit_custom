@@ -14,7 +14,7 @@ function questionAsked(overrides: Record<string, unknown> = {}) {
     params: {
       threadId: "thread-1",
       turnId: "turn-1",
-      completedAtMs: 1700,
+      completedAtMs: Date.now(),
       item: {
         type: "agentMessage",
         id: "call-q",
@@ -37,7 +37,7 @@ describe("CodexQuestionRegistry", () => {
       threadId: "thread-1",
       itemId: "call-q",
       turnId: "turn-1",
-      askedAt: 1700,
+      askedAt: expect.any(Number),
       questions: [{
         question: "What is your budget?",
         multiSelect: false,
@@ -102,6 +102,12 @@ describe("CodexQuestionRegistry", () => {
     registry.observe({ method: "thread/closed", params: { threadId: "thread-1" } })
 
     expect(registry.list("thread-1")).toHaveLength(1)
+  })
+
+  it("expires unanswered questions at ten minutes without sending a reply", () => {
+    const registry = new CodexQuestionRegistry()
+    registry.observe(questionAsked({ completedAtMs: Date.now() - 600_000 }))
+    expect(registry.list()).toEqual([])
   })
 
   it("clears on request, which is what answering does", () => {

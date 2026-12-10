@@ -58,7 +58,7 @@ describe("the session config store", () => {
 
   it("leaves the file alone when a write moves no field", async () => {
     expect(await updateSessionConfig(KEY, () => ({ effort: null }))).toEqual({ before: {}, config: {}, changed: [] })
-    await expect(readdir(dirs.SESSION_CONFIG_DIR)).rejects.toMatchObject({ code: "ENOENT" })
+    expect(await readdir(dirs.SESSION_CONFIG_DIR)).toEqual([])
   })
 })
 

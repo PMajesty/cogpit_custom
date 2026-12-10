@@ -1,6 +1,7 @@
 import type { IncomingMessage, ServerResponse } from "node:http"
 import type { SessionAccessLevel } from "../../../shared/contracts/sessionAccess"
 import { isRecord } from "../../../shared/objects"
+import { switchedAccountBinding } from "../../agents/accountSwitchHistory"
 import { splitInstanceSessionId } from "../../../shared/session/instances"
 import { codexThreadFailure } from "../../agents/codexThreadControl"
 import type { JsonObject, ThreadControl } from "../../agents/codexAppServerProtocol"
@@ -41,7 +42,11 @@ export async function authorizeThread(
   threadId: string,
   level: SessionAccessLevel,
 ): Promise<ActivitySessionRef | null> {
-  const session = await authorizeSession(req, res, { sessionId: threadId }, level)
+  const source = await authorizeSession(req, res, { sessionId: threadId }, level)
+  if (!source) return null
+  const active = switchedAccountBinding("codex", source.sessionId)
+  const session = active && active.sessionId !== source.sessionId
+    ? await authorizeSession(req, res, { sessionId: active.sessionId }, level) : source
   return session && { sessionId: session.sessionId, agent: "codex" }
 }
 

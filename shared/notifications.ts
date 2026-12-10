@@ -17,7 +17,7 @@ export interface NotificationNav {
 }
 
 /** What raised a notification: a turn ending, a prompt waiting, the host itself, or its reader given access to a session. */
-export type NotificationKind = "turnComplete" | "userReady" | "permission" | "system" | "access"
+export type NotificationKind = "turnComplete" | "userReady" | "permission" | "attention" | "system" | "access"
 
 /** A notification in the active device's inbox, as `/api/notifications` lists it. */
 export interface CogpitNotification {
@@ -42,6 +42,7 @@ export interface NotificationContent {
 
 export interface NotifyMessage extends NotificationContent {
   type: "notify"
+  kind?: NotificationKind
   /** History entry id, echoed back on click so the entry can be marked read. */
   historyId?: string
 }

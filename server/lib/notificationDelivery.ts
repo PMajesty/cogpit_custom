@@ -3,7 +3,6 @@ import { showNotification } from "./desktopNotify"
 import { isDesktopAttended } from "./desktopAttention"
 import { sendPushNotification } from "./pushNotify"
 import { recordNotification } from "./notificationHistory"
-import { NATIVE_NAVIGATION_ENV } from "../../shared/session/agent-descriptors"
 
 /**
  * Fan a notification out to every sink, recording it in history first.
@@ -20,12 +19,16 @@ export function deliverNotification(
   notification: NotificationContent,
   kind: NotificationKind = "system",
 ): void {
-  // The local sidebar sends its own stricter user-ready event.
-  if (process.env[NATIVE_NAVIGATION_ENV] === "1" && kind === "turnComplete") return
+  // Account workers have no desktop channel. The owning server records and
+  // delivers the event with that account's scoped navigation.
+  if (process.env.COGPIT_AGENT_WORKER === "1") {
+    if (process.connected) process.send?.({ type: "notification", notification, kind }, () => {})
+    return
+  }
   const entry = recordNotification(notification, kind)
 
   try {
-    showNotification(notification.title, notification.body, notification.nav, entry.id, notification.foregroundToast)
+    showNotification(notification.title, notification.body, notification.nav, entry.id, notification.foregroundToast, kind)
   } catch (err) {
     console.error("[notify] Desktop notification failed:", err)
   }

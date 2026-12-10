@@ -48,7 +48,7 @@ vi.mock("../../helpers", () => ({
   searchSessionMessages: vi.fn(),
   readdir: vi.fn(),
   readFile: vi.fn(),
-  stat: vi.fn(),
+  stat: vi.fn(async () => ({ size: 32 })),
   open: vi.fn(),
   join: (...parts: string[]) => parts.join("/"),
 }))

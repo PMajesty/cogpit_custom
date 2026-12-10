@@ -9,6 +9,8 @@ export interface ComposerSnapshot {
   token: string
   scope: ComposerScope
   draft: ComposerDraft
+  /** A local edit or an account switch supplied the draft, including an intentional empty draft. */
+  hasLocalDraft?: boolean
   /** An image upload or send is in flight; `replace` refuses until it settles. */
   busy: boolean
   /** An image upload specifically is in flight. */

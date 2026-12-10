@@ -2,7 +2,7 @@
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { tmpdir } from "node:os"
-import { afterEach, beforeEach, expect, it } from "vitest"
+import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { windowsNpmPrefix } from "../../lib/windowsNpmPrefix"
 import { buildUpdateCommand } from "../../lib/providerUpdates"
 
@@ -40,4 +40,19 @@ it.runIf(process.platform === "win32")("targets the verified npm prefix and the 
     .toBe("@openai/codex@0.174.0")
   writeFileSync(join(packageDir, "package.json"), '{"name":"different"}')
   expect(windowsNpmPrefix(shim, "codex", "@openai/codex")).toBeUndefined()
+})
+
+it.runIf(process.platform === "win32")("identifies only the desktop adapter that startup verified", () => {
+  const adapter = join(root, "adapter.cmd")
+  const stock = join(prefix, "codex.cmd")
+  writeFileSync(stock, '"%_prog%" "%dp0%\\node_modules\\@openai\\codex\\bin\\codex.js" %*')
+  writeFileSync(adapter, '@echo off\nother.exe %*')
+  vi.stubEnv("COGPIT_VERIFIED_UPDATE_ADAPTER", adapter)
+  vi.stubEnv("COGPIT_VERIFIED_UPDATE_SHIM", stock)
+  try {
+    expect(windowsNpmPrefix(adapter, "codex", "@openai/codex")).toBe(prefix)
+    expect(windowsNpmPrefix(join(root, "unrelated.cmd"), "codex", "@openai/codex")).toBeUndefined()
+    writeFileSync(join(packageDir, "package.json"), '{"name":"different"}')
+    expect(windowsNpmPrefix(adapter, "codex", "@openai/codex")).toBeUndefined()
+  } finally { vi.unstubAllEnvs() }
 })

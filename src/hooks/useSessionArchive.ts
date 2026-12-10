@@ -2,6 +2,7 @@ import { useCallback } from "react"
 import { Archive, ArchiveRestore, type LucideIcon } from "lucide-react"
 import { toast } from "sonner"
 import { useSessionInventoryOptional } from "@/contexts/SessionInventoryContext"
+import { useNativeSidebar, refreshNativeSidebar } from "@/lib/agents/nativeNavigation"
 import { setSessionsArchived } from "@/lib/sessionArchive"
 
 export type ApplyArchive = (
@@ -25,14 +26,15 @@ export function useSessionArchive(): ApplyArchive {
   const refresh = inventory?.refresh
 
   const applyArchive = useCallback<ApplyArchive>(async (sessionIds, archived, message) => {
-    setArchived?.(sessionIds, archived)
+    const settle = setArchived?.(sessionIds, archived)
     const ok = await setSessionsArchived([...sessionIds], archived)
+    settle?.(ok)
+    refresh?.()
     if (!ok) {
-      setArchived?.(sessionIds, !archived)
       toast.error(archived ? "Could not archive session" : "Could not restore session")
       return
     }
-    refresh?.()
+    void refreshNativeSidebar()
     if (message) {
       toast(message, {
         action: { label: "Undo", onClick: () => { void applyArchive(sessionIds, !archived, null) } },
@@ -63,13 +65,14 @@ export function useSessionArchiveToggle(
 ): SessionArchiveToggle | null {
   const inventory = useSessionInventoryOptional()
   const applyArchive = useSessionArchive()
+  const switched = useNativeSidebar()?.switched?.some(chat => chat.sessionId === sessionId)
   if (!inventory || !canArchive) return null
   const archived = inventory.isArchived(sessionId)
   return {
     archived,
     label: archived ? "Restore from archive" : "Archive session",
     icon: archived ? ArchiveRestore : Archive,
-    disabledReason: isLive && !archived ? "Stop the session before archiving it" : undefined,
+    disabledReason: isLive && !archived && !switched ? "Stop the session before archiving it" : undefined,
     toggle: () => {
       void applyArchive([sessionId], !archived, archived ? "Session restored" : "Session archived")
     },

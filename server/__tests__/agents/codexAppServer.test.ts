@@ -138,7 +138,7 @@ describe("CodexAppServer transport", () => {
     expect(harness.spawn).toHaveBeenCalledTimes(1)
     expect(harness.spawn).toHaveBeenCalledWith(
       "codex",
-      ["app-server", "--stdio"],
+      ["app-server", "--stdio", "-c", "thread_unload_delay_secs=0"],
       expect.objectContaining({ stdio: ["pipe", "pipe", "pipe"] }),
     )
 
@@ -428,6 +428,19 @@ describe("CodexAppServer version drift", () => {
 })
 
 describe("CodexAppServer threads and goals", () => {
+  it("retries the same resume when the native writer is still closing", async () => {
+    const harness = createHarness()
+    const child = await initialize(harness)
+    const resume = harness.server.resumeThread("thread-1", { excludeTurns: true })
+    const first = requestFor(child, "thread/resume")
+    child.send({ id: first.id, error: { code: -32600, message: "thread is closing; retry thread/resume after the thread is closed" } })
+    await vi.waitFor(() => expect(child.messages.filter(request => request.method === "thread/resume")).toHaveLength(2))
+    const second = child.messages.filter(request => request.method === "thread/resume")[1]!
+    expect(second.params).toEqual(first.params)
+    child.send({ id: second.id, result: { thread: { id: "thread-1" } } })
+    await expect(resume).resolves.toMatchObject({ thread: { id: "thread-1" } })
+  })
+
   it("tracks active turn ids for steering and interruption", async () => {
     const harness = createHarness()
     const child = await initialize(harness)

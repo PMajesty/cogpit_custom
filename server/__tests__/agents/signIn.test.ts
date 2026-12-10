@@ -19,7 +19,7 @@ vi.mock("../../agents/instanceConfigurations", async (importOriginal) => ({
   },
 }))
 
-import { agentSignInCommand, agentSignInLaunch, agentSignInTerminalCommand, providerSetupCommand } from "../../agents/signIn"
+import { codexAccountResume, agentSignInCommand, agentSignInLaunch, agentSignInTerminalCommand, providerSetupCommand } from "../../agents/signIn"
 
 const BUNDLED = "/app/node_modules/@anthropic-ai/claude-agent-sdk-darwin-arm64/claude"
 let root = ""
@@ -79,6 +79,19 @@ describe("agentSignInLaunch", () => {
     expect(launch.args.slice(0, 3)).toEqual(["/d", "/s", "/c"])
     expect(launch.args[3]).toContain("codex.cmd")
     expect(launch.args[3]).toContain("login")
+  })
+
+  it.each(["linux", "win32"] as const)("builds a named Codex resume from its native thread, home and executable on %s", platform => {
+    const id = "deadbeef-1234-4567-8000-0123456789ab"
+    const account = instance({ agent: "codex", executable: join(root, "codex-work") })
+    const resume = onPlatform(platform, () => codexAccountResume(account, id, "work's folder"))!
+    expect(resume.command).toContain(account.homeDir)
+    expect(resume.command).toContain("codex-work")
+    expect(resume.command).toContain(`resume ${id}`)
+    expect(resume.command).toContain("CODEX_HOME")
+    expect(resume.spawn.command).toBe(platform === "win32" ? "powershell.exe" : "/bin/sh")
+    expect(codexAccountResume({ ...account, retired: true }, id, null)).toBeNull()
+    expect(codexAccountResume(account, "--help", null)).toBeNull()
   })
 
   it("refuses an instance that belongs to another agent, and an agent with no sign-in", () => {

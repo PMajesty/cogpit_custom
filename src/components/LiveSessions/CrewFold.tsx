@@ -54,7 +54,7 @@ export function CrewFold({
   const summary = `Crew of ${counts.size}${counts.needsYou ? `, ${counts.needsYou} need you` : ""}${counts.working ? `, ${counts.working} working` : ""}`
 
   return (
-    <div data-crew-fold className="mx-2 mb-1">
+    <div data-crew-fold className={cn("min-w-0 max-w-full", open && "w-full")}>
       <button
         type="button"
         onClick={onToggle}

@@ -44,6 +44,23 @@ afterEach(() => {
 })
 
 describe("conversation handoff navigation", () => {
+  it("switches the open native thread from the meter without prompting or sending a message", async () => {
+    const binding = mocks.state!.conversation!.binding
+    const previous = binding.agent
+    binding.agent = "codex"
+    try {
+      render(<HandoffActions sessionId="source" initialTarget="work" onOpen={mocks.navigate} />)
+      fireEvent.click(screen.getByRole("button", { name: "Open provider handoff" }))
+      await waitFor(() => expect(mocks.navigate).toHaveBeenCalledOnce())
+      expect(screen.queryByRole("dialog")).toBeNull()
+      const requests = mocks.fetch.mock.calls.filter(([url]) => url === "/api/conversation-transition")
+      expect(requests).toHaveLength(1)
+      const body = JSON.parse(String(requests[0][1].body))
+      expect(body).toMatchObject({ mode: "switch-account", sessionId: "source", instanceId: "work", agent: "codex" })
+      expect(body).not.toHaveProperty("message")
+      expect(localStorage.getItem("cogpit-preferred-agent-account:codex")).toBe("work")
+    } finally { binding.agent = previous }
+  })
   it("preselects the account from the meter and waits for confirmation to start", async () => {
     const originalFetch = mocks.fetch.getMockImplementation()!
     mocks.fetch.mockImplementation((url: string, init?: RequestInit) => url === "/api/provider-instances"

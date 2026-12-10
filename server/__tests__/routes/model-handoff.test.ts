@@ -13,10 +13,11 @@ const f = vi.hoisted(() => ({
   sendJson: vi.fn(),
   handPrompt: vi.fn(async (_req: unknown, _prompt: unknown, deliver: () => Promise<void>) => deliver()),
 }))
-vi.mock("../../agents/runtimes", () => ({ allRuntimes: () => [{
+vi.mock("../../agents/runtimes", () => ({ allRuntimes: () => ["default", "work", "personal"].map(instanceId => ({
+  instanceId,
   kind: "codex", activity: () => ({ running: true }),
   modelHandoff: { status: () => ({ enabled: true, phase: "ready", preferredModel: "primary", temporaryModel: "fallback" }), prompt: "Continue the bounded segment.", continue: f.continue, configure: f.configure, restore: f.restore },
-}] }))
+})) }))
 vi.mock("../../edition", () => ({ authorizeSession: async () => f.allowed ? { sessionId: "chat" } : null, handPrompt: f.handPrompt }))
 vi.mock("../../http", () => ({ readJsonBody: async () => f.body, sendJson: f.sendJson }))
 vi.mock("../../lib/sessionOrigins", () => ({ sessionOrigin: async () => f.origin }))
@@ -58,10 +59,10 @@ describe("model handoff authority", () => {
     expect(f.configure).not.toHaveBeenCalledWith("parent", expect.anything())
     expect(f.sendJson).toHaveBeenLastCalledWith(expect.anything(), 200, expect.objectContaining({ phase: "ready" }))
   })
-  it("still rejects controls for named accounts", async () => {
-    f.origin = null
-    await post({ enabled: false }, "i-work__Y2hhdA")
-    expect(f.configure).not.toHaveBeenCalled()
-    expect(f.sendJson).toHaveBeenLastCalledWith(expect.anything(), 409, expect.objectContaining({ supported: false }))
+  it.each(["work", "personal"])("allows handoff controls for the %s account", async account => {
+    const id = `i-${account}__Y2hhdA`
+    await post({ enabled: false }, id)
+    expect(f.configure).toHaveBeenCalledWith(id, false)
+    expect(f.sendJson).toHaveBeenLastCalledWith(expect.anything(), 200, expect.objectContaining({ phase: "ready" }))
   })
 })

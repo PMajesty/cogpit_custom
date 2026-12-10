@@ -1,5 +1,6 @@
 import { memo, useMemo } from "react"
 import { ChevronRight, Flag, RotateCcw } from "lucide-react"
+import { ReaderBubble } from "./ReaderBubble"
 import { UserMessage } from "./UserMessage"
 import { AgentMessageCard } from "./AgentMessageCard"
 import { AssistantText } from "./AssistantText"
@@ -38,11 +39,6 @@ import { hasEditToolCalls } from "../../../shared/session/edit-calls"
 import { cn } from "@/lib/utils"
 import { getTurnDuration } from "@/lib/format"
 import { finalTextIndex, planDisplayedWork, turnFoldLabel } from "@/lib/turnFold"
-
-// ── Style constants ──────────────────────────────────────────────────────────
-
-/** What the reader sent: their side of the conversation, set apart on the right. */
-const READER_BUBBLE = "ml-auto w-fit max-w-[min(85%,44rem)] rounded-2xl rounded-tr-md border border-border/60 bg-prompt-surface px-4 py-2.5 text-foreground"
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -253,6 +249,7 @@ const TurnSectionInner = memo(function TurnSectionInner({
   const items: WindowItem[] = []
   const folded = new Set(foldPlan.foldedIndices)
   let sectionStart = 0
+  let readerFollowUp = false
   let pending: TurnContentBlock[] = []
   let hasControl = false
   const flush = () => {
@@ -262,10 +259,11 @@ const TurnSectionInner = memo(function TurnSectionInner({
   for (const [index, block] of turn.contentBlocks.entries()) {
     if (block.kind === "queued_prompt") {
       sectionStart = index + 1
+      readerFollowUp = isReaderPrompt(promptSource(block.content), block.images?.length ?? 0)
       hasControl = false
     }
     const start = sectionStart
-    const expanded = start === 0 ? workVisible : expandedSections[start] ?? expandAll
+    const expanded = start === 0 ? workVisible : expandedSections[start] ?? (readerFollowUp || expandAll)
     if (folded.has(index)) {
       if (!hasControl) {
         flush()
@@ -394,20 +392,6 @@ function TurnActions({ index, branchCount, isMobile, onRestoreToHere, onOpenBran
           onClick={() => onOpenBranches!(index)}
         />
       )}
-    </div>
-  )
-}
-
-/**
- * What the reader sent, drawn on the opposite theme so it is the first thing
- * to find when scrolling back. `messageKey` is how the sticky prompt banner
- * finds it again: "prompt" for the one that opened the turn, the block index
- * for one sent mid-turn.
- */
-function ReaderBubble({ messageKey, children }: { messageKey: string; children: React.ReactNode }) {
-  return (
-    <div data-reader-prompt={messageKey} className={READER_BUBBLE}>
-      {children}
     </div>
   )
 }

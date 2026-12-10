@@ -1,5 +1,5 @@
 import { useState, useSyncExternalStore, useLayoutEffect, useRef, useCallback, useEffect, useMemo, memo, useImperativeHandle, forwardRef, type ReactNode } from "react"
-import { Loader2, Sparkles, X } from "lucide-react"
+import { Sparkles, X } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { useOpenSession, useSessionChatContext, useSessionControls } from "@/contexts/SessionContext"
 import { WORKING_STATUSES } from "@/lib/sessionActivity"
@@ -141,7 +141,7 @@ function getTextareaLayoutClass(stacked: boolean, isMultiline: boolean, compact:
 }
 
 function getActionRowClass(stacked: boolean, isMultiline: boolean): string {
-  if (stacked) return "gap-1 px-2 pb-2 pt-0.5"
+  if (stacked) return "items-end gap-1 px-2 pb-2 pt-0.5"
   if (isMultiline) return "col-start-2 row-start-2 px-1.5 pb-1.5"
   return "col-start-3 row-start-1 pr-1.5 pb-1.5"
 }
@@ -194,7 +194,7 @@ const ScopedChatInput = forwardRef<ChatInputHandle, ChatInputProps & { scope: st
     promptSuggestion,
     signInEndsAt,
   } = useSessionControls()
-  const { chat: { status, error, isConnected, sendMessage: onSend, interrupt: onInterrupt } } = useSessionChatContext()
+  const { chat: { status, error, isConnected, sendMessage: onSend } } = useSessionChatContext()
   const transcriptStatus = useOpenSession(open => open?.digest?.status?.status)
   const canInterrupt = isConnected || Boolean(runtimeRunning) || isCompacting || (isLive && (!transcriptStatus || WORKING_STATUSES.has(transcriptStatus)))
   // A session the agent continues only in its own terminal can be continued in the panel's.
@@ -274,7 +274,7 @@ const ScopedChatInput = forwardRef<ChatInputHandle, ChatInputProps & { scope: st
       if (!previous || previous.busy !== busy || !sameComposerDraft(previous.draft, draft)) {
         revision.current = { token: crypto.randomUUID(), draft, busy }
       }
-      return { token: revision.current!.token, scope: { ...composerScope }, draft: structuredClone(draft), busy, uploading: uploadingRef.current }
+      return { token: revision.current!.token, scope: { ...composerScope }, draft: structuredClone(draft), hasLocalDraft: recovery.getSnapshot().revision > 0, busy, uploading: uploadingRef.current }
     },
     replace(draft, expectedToken) {
       const current = this.snapshot()
@@ -443,7 +443,7 @@ const ScopedChatInput = forwardRef<ChatInputHandle, ChatInputProps & { scope: st
     focusComposerAtEnd()
   }, [focusComposerAtEnd])
   const isPlanApproval = pendingInteraction?.type === "plan"
-  const isUserQuestion = pendingInteraction?.type === "question"
+  const isUserQuestion = pendingInteraction?.type === "question" && !pendingInteraction.asyncQuestion
   const hasPermissions = permissionRequests.length > 0
   // The CLI's predicted next prompt waits in the empty composer as its
   // placeholder, taking no room of its own; Tab or the sparkle button takes it.
@@ -482,7 +482,8 @@ const ScopedChatInput = forwardRef<ChatInputHandle, ChatInputProps & { scope: st
     const refusal = validateContext(context)
     if (refusal) { setContextError(refusal); return }
 
-    const textResponse = pendingInteraction?.type === "question" || (pendingInteraction?.type === "plan" && pendingInteraction.provider === "copilot")
+    const questionReply = pendingInteraction?.type === "question" && (!pendingInteraction.asyncQuestion || (images.length === 0 && context.length === 0))
+    const textResponse = questionReply || (pendingInteraction?.type === "plan" && pendingInteraction.provider === "copilot")
     if (textResponse && !trimmed) return
 
     const imagePayload = allowImages && images.length > 0 ? images.map((img) => ({ data: img.data, mediaType: img.mediaType })) : undefined
@@ -504,7 +505,7 @@ const ScopedChatInput = forwardRef<ChatInputHandle, ChatInputProps & { scope: st
       if (mounted.current) emitComposerEvent(composer, () => ({ type: "change", snapshot: composer.snapshot() }))
     }
     try {
-      const delivery = pendingInteraction?.type === "question"
+      const delivery = questionReply
         ? submitUserQuestion(trimmed).then(Boolean)
         : textResponse ? submitPlanResponse(false, undefined, trimmed)
           : sessionId ? onSend(renderComposerMessage({ text: trimmed, context: sentContext }), imagePayload)
@@ -581,9 +582,8 @@ const ScopedChatInput = forwardRef<ChatInputHandle, ChatInputProps & { scope: st
     if (offeredSuggestion && e.key === "Tab" && !e.shiftKey) { e.preventDefault(); applySuggestion(offeredSuggestion); return }
     if (dictationStatus !== "idle" && e.key === "Escape") { e.preventDefault(); dictation?.cancel(); return }
     if (recording && e.key === "Enter" && !e.shiftKey) { e.preventDefault(); dictation?.finish(true); return }
-    if (e.key === "Escape" && canInterrupt && onInterrupt) { e.preventDefault(); onInterrupt(); return }
     if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); if (!dictating) void handleSubmit() }
-  }, [handleSubmit, canInterrupt, onInterrupt, showFiles, fileSuggestions.files, fileSelectedIndex, handleFileSelect, showSlash, filteredSlashList, slashSelectedIndex, handleSlashSelect, composer, dictationStatus, dictating, recording, dictation, offeredSuggestion, applySuggestion, handleSkillKeyDown])
+  }, [handleSubmit, showFiles, fileSuggestions.files, fileSelectedIndex, handleFileSelect, showSlash, filteredSlashList, slashSelectedIndex, handleSlashSelect, composer, dictationStatus, dictating, recording, dictation, offeredSuggestion, applySuggestion, handleSkillKeyDown])
 
   const handleInput = useCallback((e: React.ChangeEvent<HTMLTextAreaElement>) => { textRef.current = e.target.value; setText(e.target.value); setFileSuggestionsDismissed(false); updateMultiline(autoResize(e.target, isMultilineRef.current)) }, [updateMultiline])
 
@@ -684,10 +684,6 @@ const ScopedChatInput = forwardRef<ChatInputHandle, ChatInputProps & { scope: st
           </div>
         )}
 
-        {isCompacting && <div role="status" aria-live="polite" className="mb-2 flex items-center gap-2 rounded-lg border border-info/35 bg-info/10 px-3 py-2 text-sm text-foreground">
-          <Loader2 className="size-4 shrink-0 animate-spin text-info" aria-hidden />
-          <span><strong className="font-medium">Compacting context…</strong><span className="ml-1 text-xs text-muted-foreground">Condensing earlier messages before continuing.</span></span>
-        </div>}
         <ImageThumbnails
           images={images}
           altFor={(img, i) => img.contextId ? `Capture for ${context.find((item) => item.id === img.contextId)?.kind === "browser" ? "browser annotation" : "context"} ${i + 1}` : `Upload ${i + 1}`}
@@ -759,7 +755,8 @@ const ScopedChatInput = forwardRef<ChatInputHandle, ChatInputProps & { scope: st
               )}
             />
             <div className={cn(
-              "flex shrink-0 items-center justify-end",
+              "flex shrink-0 justify-end",
+              !stacked && "items-center",
               getActionRowClass(stacked, isMultiline),
             )}>
               {snapshot.messages.some(message => message.pending) && <span role="status" className="shrink-0 px-1 text-xs text-muted-foreground">Sending…</span>}

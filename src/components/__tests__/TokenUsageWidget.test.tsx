@@ -74,13 +74,13 @@ describe("TokenUsageIndicator", () => {
     }
     render(<Usage />)
     await openUsage(await screen.findByRole("button", { name: "Usage, 4% remaining" }))
-    expect(screen.getByRole("button", { name: "Default" })).toHaveAttribute("aria-pressed", "true")
+    expect(screen.getByRole("button", { name: "CLI login" })).toHaveAttribute("aria-pressed", "true")
     expect(screen.queryByRole("button", { name: /Old account|Other provider/ })).not.toBeInTheDocument()
     const user = userEvent.setup()
     await user.click(screen.getByRole("button", { name: "Work" }))
     await openUsage(await screen.findByRole("button", { name: "Usage for Work" }))
     expect(await screen.findByText("Usage unavailable")).toBeInTheDocument()
-    await user.click(screen.getByRole("button", { name: "Default" }))
+    await user.click(screen.getByRole("button", { name: "CLI login" }))
     expect(await screen.findByRole("button", { name: "Usage, 4% remaining" })).toBeVisible()
   })
 
@@ -147,10 +147,11 @@ describe("TokenUsageIndicator", () => {
     expect(panel).toHaveTextContent("Academic Researchers Plus")
   })
 
-  it("uses a banked reset only after confirmation and refreshes the balance and ring", async () => {
+  it.each(["default", "work"])("uses a banked reset for %s only after confirmation and refreshes the balance and ring", async instanceId => {
     let count = 1
     const requests: string[] = []
     vi.mocked(authFetch).mockImplementation(async (url, init) => {
+      if (url === "/api/provider-instances") return Response.json({ instances: [{ id: "work", agent: "codex", label: "Work" }] })
       if (url === "/api/codex/usage/reset") {
         requests.push(String(init?.body))
         count = 0
@@ -168,8 +169,8 @@ describe("TokenUsageIndicator", () => {
         },
       })
     })
-    render(<TokenUsageIndicator agentKind="codex" />)
-    const panel = await openUsage(await screen.findByRole("button", { name: "Usage, 18% remaining" }))
+    render(<TokenUsageIndicator agentKind="codex" instanceId={instanceId} />)
+    const panel = await openUsage(await screen.findByRole("button", { name: /Usage.*18% remaining/ }))
     expect(panel).toHaveTextContent("Banked resets1")
     const user = userEvent.setup()
     const useReset = screen.getByRole("button", { name: "Use reset" })
@@ -177,10 +178,10 @@ describe("TokenUsageIndicator", () => {
     await user.click(useReset)
     expect(requests).toEqual([])
     await user.click(screen.getByRole("button", { name: "Use one reset" }))
-    expect(await screen.findByRole("button", { name: "Usage, 100% remaining" })).toBeVisible()
+    expect(await screen.findByRole("button", { name: /Usage.*100% remaining/ })).toBeVisible()
     expect(panel).toHaveTextContent("Banked resets0")
     expect(requests.map(request => JSON.parse(request))).toEqual([
-      { accountId: "test-account", creditId: "test-credit", idempotencyKey: expect.any(String) },
+      { ...(instanceId === "work" && { instanceId }), accountId: "test-account", creditId: "test-credit", idempotencyKey: expect.any(String) },
     ])
     expect(screen.queryByRole("button", { name: "Use reset" })).not.toBeInTheDocument()
   })

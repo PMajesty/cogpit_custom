@@ -1,3 +1,5 @@
+import { skippedQuestionMessage } from "../../shared/contracts/pendingInput"
+import { curiousMessage } from "../../shared/curiousMode"
 import { isSessionStarting } from "./runtimeTypes"
 import { CodexHandoff, HANDOFF_MODEL, HANDOFF_PROMPT } from "./codexHandoff"
 import { notifyModelHandoff } from "./codexHandoffNotifications"
@@ -10,6 +12,7 @@ import type { ChildProcess } from "node:child_process"
 import { descriptorFor } from "../../shared/session/agent-descriptors"
 import { asRecord } from "../../shared/objects"
 import { getConfig } from "../config"
+import { consumeUsageReset } from "./codexUsageReset"
 import { listCodexSkills } from "./codexSkills"
 import {
   CODEX_CLIENT_CAPABILITIES,
@@ -122,6 +125,7 @@ function executionOptions(
 ): CodexExecutionOptions {
   return {
     cwd: req.cwd,
+    curiousMode: "curiousMode" in req && req.curiousMode === true,
     deliveryIntent: "deliveryIntent" in req ? req.deliveryIntent : undefined,
     onlyWhileRunning: "onlyWhileRunning" in req ? req.onlyWhileRunning : undefined,
     commandId: "commandId" in req ? req.commandId : undefined,
@@ -162,15 +166,14 @@ const handoff = new CodexHandoff({
   },
 })
 let handoffUnsubscribe: (() => void) | undefined
-const handoffAvailable = !process.env.COGPIT_AGENT_INSTANCE_ID || process.env.COGPIT_AGENT_INSTANCE_ID === "default"
 
 function prepareHandoff(options: CodexExecutionOptions, receipt?: unknown): CodexExecutionOptions {
   handoffUnsubscribe ??= codexAppServer.subscribe((notification) => handoff.observe(notification))
   return {
     ...options,
-    automaticHandoff: handoffAvailable && options.automaticHandoff !== false,
+    automaticHandoff: options.automaticHandoff !== false,
     onThreadReady: async (response) => {
-      if (!handoffAvailable || response.thread.parentThreadId) return
+      if (response.thread.parentThreadId) return
       const model = options.model || (typeof response.model === "string" ? response.model : "")
       if (!model) return
       const tier = options.serviceTier !== undefined ? options.serviceTier || null : options.fastMode === undefined ? response.serviceTier : options.fastMode ? descriptor.serviceTier?.appServerValue : null
@@ -191,7 +194,6 @@ function rememberThreadSettings(sessionId: string, options: CodexExecutionOption
 }
 
 async function prepareExistingHandoff(sessionId: string): Promise<boolean> {
-  if (!handoffAvailable) return false
   if (!handoff.needsInstall(sessionId)) return true
   const pending = handoffPreparations.get(sessionId)
   if (pending) return pending
@@ -313,7 +315,7 @@ async function continueThread(sessionId: string, requested: CodexExecutionOption
   const restored = !named.model && !waiting?.model && refusedModelThreads.has(sessionId) ? await modelToRestore(sessionId) : undefined
   const config = await readSessionConfig(sessionConfigKey(sessionId))
   const options = prepareHandoff({ ...requested, ...restored, ...waiting, ...named, automaticHandoff: config.automaticHandoff !== false }, config.modelHandoffReceipt)
-  options.reloadContextWindow ||= handoffAvailable && handoff.needsInstall(sessionId)
+  options.reloadContextWindow ||= handoff.needsInstall(sessionId)
   const result = await continueCodexExecution(codexAppServer, sessionId, options)
   if (result.action === "started") {
     rememberThreadSettings(sessionId, options)
@@ -448,7 +450,7 @@ async function startLegacy(
   const knownPaths = new Set((await storeFor("codex").listSessionFiles()).map(file => file.filePath))
   await beforeFirstTurn(req, { cwd: req.cwd })
   const imagePaths = await writeTempImageFiles(req.images)
-  const args = legacyArgs(req, imagePaths)
+  const args = legacyArgs(req.curiousMode ? { ...req, message: curiousMessage(req.message ?? "", true) } : req, imagePaths)
   const startedAt = Date.now()
 
   const cli = resolveAgentCommand(descriptor.binName, [
@@ -516,6 +518,7 @@ async function startLegacy(
         reject(new AgentRuntimeError(409, "SESSION_UNCONFIRMED", "The native worktree directory is not available yet. Inspect the retained session before retrying."))
         return
       }
+      if (req.curiousMode) await updateSessionConfig(sessionConfigKey(identity.sessionId), () => ({ curiousMode: true }))
       resolve({
         sessionId: identity.sessionId,
         dirName: worktreeIdentity?.cwd ? descriptor.dirName.encode(worktreeIdentity.cwd) : req.dirName,
@@ -587,7 +590,8 @@ async function sendLegacy(
   req: SendRequest & { cwd: string },
 ): Promise<SendOutcome> {
   const imagePaths = await writeTempImageFiles(req.images)
-  const args = legacyArgs(req, imagePaths)
+  const { curiousMode } = await readSessionConfig(sessionConfigKey(sessionId))
+  const args = legacyArgs(typeof curiousMode === "boolean" ? { ...req, message: curiousMessage(req.message ?? "", curiousMode) } : req, imagePaths)
 
   const cli = resolveAgentCommand(descriptor.binName, [
     "exec",
@@ -946,6 +950,7 @@ async function describeCodexRuntime(): Promise<unknown> {
 // ── The adapter ─────────────────────────────────────────────────────────────
 
 export const codexRuntime: AgentRuntime = {
+  consumeUsageReset: request => consumeUsageReset(codexAppServer, request),
   kind: "codex",
   descriptor,
   cliUpdated: () => codexAppServer.invalidateVersionCheck(),
@@ -1175,6 +1180,7 @@ export const codexRuntime: AgentRuntime = {
       sessionId: question.threadId,
       toolUseId: question.itemId,
       askedAt: question.askedAt,
+      skippable: true,
       questions: question.questions.map(item => ({ ...item, allowFreeform: true })),
     }))
   },
@@ -1186,13 +1192,17 @@ export const codexRuntime: AgentRuntime = {
    * running and starts one otherwise, which is exactly the two cases a
    * question can be answered in.
    */
-  async answerQuestion(sessionId, questionId, answers) {
+  async answerQuestion(sessionId, questionId, answers, unanswered) {
     const pending = codexQuestions
       .list(sessionId)
       .find((question) => question.itemId === questionId)
     if (!pending) return null
 
-    const message = formatQuestionAnswer(pending, answers)
+    const message = unanswered === "skipped"
+      ? skippedQuestionMessage(pending.questions)
+      : unanswered === "replied_in_chat"
+        ? (typeof answers === "string" ? answers.trim() : "")
+        : formatQuestionAnswer(pending, answers)
     if (!message) {
       throw new AgentRuntimeError(
         400,
@@ -1210,7 +1220,7 @@ export const codexRuntime: AgentRuntime = {
 
   listModels: fetchCodexModels,
 
-  modelHandoff: handoffAvailable ? {
+  modelHandoff: {
     status: (id) => handoff.status(id),
     prepare: prepareExistingHandoff,
     prefer: (id, fields) => {
@@ -1234,7 +1244,17 @@ export const codexRuntime: AgentRuntime = {
         const remembered = rememberedSettings.get(id)
         if (remembered) rememberedSettings.set(id, { ...remembered, ...options })
         steeredModelOptions.set(id, options)
+        const turnId = codexAppServer.getActiveTurnId(id)
         await handoff.prefer(id, { model, effort, serviceTier })
+        // A thread default affects future turns. Apply an explicit speed pick to
+        // the same ordinary turn, leaving temporary handoff settings in effect.
+        if (turnId && (fields.includes("serviceTier") || fields.includes("fastMode"))
+          && codexAppServer.getActiveTurnId(id) === turnId && handoff.status(id).phase === "ready") {
+          const result = await codexAppServer.call<{ status: string }>("turn/settings/update", { threadId: id, turnId, serviceTier })
+          if (result.status !== "applied" && result.status !== "targetUnavailable") {
+            throw new Error("The speed was saved for future turns, but Codex declined it for the running turn.")
+          }
+        }
       })
       const settled = operation.catch(() => {})
       preferenceWrites.set(id, settled)
@@ -1253,7 +1273,7 @@ export const codexRuntime: AgentRuntime = {
     cancelPending: async (id) => { handoff.cancel(id); await handoff.settled(id) },
     resume: (id) => handoff.arm(id),
     prompt: HANDOFF_PROMPT,
-  } : undefined,
+  },
 
   // token_count events are appended to the rollout live, so nothing is
   // outstanding while a turn runs.

@@ -1,3 +1,4 @@
+import { createInterface } from "node:readline"
 import { formatForRecords, isAnyAgentNoiseLine } from "../shared/session/agents"
 import { deriveSessionStatus, type SessionStatusInfo } from "../shared/session/sessionStatus"
 import type { RawRecord } from "../shared/session/types"
@@ -8,7 +9,7 @@ import {
   type AgentTailFormat,
   type TailMatch,
 } from "./agents/tailRecords"
-import { openTranscript, readTranscriptBuffer, statTranscript } from "./agents/transcriptFile"
+import { openTranscript, readTranscriptBuffer, statTranscript, transcriptReadStream } from "./agents/transcriptFile"
 import { readTranscriptHead } from "./agents/transcriptHead"
 import type { SessionMeta } from "./agents/types"
 
@@ -281,6 +282,18 @@ export async function searchSessionMessages(
 ): Promise<string | null> {
   let content: Buffer
   try {
+    if ((await statTranscript(filePath)).size >= 16 * 1024 * 1024) {
+      const input = transcriptReadStream(filePath)
+      const lines = createInterface({ input, crlfDelay: Infinity })
+      try {
+        const needle = query.toLowerCase()
+        for await (const line of lines) {
+          const prompt = userMessageTextFromLine(line)
+          if (prompt !== null && prompt.toLowerCase().includes(needle)) return snippetAround(prompt, query)
+        }
+        return null
+      } finally { lines.close(); input.destroy() }
+    }
     content = await readTranscriptBuffer(filePath)
   } catch {
     return null

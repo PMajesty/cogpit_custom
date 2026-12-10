@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from "vitest"
+import { runtimeFor } from "../../agents/runtimes"
 import { mayActHostWide } from "../../edition"
 import { registerCodexUsageResetRoutes } from "../../routes/codex-usage-reset"
 import { collectRoutes, createMockReqRes, getRouteHandler } from "../http-fixtures"
@@ -8,6 +9,8 @@ vi.mock("../../edition", async (importOriginal) => ({
   ...await importOriginal<typeof import("../../edition")>(),
   mayActHostWide: vi.fn(),
 }))
+
+vi.mock("../../agents/runtimes", async original => ({ ...await original<typeof import("../../agents/runtimes")>(), runtimeFor: vi.fn() }))
 
 const call = vi.fn()
 const handler = getRouteHandler(collectRoutes(use => registerCodexUsageResetRoutes(use, { call })), "/api/codex/usage/reset")
@@ -33,6 +36,18 @@ describe("usage resets", () => {
       ["account/rateLimits/read"],
       ["account/rateLimitResetCredit/consume", { creditId: "credit-1", idempotencyKey: "test-reset-attempt" }],
     ])
+  })
+
+  it("redeems only in the selected runtime, including conflicts and unavailable instances", async () => {
+    const named = vi.fn().mockResolvedValueOnce({ outcome: "reset" }).mockResolvedValueOnce(null)
+    vi.mocked(runtimeFor).mockReturnValue({ consumeUsageReset: named } as unknown as ReturnType<typeof runtimeFor>)
+    expect(await reset({ ...request, instanceId: "work" })).toMatchObject({ status: 200 })
+    expect(runtimeFor).toHaveBeenCalledWith("codex", "work")
+    expect(named).toHaveBeenCalledWith(request)
+    expect(await reset({ ...request, instanceId: "work" })).toMatchObject({ status: 409 })
+    vi.mocked(runtimeFor).mockReturnValue({} as ReturnType<typeof runtimeFor>)
+    expect(await reset({ ...request, instanceId: "unavailable" })).toMatchObject({ status: 501 })
+    expect(call).not.toHaveBeenCalled()
   })
 
   it("refuses a stale account snapshot before redeeming", async () => {

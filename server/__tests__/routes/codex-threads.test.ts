@@ -3,6 +3,7 @@ import { EventEmitter } from "node:events"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import type { Middleware, UseFn } from "../../helpers"
 import { AgentRuntimeError, type AgentRuntime } from "../../agents/runtimeTypes"
+import { orchestrationStore } from "../../orchestration/storage"
 import { instanceSessionId } from "../../../shared/session/instances"
 const handoff = vi.hoisted(() => ({ current: undefined as AgentRuntime["modelHandoff"], scoped: vi.fn() }))
 vi.mock("../../agents/runtimes", () => ({
@@ -148,8 +149,15 @@ describe("Codex thread routes", () => {
     expect(client.clearGoal).toHaveBeenCalledWith("thread-1", "user")
   })
 
-  it("uses the authorized account worker for every scoped goal and turn operation", async () => {
-    const scopedId = instanceSessionId("work", "thread-1")
+  it.each(["current", "previous"])("uses the current account for goal and turn actions from the %s address", async address => {
+    const nativeId = "thread-1"
+    const scopedId = instanceSessionId("work", nativeId)
+    if (address === "previous") {
+      const store = orchestrationStore()
+      const binding = { hostId: "local", agent: "codex" as const, instanceId: "default", sessionId: nativeId, nativeSessionId: nativeId }
+      const conversation = store.ensureConversation(binding)
+      store.transition(conversation.id, conversation.revision, { ...binding, instanceId: "work", sessionId: scopedId })
+    }
     const threadControl = {
       getGoal: vi.fn(async () => ({ goal: null })),
       setGoal: vi.fn(async () => ({ goal: { threadId: scopedId, objective: "Ship it" } })),
@@ -160,7 +168,7 @@ describe("Codex thread routes", () => {
     handoff.scoped.mockReturnValue({ threadControl })
     const goals = handlers.get("/api/codex/goals")!
     const turns = handlers.get("/api/codex/threads")!
-    const url = "/" + scopedId
+    const url = "/" + (address === "previous" ? nativeId : scopedId)
     expect((await invoke(goals, { method: "GET", url })).response.statusCode).toBe(200)
     expect((await invoke(goals, { method: "POST", url, body: { objective: "Ship it", status: "active" } })).response.json())
       .toEqual({ goal: { threadId: scopedId, objective: "Ship it" } })

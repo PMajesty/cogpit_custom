@@ -1,3 +1,6 @@
+import { questionDeadline } from "../../../shared/session/asyncAnswers"
+import { useQuestionExpired } from "@/hooks/useQuestionExpiry"
+import { skippedQuestionMessage } from "../../../shared/contracts/pendingInput"
 import { useMemo } from "react"
 import { useDisclosure, useDisclosureKey } from "./disclosure"
 import {
@@ -239,7 +242,11 @@ export function AskUserQuestionCard({
   const isWaiting = !isAnswered && !toolCall.isError
     && isAwaitingAnswer && Boolean(sessionId) && questions.length > 0
   const hasStructuredAnswers = Object.keys(answers).length > 0
-  const allUnanswered = isAnswered ? unansweredAll(toolCall, questions) : null
+  const skippedAsync = toolCall.asyncQuestion && response === skippedQuestionMessage(questions)
+  const allUnanswered = skippedAsync ? "skipped" : isAnswered ? unansweredAll(toolCall, questions) : null
+
+  const expired = useQuestionExpired(toolCall.asyncQuestion && !isAnswered && !toolCall.isError ? questionDeadline(toolCall.timestamp) : undefined)
+  if (expired && !expandToolPayloads) return <></>
 
   const Status = toolCall.isError
     ? AlertCircle
@@ -248,7 +255,7 @@ export function AskUserQuestionCard({
       : isAnswered
         ? CheckCircle2
         : Clock3
-  const statusLabel = toolCall.isError
+  const statusLabel = expired ? "Expired" : toolCall.isError
     ? "Not answered"
     : allUnanswered
       ? UNANSWERED_LABELS[allUnanswered]
@@ -258,7 +265,7 @@ export function AskUserQuestionCard({
           ? "Waiting for answer"
           : "No answer recorded"
 
-  if (isWaiting && sessionId && canAnswer) {
+  if (!expired && isWaiting && sessionId && canAnswer) {
     return (
       <section aria-label="Answer question" className="my-1 rounded-xl border bg-card p-3 sm:p-4">
         <AskUserAnswerForm toolCall={toolCall} sessionId={sessionId} canSkip={canSkip} />
@@ -306,7 +313,7 @@ export function AskUserQuestionCard({
               key={`${question.question}-${index}`}
               question={question}
               answer={answers[question.question]}
-              unanswered={toolCall.unansweredQuestions?.[question.question]}
+              unanswered={allUnanswered ?? toolCall.unansweredQuestions?.[question.question]}
               index={index}
               completed={response !== null}
             />
@@ -317,7 +324,7 @@ export function AskUserQuestionCard({
           </p>
         )}
 
-        {response !== null && !hasStructuredAnswers && (
+        {response !== null && !allUnanswered && !hasStructuredAnswers && (
           <div className={cn(
             "border-t border-border py-3",
             toolCall.isError

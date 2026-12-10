@@ -81,6 +81,7 @@ export function handleWorkerNotification(
   message: unknown,
   win: BrowserWindow | null,
   postToWorker?: (message: NotificationClickedMessage) => void,
+  soundEnabled = true,
 ): void {
   if (!isNotifyMessage(message)) return
 
@@ -88,8 +89,12 @@ export function handleWorkerNotification(
   // uncaught exception that takes the app down.
   try {
     const live = win && !win.isDestroyed() ? win : null
-    if (live && isWindowActive(live) && isViewingSession(live.webContents.getURL(), message.nav)) {
-      if (message.foregroundToast) void callRendererHook(live, "__cogpitStatusToast", JSON.stringify({ title: message.title, body: message.body, id: message.historyId }))
+    const attention = isAttentionNotice(message)
+    if (attention && live && soundEnabled && process.platform === "win32") {
+      playAttentionSound(live, message.kind === "permission" || message.kind === "attention")
+    }
+    if ((!attention || !Notification.isSupported()) && live && isWindowActive(live) && isViewingSession(live.webContents.getURL(), message.nav)) {
+      if (attention || message.foregroundToast) void callRendererHook(live, "__cogpitStatusToast", JSON.stringify({ title: message.title, body: message.body, id: message.historyId }))
       return
     }
     if (!Notification.isSupported()) return
@@ -102,6 +107,14 @@ export function handleWorkerNotification(
       void revealSession(message.nav, live)
       if (message.historyId) postToWorker?.({ type: "notification-clicked", historyId: message.historyId })
     })
+    if (attention && live && process.platform === "win32" && !isWindowActive(live) && !flashingWindows.has(live)) {
+      flashingWindows.add(live)
+      live.flashFrame(true)
+      live.once("focus", () => {
+        flashingWindows.delete(live)
+        live.flashFrame(false)
+      })
+    }
     notification.show()
     app.dock?.bounce("informational")
   } catch (err) {
@@ -114,6 +127,42 @@ function escapeXml(text: string): string {
     .replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;")
 }
 
+// Use Cogpit's own audio stream: a Windows sound scheme can have empty notification sounds.
+function playAttentionSound(win: BrowserWindow, needsReply: boolean) {
+  const tones = needsReply ? [659, 880] : [587]
+  const script = `(async () => {
+    const context = new AudioContext()
+    try {
+      await context.resume()
+      const start = context.currentTime + 0.02
+      const tones = ${JSON.stringify(tones)}
+      tones.forEach((frequency, index) => {
+        const oscillator = context.createOscillator()
+        const gain = context.createGain()
+        const at = start + index * 0.19
+        oscillator.frequency.value = frequency
+        gain.gain.setValueAtTime(0.0001, at)
+        gain.gain.exponentialRampToValueAtTime(0.22, at + 0.015)
+        gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.30)
+        oscillator.connect(gain).connect(context.destination)
+        if (index === tones.length - 1) oscillator.onended = () => context.close()
+        oscillator.start(at)
+        oscillator.stop(at + 0.31)
+      })
+    } catch (error) {
+      await context.close()
+      throw error
+    }
+  })()`
+  void win.webContents.executeJavaScript(script, true).catch((err: unknown) => console.error("[main] Agent notification sound failed:", err))
+}
+
+const flashingWindows = new WeakSet<BrowserWindow>()
+
+function isAttentionNotice(message: NotifyMessage) {
+  return message.kind === "permission" || message.kind === "attention" || message.kind === "turnComplete" || message.kind === "userReady"
+}
+
 export function windowsToastXml(message: NotifyMessage): string {
   const args = new URLSearchParams({ type: "click" })
   if (message.nav.dirName && message.nav.sessionId) {
@@ -121,14 +170,20 @@ export function windowsToastXml(message: NotifyMessage): string {
     args.set("session", message.nav.sessionId)
   }
   if (message.historyId) args.set("history", message.historyId)
-  return `<toast launch="${escapeXml(args.toString())}"><visual><binding template="ToastGeneric"><text>${escapeXml(message.title)}</text><text>${escapeXml(message.body)}</text></binding></visual></toast>`
+  const needsReply = message.kind === "permission" || message.kind === "attention"
+  const duration = needsReply ? ' duration="long"' : ""
+  const audio = isAttentionNotice(message) ? '<audio silent="true"/>' : ""
+  const action = isAttentionNotice(message) && sessionPath(message.nav)
+    ? `<actions><action content="Open chat" arguments="${escapeXml(args.toString())}" activationType="foreground"/></actions>`
+    : ""
+  return `<toast${duration} launch="${escapeXml(args.toString())}"><visual><binding template="ToastGeneric"><text>${escapeXml(message.title)}</text><text>${escapeXml(message.body)}</text></binding></visual>${action}${audio}</toast>`
 }
 
 /** Windows delivers clicks through COM, including after the original toast or process is gone. */
 export function registerWindowsToastClicks(onClick: (nav: NotificationNav, historyId: string | null) => void): () => void {
   if (process.platform !== "win32" || !Notification.isSupported()) return () => {}
   return () => Notification.handleActivation(details => {
-    if (details.type !== "click") return
+    if (details.type !== "click" && details.type !== "action") return
     const args = new URLSearchParams(details.arguments)
     onClick({ dirName: args.get("dir"), sessionId: args.get("session") }, args.get("history"))
   })

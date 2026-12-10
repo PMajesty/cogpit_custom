@@ -5,6 +5,10 @@ import type { ListedAccess } from "../../../shared/contracts/sessionAccess"
 import type { ListedCrew, ListedCrewSummary } from "../../../shared/contracts/crew"
 
 export interface ActiveSessionInfo {
+  /** Archiving a switched chat hides the conversation across its accounts. */
+  switchedAccount?: boolean
+  waitingForInput?: boolean
+  threadSessionId?: string
   dirName: string
   projectShortName: string
   fileName: string

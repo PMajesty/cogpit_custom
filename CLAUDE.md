@@ -33,6 +33,18 @@ If a whole-package `bun test` in `packages/cogpit-memory` crashes in `bun:sqlite
 at teardown (seen on Bun 1.4.0-canary.1, not on 1.4.3), run its sqlite-backed
 test files individually to read their results.
 
+## Account Ownership
+
+All signed-in accounts are peers with the same supported capabilities. The
+historical `default` identifier is a storage address for the existing CLI login,
+not a privileged account or a fallback for another account's operations.
+Resolve features through the session's owning runtime and store. Keep login,
+usage, history, settings, recovery receipts and notification navigation scoped
+to that account. Account workers must expose the same supported runtime
+operations as in-process runtimes. Never remove an account restriction without
+also routing its state and executable to the owning account. Regression tests
+must include two non-default accounts, including identical native thread IDs.
+
 ## Agent Layer
 
 Cogpit drives four agent CLIs (Claude Code, Codex, Copilot, Antigravity) and

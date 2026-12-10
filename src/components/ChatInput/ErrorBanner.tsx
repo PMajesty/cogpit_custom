@@ -21,7 +21,7 @@ import { RestoreConfigAction } from "./RestoreConfigAction"
 export function ErrorBanner({ error, agentKind, instanceId = null, onContinueInTerminal }: {
   error: string
   agentKind: AgentKind
-  /** The account instance the session runs under; null for the default account, the only one whose config file a restore reaches. */
+  /** The account whose worker reported the failure; null for the CLI login. */
   instanceId?: string | null
   /** Carries the session on in the terminal panel, for a failure whose fix is the agent's own terminal. */
   onContinueInTerminal?: () => void
@@ -74,7 +74,7 @@ export function ErrorBanner({ error, agentKind, instanceId = null, onContinueInT
           How to install
         </Button>
       )}
-      {invalidConfig?.backupPath && instanceId === null && <RestoreConfigAction path={invalidConfig.path} backupPath={invalidConfig.backupPath} />}
+      {invalidConfig?.backupPath && <RestoreConfigAction path={invalidConfig.path} backupPath={invalidConfig.backupPath} instanceId={instanceId} />}
       {onContinueInTerminal && (
         <Button variant="outline" size="xs" className="ml-2" onClick={onContinueInTerminal}>
           <SquareTerminal data-icon="inline-start" />

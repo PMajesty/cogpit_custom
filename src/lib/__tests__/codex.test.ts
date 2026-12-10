@@ -12,6 +12,8 @@ import {
   parseCodexToolPatches,
 } from "../../../shared/session/codex"
 import { parseCodexSession as parseCanonicalCodexSession } from "../../../shared/session/codex"
+import { parseCodexIndexLines } from "../../../shared/session/codex"
+import { chunkSession } from "../../../shared/memory/chunker"
 import { prependTurns } from "@/lib/timelinePaging"
 
 it("keeps an interrupted turn idle across user goal updates until native work starts", () => {
@@ -2353,4 +2355,23 @@ describe("createCodexPromptReader", () => {
   it("reads a prompt written only as an event", () => {
     expect(prompts([echo("hello"), reply, echo("again")])).toEqual(["hello", "again"])
   })
+})
+
+it("indexes chat text and usage from streamed records with large embedded tool images", async () => {
+  const lines = [
+    {type:"session_meta", payload:{id:"fixture",cwd:"/test"}},
+    {type:"turn_context", payload:{turn_id:"one",model:"m"}},
+    {type:"event_msg", payload:{type:"user_message",message:"Question"}},
+    {type:"response_item", payload:{type:"custom_tool_call",name:"tool",call_id:"x",input:"{}"}},
+    {type:"response_item", payload:{type:"custom_tool_call_output",call_id:"x",output:[
+      {type:"input_text",text:"success"},
+      {type:"input_image",image_url:"data:image/png;base64,"+"A".repeat(90000)},
+    ]}},
+    {type:"response_item", payload:{type:"message",role:"assistant",content:[{type:"output_text",text:"Answer"}]}},
+  ].map(item=>JSON.stringify(item))
+  const normal = parseCodexSession(lines.join("\n"), {skipStats:true})
+  const streamed = await parseCodexIndexLines((async function* () { yield* lines })())
+  expect(chunkSession(streamed)).toEqual(chunkSession(normal))
+  expect(streamed.turns.map(t=>t.tokenUsage)).toEqual(normal.turns.map(t=>t.tokenUsage))
+  expect(JSON.stringify(streamed)).not.toContain("A".repeat(256))
 })

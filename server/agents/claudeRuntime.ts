@@ -1,5 +1,6 @@
 import { isSessionStarting } from "./runtimeTypes"
 import { beforeFirstTurn } from "./startup"
+import { restoreReportedConfig } from "./startupFailures"
 import { descriptorFor } from "../../shared/session/agent-descriptors"
 import {
   dirs,
@@ -405,6 +406,7 @@ export const claudeRuntime: AgentRuntime = {
   },
 
   listModels: fetchClaudeModels,
+  restoreConfig: restoreReportedConfig,
 
   // Usage is written to the transcript as the turn runs, so an open session is
   // already fully on disk.

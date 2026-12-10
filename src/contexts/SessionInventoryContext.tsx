@@ -101,7 +101,7 @@ export interface SessionInventory {
    */
   isArchived: (sessionId: string) => boolean
   /** Reflect an archive change locally before (or without) the next fetch. */
-  setArchived: (sessionIds: readonly string[], archived: boolean) => void
+  setArchived: (sessionIds: readonly string[], archived: boolean) => (accepted: boolean) => void
 }
 
 const SessionInventoryContext = createContext<SessionInventory | null>(null)
@@ -148,6 +148,7 @@ export function SessionInventoryProvider({ children }: { children: ReactNode }) 
   // Seeded from the cached list so a session archived before a reload still
   // reads as archived. Read by setArchived for the same reason as sessionsRef.
   const [archivedIds, setArchivedIds] = useState(() => learnArchivedIds(new Set(), sessions))
+  const pendingArchives = useRef(new Map<string, { archived: boolean }>())
   const archivedIdsRef = useRef(archivedIds)
   const replaceArchivedIds = useCallback((next: ReadonlySet<string>) => {
     if (next === archivedIdsRef.current) return
@@ -271,12 +272,18 @@ export function SessionInventoryProvider({ children }: { children: ReactNode }) 
           awaitingBaselineRef.current = false
           prevStatusRef.current = null
         }
-        const shared = shareList(sessionsRef.current, fetched, sessionKeyOf)
+        const rows = pendingArchives.current.size ? fetched.map(row => {
+          const pending = pendingArchives.current.get(row.sessionId)
+          return pending && Boolean(row.archived) !== pending.archived
+            ? { ...row, archived: pending.archived, archivedReason: pending.archived ? "manual" as const : undefined }
+            : row
+        }) : fetched
+        const shared = shareList(sessionsRef.current, rows, sessionKeyOf)
         changed = shared !== sessionsRef.current
         replaceSessions(shared, cacheKey)
         rowsIncludeArchivedRef.current = includeArchived
         replaceArchivedIds(learnArchivedIds(archivedIdsRef.current, shared))
-        setArchivedCount(Number(response.headers.get("X-Cogpit-Archived-Count")) || 0)
+        if (!pendingArchives.current.size) setArchivedCount(Number(response.headers.get("X-Cogpit-Archived-Count")) || 0)
         const etag = response.headers.get("ETag")
         validatorRef.current = etag ? { url, etag } : null
       }
@@ -465,7 +472,7 @@ export function SessionInventoryProvider({ children }: { children: ReactNode }) 
     replaceSessions(sessionsRef.current.filter((s) => s.sessionId !== sessionId), rowsKeyRef.current)
   }, [replaceSessions])
 
-  const setArchived = useCallback((sessionIds: readonly string[], archived: boolean) => {
+  const updateArchiveRows = useCallback((sessionIds: readonly string[], archived: boolean) => {
     const known = archivedIdsRef.current
     const changedIds = new Set(sessionIds.filter((id) => known.has(id) !== archived))
     if (changedIds.size === 0) return
@@ -484,6 +491,22 @@ export function SessionInventoryProvider({ children }: { children: ReactNode }) 
     const delta = archived ? changedIds.size : -changedIds.size
     setArchivedCount((count) => Math.max(0, count + delta))
   }, [replaceArchivedIds, replaceSessions])
+
+  const setArchived = useCallback((ids: readonly string[], archived: boolean) => {
+    const change = { archived }
+    const previous = archivedIdsRef.current
+    for (const id of ids) pendingArchives.current.set(id, change)
+    updateArchiveRows(ids, archived)
+    return (accepted: boolean) => {
+      const rollback = []
+      for (const id of ids) {
+        if (pendingArchives.current.get(id) !== change) continue
+        pendingArchives.current.delete(id)
+        if (!accepted && previous.has(id) !== archived) rollback.push(id)
+      }
+      if (rollback.length) updateArchiveRows(rollback, !archived)
+    }
+  }, [updateArchiveRows])
 
   const isArchived = useCallback((sessionId: string) => archivedIds.has(sessionId), [archivedIds])
 

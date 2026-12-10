@@ -140,7 +140,7 @@ function TaskForm({ task, cwd, onSave, onCancel }: {
         </label>
         <label className="flex flex-col gap-1">Account
           <select className={INPUT} value={draft.instanceId} onChange={(event) => set("instanceId", event.target.value)}>
-            <option value="default">Default</option>
+            <option value="default">CLI login</option>
             {instances.filter((instance) => instance.agent === draft.agent && !instance.retired).map((instance) => <option key={instance.id} value={instance.id}>{instance.label}</option>)}
           </select>
         </label>

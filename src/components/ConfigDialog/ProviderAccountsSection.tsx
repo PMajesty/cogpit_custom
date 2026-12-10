@@ -58,7 +58,7 @@ export function ProviderAccountsSection({ active, defaultAgent, onSignInStarted 
         {!report && active && <p role="status" className="text-xs text-muted-foreground">Loading accounts…</p>}
         {listing && <>
           <ul className="divide-y rounded-md border">
-            <li className="px-3 py-2 text-sm">Default <span className="text-xs text-muted-foreground">· Existing CLI sign-ins</span></li>
+            <li className="px-3 py-2 text-sm">CLI login <span className="text-xs text-muted-foreground">· Existing CLI sign-ins</span></li>
             {listing.instances.map((account) => (
               <li key={account.id} className="flex flex-wrap items-center gap-2 px-3 py-2">
                 <div className="min-w-0 flex-1">

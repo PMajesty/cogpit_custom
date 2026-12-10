@@ -185,28 +185,28 @@ export function TokenUsageIndicator({ agentKind = DEFAULT_AGENT_KIND, instanceId
   const accounts = useProviderAccounts(instanceId !== "default" || Boolean(canSwitch))?.listing?.instances
   const named = accounts?.filter((account) => account.agent === agentKind && !account.retired) ?? []
   const showAccounts = canSwitch && (named.length > 0 || instanceId !== "default")
-  const accountLabel = instanceId === "default" ? "Default" : accounts?.find((account) => account.id === instanceId)?.label ?? "Named account"
+  const accountLabel = instanceId === "default" ? "CLI login" : accounts?.find((account) => account.id === instanceId)?.label ?? "Account"
   const [open, setOpen] = useState(false)
   const [confirming, setConfirming] = useState<string | null>(null)
   const [resetting, setResetting] = useState(false)
   const [notice, setNotice] = useState<{ scope: string; text: string } | null>(null)
-  const [lastResetAt, setLastResetAt] = useState<number | null>(null)
-  const pendingReset = useRef<{ scope: string; id: string } | null>(null)
+  const [lastReset, setLastReset] = useState<{ scope: string; at: number } | null>(null)
+  const pendingResets = useRef(new Map<string, string>())
   const inFlight = useRef(false)
 
   const primary = available && usage ? headline(usage) : null
   if (!primary && !showAccounts) return null
 
-  const endpoint = instanceId === "default" ? source.resetEndpoint : undefined
+  const endpoint = source.resetEndpoint
   const balance = usage?.agentKind === agentKind ? usage.bankedResets : undefined
-  const scope = JSON.stringify([agentKind, balance?.accountId, balance?.creditId])
-  const awaitingBalance = lastResetAt !== null && (usage?.fetchedAt ?? 0) <= lastResetAt
+  const scope = JSON.stringify([agentKind, instanceId, balance?.accountId, balance?.creditId])
+  const awaitingBalance = lastReset?.scope === scope && (usage?.fetchedAt ?? 0) <= lastReset.at
   const canUseReset = !loading && !resetting && !awaitingBalance && (balance?.available ?? 0) > 0
 
   async function redeemReset() {
     if (!endpoint || !balance || !canUseReset || confirming !== scope || inFlight.current) return
-    const id = pendingReset.current?.scope === scope ? pendingReset.current.id : crypto.randomUUID()
-    pendingReset.current = { scope, id }
+    const id = pendingResets.current.get(scope) ?? crypto.randomUUID()
+    pendingResets.current.set(scope, id)
     inFlight.current = true
     setResetting(true)
     setNotice(null)
@@ -214,7 +214,7 @@ export function TokenUsageIndicator({ agentKind = DEFAULT_AGENT_KIND, instanceId
       const response = await authFetch(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ idempotencyKey: id, accountId: balance.accountId, creditId: balance.creditId }),
+        body: JSON.stringify({ ...(instanceId !== "default" && { instanceId }), idempotencyKey: id, accountId: balance.accountId, creditId: balance.creditId }),
       })
       const { outcome } = await response.json() as { outcome?: string }
       const accountChanged = response.status === 409
@@ -222,8 +222,8 @@ export function TokenUsageIndicator({ agentKind = DEFAULT_AGENT_KIND, instanceId
         throw new Error("Reset confirmation unavailable")
       }
 
-      pendingReset.current = null
-      setLastResetAt(Date.now())
+      pendingResets.current.delete(scope)
+      setLastReset({ scope, at: Date.now() })
       setConfirming(null)
       const message = accountChanged ? "Account changed."
         : outcome === "nothingToReset" ? "Nothing to reset."
@@ -275,7 +275,7 @@ export function TokenUsageIndicator({ agentKind = DEFAULT_AGENT_KIND, instanceId
       <PopoverContent side="left" align="end" className="flex min-w-[200px] max-w-72 flex-col gap-2 overflow-auto p-3">
         {showAccounts && (
           <div role="group" aria-label="Switch account" className="flex flex-col gap-0.5">
-            {[{ id: "default", label: "Default" }, ...named].map(({ id, label }) => (
+            {[{ id: "default", label: "CLI login" }, ...named].map(({ id, label }) => (
               <Button key={id} type="button" size="xs" variant="ghost" className="justify-between px-1.5"
                 aria-pressed={id === instanceId} disabled={resetting}
                 onClick={() => {

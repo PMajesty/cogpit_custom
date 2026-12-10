@@ -28,6 +28,16 @@ vi.mock("@/lib/auth", () => ({
 
 const mockedAuthUrl = vi.mocked(authUrl)
 
+it.each(["[!CURIOUS] ", "*Curious* · "])("highlights only the marked assistant paragraph (%s)", key => {
+  const text = `${key}Проверю **архив**.\n\nПродолжаю.\n\n> ${key}Цитата\n\n\`\`\`txt\n${key}Пример\n\`\`\``
+  const view = render(<MessageMarkdown assistant>{text}</MessageMarkdown>)
+  const note = screen.getByRole("note")
+  expect(note.textContent).toBe("CuriousПроверю архив.")
+  expect(note.querySelector("strong")?.textContent).toBe("архив")
+  view.rerender(<MessageMarkdown>{text}</MessageMarkdown>)
+  expect(screen.queryByRole("note")).toBeNull()
+})
+
 afterEach(() => __resetCapabilitiesForTest())
 
 describe("markdown file links", () => {
@@ -353,4 +363,18 @@ describe("preprocessMediaPaths", () => {
     const text = "![x](/tmp/a.png)\n/tmp/notes.md\n/tmp/archive.zip"
     expect(preprocessMediaPaths(text)).toBe(text)
   })
+})
+
+it("offers the native menu for local links, images and videos", () => {
+  const showActions = vi.fn()
+  window.cogpitFiles = { showActions }
+  try {
+    render(<MessageMarkdown>{"[Report](<C:/Тест/report 1.pdf:12>)\n\n![Photo](/tmp/photo.jpg)\n\n![Clip](/tmp/clip.mp4)\n\n[Web](https://example.com)"}</MessageMarkdown>)
+    const menus = screen.getAllByRole("button", { name: /^Действия с файлом/ })
+    expect(menus).toHaveLength(3)
+    menus.forEach(button => fireEvent.click(button))
+    expect(showActions.mock.calls).toEqual([["C:/Тест/report 1.pdf"], ["/tmp/photo.jpg"], ["/tmp/clip.mp4"]])
+  } finally {
+    delete window.cogpitFiles
+  }
 })

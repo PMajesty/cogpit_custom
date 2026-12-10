@@ -4,6 +4,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 const mocks = vi.hoisted(() => ({
   spawned: vi.fn<(kind: string) => { path: string; source: "path" | "npm" | "bundled" | "custom" } | null>(),
   claudeDir: "/home/me/.claude",
+  account: { id: "work", agent: "claude", homeDir: "/account/work", executable: "/account/claude" },
+}))
+vi.mock("../../agents/instanceConfigurations", () => ({
+  providerInstance: (id: string) => { if (id !== "work") throw new Error("Provider instance not found"); return mocks.account },
+  instanceAuthEnvironment: () => ({ HOME: "/account/work/user", CLAUDE_CONFIG_DIR: "/account/work" }),
 }))
 vi.mock("../../agents/executables", () => ({ spawnedExecutableFor: mocks.spawned }))
 vi.mock("../../config", async (importOriginal) => ({
@@ -59,8 +64,9 @@ describe("codeModeRequest", () => {
     expect(codeModeRequest("claude")).toBeNull()
   })
 
-  it("refuses a provider-account session, whose terminal would inherit the server's credentials", () => {
-    expect(codeModeRequest({ agent: "claude", sessionId: instanceSessionId("work", SESSION) })).toBeNull()
+  it("accepts a scoped account session and keeps its identity", () => {
+    expect(codeModeRequest({ agent: "claude", sessionId: instanceSessionId("work", SESSION) })).toMatchObject({ sessionId: instanceSessionId("work", SESSION) })
+    expect(codeModeRequest({ agent: "claude", sessionId: "i-work__a" })).toBeNull()
   })
 
   it("drops values the CLI would read as flags", () => {
@@ -76,6 +82,16 @@ describe("codeModeRequest", () => {
 })
 
 describe("agentCodeModeLaunch", () => {
+  it("uses the selected account's home, executable and native id while retaining scoped terminal ownership", () => {
+    vi.stubEnv("ANTHROPIC_API_KEY", "other-account-key")
+    const scopedId = instanceSessionId("work", SESSION)
+    const launch = onPlatform("darwin", () => agentCodeModeLaunch(codeModeRequest({ agent: "claude", sessionId: scopedId, resume: true })!))
+    expect(launch.command).toBe("/account/claude")
+    expect(launch.args).toEqual(["--resume", SESSION, ...SETTINGS])
+    expect(launch.env).toMatchObject({ HOME: "/account/work/user", CLAUDE_CONFIG_DIR: "/account/work", COGPIT_SESSION_ID: scopedId })
+    expect(launch.env).toMatchObject({ ANTHROPIC_API_KEY: "", ANTHROPIC_AUTH_TOKEN: "", CLAUDE_CODE_OAUTH_TOKEN: "" })
+    expect(() => agentCodeModeLaunch(codeModeRequest({ agent: "claude", sessionId: instanceSessionId("missing", SESSION) })!)).toThrow("not found")
+  })
   it("starts a new session in Code Mode with the composer's choices and Cogpit's agent environment", () => {
     const launch = onPlatform("darwin", () => agentCodeModeLaunch(codeModeRequest({
       agent: "claude",

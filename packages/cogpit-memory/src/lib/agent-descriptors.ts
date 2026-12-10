@@ -28,6 +28,7 @@ export const NATIVE_NAVIGATION_ENV = "COGPIT_CODEX_SIDEBAR"
  * point: a fourth CLI adds one row here instead of a new arm in 40 conditionals.
  */
 export interface AgentCapabilities {
+  readonly nativeAccountSwitch?: true
   readonly modelHandoff?: boolean
   /** Launch a session in a worktree managed by its CLI. */
   readonly worktrees: boolean
@@ -870,7 +871,8 @@ const codex: AgentDescriptor = {
   launchArgs: {
     permissions: (permissions) => {
       const mode = permissions?.mode || "default"
-      if (mode === "bypassPermissions") return ["--dangerously-bypass-approvals-and-sandbox"]
+      if (mode === "bypassPermissions") return ["--sandbox", "danger-full-access", "-c", 'approval_policy="on-request"', "-c", 'approvals_reviewer="auto_review"']
+      if (mode === "neverAskFullAccess") return ["--dangerously-bypass-approvals-and-sandbox"]
       if (mode === "auto") return ["--approve-for-me"]
       // `codex exec` is non-interactive, so it cannot present an approval
       // prompt. Keep execution inside a sandbox and return denied operations to
@@ -964,6 +966,7 @@ const codex: AgentDescriptor = {
     modelHandoff: true,
     skillMentions: true,
     sharing: true,
+    nativeAccountSwitch: true,
     goals: "thread-api",
     undo: true,
     redo: true,
@@ -989,7 +992,7 @@ const codex: AgentDescriptor = {
     nativeFork: false,
     // Codex derives its own thread name.
     namedSessions: false,
-    skipQuestions: false,
+    skipQuestions: true,
   },
 }
 

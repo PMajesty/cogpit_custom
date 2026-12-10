@@ -1,3 +1,5 @@
+import { accountThreadAddress, switchedAccountBinding } from "../agents/accountSwitchHistory"
+import { storeForDirName } from "../agents"
 import { createHash } from "node:crypto"
 import { initializeAllowanceRecovery, recoveryStatus, optInRecovery, cancelRecovery, reauthorizeRecovery } from "../lib/allowanceRecovery"
 import { resolveConversationTransition, transitionConversation, type TransitionInput, type TransitionResolution } from "../lib/conversationTransition"
@@ -37,6 +39,27 @@ async function context(req: IncomingMessage, res: ServerResponse, sessionId: unk
 
 export function registerSessionCommandRoutes(use: UseFn): void {
   initializeAllowanceRecovery()
+  use("/api/session-account-address", async (req, res, next) => {
+    if (req.method !== "GET") return next()
+    try {
+      const query = new URL(req.url ?? "/", "http://localhost").searchParams
+      const dirName = query.get("dirName") || ""
+      const fileName = query.get("fileName") || ""
+      const store = storeForDirName(dirName)
+      const path = store.descriptor.capabilities.nativeAccountSwitch && await store.resolveSessionFile(dirName, fileName)
+      const identity = path && await store.readIdentity(path)
+      if (!identity) throw new OrchestrationError(404, "Thread history unavailable")
+      const { sessionId } = identity
+      if (await authorizeSession(req, res, { sessionId }, "view") === null) return
+      const active = switchedAccountBinding(store.kind, sessionId)
+      let address = { dirName, fileName }
+      if (active) {
+        if (await authorizeSession(req, res, { sessionId: active.sessionId }, "view") === null) return
+        address = await accountThreadAddress(active)
+      }
+      sendJson(res, 200, address)
+    } catch (error) { sendAgentError(res, error, "Could not resolve account for this thread") }
+  })
   use("/api/session-commands", async (req, res, next) => {
     if (new URL(req.url ?? "/", "http://localhost").searchParams.get("recovery") !== "1") return next()
     if (req.method === "GET") {

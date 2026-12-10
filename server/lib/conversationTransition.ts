@@ -1,3 +1,5 @@
+import { readSessionConfig, sessionConfigKey, updateSessionConfig } from "./sessionConfigStore"
+import { accountSwitchHistory } from "../agents/accountSwitchHistory"
 import { nativeBinding } from "../agents/nativeBindings"
 import type { IncomingMessage } from "node:http"
 import { AGENT_KINDS, descriptorFor, type AgentKind } from "../../shared/session/agent-descriptors"
@@ -11,14 +13,16 @@ import { readTranscriptText } from "../agents/transcriptFile"
 import { orchestrationStore } from "../orchestration/storage"
 import { fingerprint, OrchestrationError } from "../orchestration/store"
 
-export interface TransitionInput { sessionId: string; commandId: string; expectedRevision: number; mode: "resume" | "handoff"; agent: AgentKind; instanceId?: string; targetSessionId?: string; message?: string }
+const switchingAccounts = new Set<string>()
+
+export interface TransitionInput { sessionId: string; commandId: string; expectedRevision: number; mode: "resume" | "handoff" | "switch-account"; agent: AgentKind; instanceId?: string; targetSessionId?: string; message?: string }
 export interface TransitionResolution { sessionId: string; commandId: string; targetSessionId?: string; confirmNotCreated?: boolean }
 async function authorized(req: IncomingMessage, sessionId: string) {
   const level = await accessLevelOf(req, sessionId)
   if (!level || !accessAtLeast(level, "interact")) throw new OrchestrationError(403, "Session access is required for this transition")
 }
 export async function transitionConversation(req: IncomingMessage, input: TransitionInput) {
-  if (!/^[A-Za-z0-9_-]{8,128}$/.test(input.commandId) || !AGENT_KINDS.includes(input.agent) || !Number.isSafeInteger(input.expectedRevision) || !["resume", "handoff"].includes(input.mode)) throw new OrchestrationError(400, "Choose a transition policy and a stable commandId")
+  if (!/^[A-Za-z0-9_-]{8,128}$/.test(input.commandId) || !AGENT_KINDS.includes(input.agent) || !Number.isSafeInteger(input.expectedRevision) || !["resume", "handoff", "switch-account"].includes(input.mode)) throw new OrchestrationError(400, "Choose a transition policy and a stable commandId")
   await authorized(req, input.sessionId)
   const source = await resolveSessionAgent(input.sessionId)
   const store = orchestrationStore()
@@ -26,16 +30,61 @@ export async function transitionConversation(req: IncomingMessage, input: Transi
   const sourceBinding = await nativeBinding(input.sessionId, source.kind, source.filePath)
   const conversation = store.ensureConversation(sourceBinding)
   const scope = commandScope(req)
+  // A native switch only attaches an existing thread. A retry can safely finish
+  // its reservation after a dropped connection or a host restart.
+  if (input.mode === "switch-account") {
+    const pending = store.pendingTransition(conversation.id, scope)
+    const previous = pending && store.operation(scope, `transition-${pending.id}`)
+    if (previous && pending && fingerprint({ ...input, commandId: pending.id }) === previous.fingerprint) input = { ...input, commandId: pending.id }
+  }
   const id = `transition-${input.commandId}`
   const old = store.operation(scope, id)
   if (old) {
     if (old.fingerprint !== fingerprint(input)) throw new OrchestrationError(409, "commandId was reused for a different handoff")
-    if (old.result) { await authorized(req, conversation.binding.sessionId); return old.result }
-    throw new OrchestrationError(409, "Handoff delivery is uncertain; inspect native history before resolving it")
+    if (old.result) {
+      await authorized(req, conversation.binding.sessionId)
+      if (input.mode === "switch-account" && typeof old.result === "object" && "mode" in old.result && old.result.mode === "cancelled") throw new OrchestrationError(409, "Previous switch did not finish. Retry the account switch.")
+      return old.result
+    }
+    if (input.mode !== "switch-account") throw new OrchestrationError(409, "Handoff delivery is uncertain; inspect native history before resolving it")
   }
   if (conversation.binding.sessionId !== input.sessionId) throw new OrchestrationError(409, "Open the conversation’s current session before changing providers")
   const currentRuntime = runtimeFor(source.kind, source.instanceId)
   if (currentRuntime.activity(input.sessionId).running) throw new OrchestrationError(409, "Interrupt or finish the active turn before switching providers")
+  if (input.mode === "switch-account") {
+    const targetInstance = input.instanceId
+    if (typeof targetInstance !== "string" || !targetInstance) throw new OrchestrationError(400, "Select an account for this chat")
+    const release = currentRuntime.threadControl?.releaseAccountThread
+    const target = runtimeFor(input.agent, targetInstance)
+    const open = target.threadControl?.openAccountThread
+    if (source.kind !== input.agent || !release || !open || targetInstance === native.instanceId) throw new OrchestrationError(400, "Choose another account for this agent")
+    if (currentRuntime.activity(input.sessionId).agentsRunning) throw new OrchestrationError(409, "Wait for the thread’s active agents to finish")
+    const history = await accountSwitchHistory(sourceBinding, targetInstance)
+    const targetId = history.binding.sessionId
+    await authorized(req, targetId)
+    const existing = store.findConversation(history.binding)
+    const previouslyBound = existing?.id === conversation.id
+    if (target.activity(targetId).running) throw new OrchestrationError(409, "The target thread is busy")
+    if (switchingAccounts.has(conversation.id)) throw new OrchestrationError(409, "Account switch already in progress")
+    store.beginTransition(scope, id, fingerprint(input), { input }, conversation.id, input.expectedRevision, history.binding)
+    switchingAccounts.add(conversation.id)
+    try {
+      await history.attach(previouslyBound)
+      await release(input.sessionId)
+      // Starting the target account's native connection initializes its goal database.
+      await target.threadControl!.getGoal(targetId)
+      history.syncGoal(previouslyBound)
+      const preferences = await readSessionConfig(sessionConfigKey(input.sessionId))
+      await updateSessionConfig(sessionConfigKey(targetId), () => Object.fromEntries(
+        ["model", "effort", "contextWindowTokens", "fastMode", "serviceTier", "curiousMode", "curiousModePending"].map(key => [key, preferences[key] ?? null]),
+      ))
+      await open(targetId, history.binding.filePath)
+      return store.completeTransition(scope, id, conversation.id, input.expectedRevision, history.binding, { mode: input.mode, sessionId: targetId, dirName: history.dirName, fileName: history.fileName })
+    } catch (error) {
+      store.abandonTransition(scope, id, conversation.id)
+      throw error
+    } finally { switchingAccounts.delete(conversation.id) }
+  }
   if (input.mode === "resume") {
     const targetId = input.targetSessionId || input.sessionId
     await authorized(req, targetId)
@@ -77,6 +126,9 @@ export async function resolveConversationTransition(req: IncomingMessage, resolu
   if (operation.result) return operation.result
   const input = operation.input.input as TransitionInput
   if (input.sessionId !== resolution.sessionId || store.pendingTransition(conversation.id, scope)?.id !== resolution.commandId) throw new OrchestrationError(409, "This handoff does not belong to the current conversation")
+  if (input.mode === "switch-account" && (switchingAccounts.has(conversation.id) || !resolution.confirmNotCreated || resolution.targetSessionId)) {
+    throw new OrchestrationError(409, "Retry the account switch to verify the native history before attaching it")
+  }
   if (resolution.confirmNotCreated === true && !resolution.targetSessionId) return store.abandonTransition(scope, id, conversation.id)
   const targetId = resolution.targetSessionId || String(operation.input.createdSessionId || "")
   if (!targetId) throw new OrchestrationError(400, "Supply the native session you found, or confirm that no session was created after inspecting history")

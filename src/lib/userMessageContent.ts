@@ -28,6 +28,7 @@ export const SYSTEM_TAG_NAMES = [
   "user-prompt-submit-hook",
   "fork-boilerplate",
   VOICE_MODE_TAG,
+  "cogpit-curious-mode",
 ] as const
 
 const SYSTEM_TAG_ALTERNATION = SYSTEM_TAG_NAMES.join("|")

@@ -11,6 +11,7 @@ export async function runManagedCommand(options: {
   input?: string
   windowsVerbatimArguments?: boolean
   output: (text: string) => void
+  inheritEnv?: boolean
   env?: NodeJS.ProcessEnv
 }): Promise<number | null> {
   options.signal.throwIfAborted()
@@ -18,7 +19,7 @@ export async function runManagedCommand(options: {
   const child = spawn(options.file, options.args, {
     cwd: options.cwd, windowsVerbatimArguments: options.windowsVerbatimArguments,
     stdio: [options.input === undefined ? "ignore" : "pipe", "pipe", "pipe"], detached: !windows, windowsHide: true,
-    env: { ...process.env, CI: "1", GIT_TERMINAL_PROMPT: "0", ...options.env },
+    env: { ...(options.inheritEnv === false ? {} : process.env), CI: "1", GIT_TERMINAL_PROMPT: "0", ...options.env },
   })
   if (options.input !== undefined) {
     child.stdin?.on("error", () => { /* An early CLI exit is reported by close. */ })

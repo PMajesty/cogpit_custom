@@ -188,6 +188,8 @@ export function useProjectSessionLaunch({
     clearCreateError: newSession.clearCreateError,
     createAndSend: newSession.createAndSend,
     cancelCreation: newSession.cancelCreation,
+    initialCuriousMode: newSession.initialCuriousMode,
+    setInitialCuriousMode: newSession.setInitialCuriousMode,
     initialGoal: newSession.initialGoal,
     setInitialGoal: newSession.setInitialGoal,
     worktreeEnabled: newSession.worktreeEnabled,

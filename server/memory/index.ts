@@ -3,9 +3,8 @@ import { join } from "node:path"
 import { createEmbeddingClient, MEMORY_CONFIG_FILE, parseEmbeddingConfig, type FetchLike } from "../../shared/memory/embeddings"
 import type { SourceFile } from "../../shared/memory/types"
 import { embedPending } from "../../shared/memory/vectors"
-import { parseSession } from "../../shared/session/parser"
 import { allStores } from "../agents"
-import { readTranscriptText } from "../agents/transcriptFile"
+import { readBackgroundSession } from "../agents/backgroundSession"
 import { subscribeTouchedFiles } from "../sessionCatalog/changes"
 import { catalogRow } from "../sessionCatalog/rows"
 import { stopLibrary, syncLibraryFrom } from "../library"
@@ -36,14 +35,12 @@ export async function listSourceFiles(): Promise<SourceFile[]> {
 }
 
 async function parseTranscript(file: SourceFile) {
-  let text: string
   try {
-    text = await readTranscriptText(file.path)
+    return await readBackgroundSession(file.path, file.size, file.agentKind)
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return null
     throw error
   }
-  return parseSession(text, { skipStats: true })
 }
 
 /** The title the session list shows when it was set by hand or generated; the store guesses one otherwise. */

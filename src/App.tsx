@@ -1,4 +1,7 @@
+import { useUnexpiredInteraction } from "@/hooks/useQuestionExpiry"
+import { ChatWatchdogs } from "@/components/ChatWatchdogs"
 import { ConversationComposer } from "@/components/ConversationComposer"
+import { CuriousModeButton } from "@/components/CuriousModeButton"
 import { ModelHandoffControl } from "@/components/ModelHandoffControl"
 import { ModelHandoffProvider } from "@/contexts/ModelHandoffContext"
 import { useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback, lazy, Suspense, type ReactNode } from "react"
@@ -19,7 +22,7 @@ import { TeamMembersBar } from "@/components/TeamMembersBar"
 import { ChatInput, type ChatInputHandle } from "@/components/ChatInput"
 import { InitialGoalField, InitialGoalTrigger } from "@/components/goal/InitialGoal"
 import { RecapButton } from "@/components/RecapButton"
-import { GoalProvider, GoalSection, GoalTrigger } from "@/components/goal"
+import { GoalProvider, GoalTrigger } from "@/components/goal"
 import { DelegatedRequests } from "@/components/DelegatedRequests"
 import { cn } from "@/lib/utils"
 import { ProcessPanel } from "@/components/ProcessPanel"
@@ -357,7 +360,7 @@ export default function App() {
     return () => window.removeEventListener(FOCUS_FILE_EVENT, handler)
   }, [hostFilesEnabled, openWorkspacePanel, isMobile])
 
-  const transcriptInteraction = useSessionSelector(sessionStore, selectInteraction, samePendingInteraction)
+  const transcriptInteraction = useUnexpiredInteraction(useSessionSelector(sessionStore, selectInteraction, samePendingInteraction))
 
   // The stream starts from the session the open controller already parsed, so
   // the worker does not parse it twice. After a reconnect or a failed parse,
@@ -495,6 +498,8 @@ export default function App() {
     cancelCreation,
     initialGoal,
     setInitialGoal,
+    initialCuriousMode,
+    setInitialCuriousMode,
     worktreeEnabled,
     setWorktreeEnabled,
     sessionFinalizedRef,
@@ -551,14 +556,15 @@ export default function App() {
   // composer, where the user now is, instead of disappearing.
   const [queuedFirstMessage, setQueuedFirstMessage] = useState<{ message: string; images?: Array<{ data: string; mediaType: string }>; settle: (sent: boolean) => void } | null>(null)
   const setPermissionModeFor = perms.setModeFor
-  const handleStartNewSessionWith = useCallback(async (dirName: string, cwd: string | undefined, message: string, images?: Array<{ data: string; mediaType: string }>, permissionMode?: PermissionMode, goal?: string) => {
+  const handleStartNewSessionWith = useCallback(async (dirName: string, cwd: string | undefined, message: string, images?: Array<{ data: string; mediaType: string }>, permissionMode?: PermissionMode, goal?: string, curious?: boolean) => {
     await handleStartNewSession(dirName, cwd, true)
     // Access chosen on the home is the new session's: stored only once the
     // session open behind the home is closed, so it never changes that one.
     setInitialGoal(goal ?? null)
+    setInitialCuriousMode(curious === true)
     if (permissionMode) setPermissionModeFor(agentKindForDirName(dirName), permissionMode)
     return new Promise<boolean>((settle) => setQueuedFirstMessage({ message, images, settle }))
-  }, [handleStartNewSession, setInitialGoal, setPermissionModeFor])
+  }, [handleStartNewSession, setInitialGoal, setInitialCuriousMode, setPermissionModeFor])
   const sendQueuedFirstMessage = agentChat.sendMessage
   useEffect(() => {
     if (!queuedFirstMessage || !state.pendingDirName) return
@@ -1177,20 +1183,30 @@ export default function App() {
 
   const source = state.sessionSource
   const recapControl = source && hostFilesEnabled && sessionAccess.level === "own"
-    ? <RecapButton key={source.dirName + "/" + source.fileName} dirName={source.dirName} fileName={source.fileName}
+    ? <RecapButton key={source.dirName + "/" + source.fileName} sessionId={sessionId} dirName={source.dirName} fileName={source.fileName}
         waitingForYou={pendingInteraction !== null || permReqs.requests.length > 0} /> : null
   const goalSessionId = agentCapabilities.goals ? sessionId : null
   const handoffControl = agentCapabilities.modelHandoff && sessionId
-    ? <ModelHandoffControl key={sessionId} sessionId={sessionId} canInteract={!isReadOnlySession && sessionPermissions.canInteract} /> : null
+    ? <ModelHandoffControl key={`handoff-${sessionId}`} sessionId={sessionId} canInteract={!isReadOnlySession && sessionPermissions.canInteract} /> : null
 
+  const curiousControl = isNewSession
+    ? <CuriousModeButton enabled={initialCuriousMode} onChange={setInitialCuriousMode} disabled={creatingSession} />
+    : sessionId && !isReadOnlySession && sessionPermissions.canInteract
+      ? <CuriousModeButton key={`curious-${sessionId}`} sessionId={sessionId} /> : null
   const supportsInitialGoal = isNewSession && agentCapabilities.goals === "thread-api"
   const goalTrigger = supportsInitialGoal ? (
     <InitialGoalTrigger goal={initialGoal} onChange={setInitialGoal} disabled={creatingSession} />
   ) : goalSessionId && <GoalTrigger />
   const { instanceId } = splitInstanceDirName(source?.dirName ?? state.pendingDirName)
-  const accountPicker = isNewSession && pendingAccountChange && (
-    <AgentAccountPicker kind={currentAgentKind} instanceId={instanceId} onChange={pendingAccountChange} disabled={creatingSession} />
+  const changeChatAccount = isNewSession ? pendingAccountChange
+    : agentCapabilities.nativeAccountSwitch && canHandoff && sessionPermissions.send ? handleAccountHandoff : undefined
+  const accountPicker = changeChatAccount && (
+    <AgentAccountPicker kind={currentAgentKind} instanceId={instanceId} onChange={changeChatAccount} disabled={creatingSession}
+      label={isNewSession ? "Agent account" : "Account for this chat"} />
   )
+
+  const watchdogControl = sessionId && !isNewSession && !isReadOnlySession && sessionPermissions.send
+    ? <ChatWatchdogs key={`watchdog-${sessionId}`} sessionId={sessionId} /> : null
 
   const buildChatInputSettings = (includeGoal: boolean) => (
     <ChatInputSettings
@@ -1229,8 +1245,8 @@ export default function App() {
       onMcpAuth={mcpEnabled ? handleMcpAuth : undefined}
       permissionMode={perms.config.mode}
       onPermissionModeChange={perms.setMode}
-      mobileExtra={includeGoal ? <>{accountPicker}{goalTrigger}{handoffControl}{recapControl}</> : undefined}
-      trailingExtra={includeGoal ? <>{accountPicker}{goalTrigger}{handoffControl}{recapControl}</> : undefined}
+      mobileExtra={includeGoal ? <>{accountPicker}{goalTrigger}{curiousControl}{handoffControl}{watchdogControl}{recapControl}</> : undefined}
+      trailingExtra={includeGoal ? <>{accountPicker}{goalTrigger}{curiousControl}{handoffControl}{watchdogControl}{recapControl}</> : undefined}
     />
   )
   const chatInputSettingsNode = buildChatInputSettings(true)
@@ -1239,7 +1255,6 @@ export default function App() {
   const composer = (
     <div className={cn("shrink-0", isMobile && "bg-background")}>
       <DelegatedRequests sessionId={isReadOnlySession ? null : sessionId} />
-      <GoalSection />
       {supportsInitialGoal && initialGoal !== null && (
         <InitialGoalField goal={initialGoal} onChange={setInitialGoal} disabled={creatingSession} />
       )}
@@ -1257,6 +1272,7 @@ export default function App() {
 
   const composerWithQueue = (
     <ConversationComposer
+      isCompacting={isCompacting}
       sessionId={sessionId}
       readOnly={isReadOnlySession || !sessionPermissions.send}
       onOpen={actions.handleDashboardSelect}

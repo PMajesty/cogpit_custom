@@ -1,3 +1,4 @@
+import { useUnexpiredInteraction } from "@/hooks/useQuestionExpiry"
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { AppProvider, type AppContextValue } from "@/contexts/AppContext"
 import { OpenSessionProvider, type SessionControls } from "@/contexts/SessionContext"
@@ -131,11 +132,11 @@ export function ShareScopedProviders({ info, children }: ShareScopedProvidersPro
   // shape without it ever reaching `/api/undo-state`.
   const undoRedo = useUndoRedo(sessionStore, state.sessionSource, loadSession, false)
 
-  const pendingInteraction = useSessionSelector(
+  const pendingInteraction = useUnexpiredInteraction(useSessionSelector(
     sessionStore,
     (open) => open ? detectPendingInteraction(open) : null,
     samePendingInteraction,
-  )
+  ))
 
   const handleToggleExpandAll = useCallback(() => {
     dispatch({ type: "TOGGLE_EXPAND_ALL" })

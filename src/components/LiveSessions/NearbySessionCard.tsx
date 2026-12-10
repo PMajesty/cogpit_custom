@@ -1,3 +1,4 @@
+import { ChatStatusBadges } from "../ChatModeBadges"
 import { useCallback, useLayoutEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react"
 import { flushSync } from "react-dom"
 import { sessionHeadline, isUntitledSession } from "./sessionListView"
@@ -116,6 +117,7 @@ export function NearbySessionCard({ defer, observe, session, customName, onSelec
         <span className={cn("min-w-0 flex-1 line-clamp-2 wrap-anywhere text-sm leading-snug", isUntitledSession(session, customName) ? "text-muted-foreground" : "font-medium text-foreground")}>
           {sessionHeadline(session, customName)}
         </span>
+        <ChatStatusBadges sessionId={session.sessionId} />
         <span className="inline-flex min-w-[50px] items-center justify-end gap-1 whitespace-nowrap text-[11px] text-muted-foreground before:size-1.5 before:rounded-full before:bg-muted-foreground/40">Idle</span>
       </button>}
     </div>

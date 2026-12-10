@@ -20,11 +20,17 @@
   through the agent's CLI. Each profile keeps its own login, settings and
   history. The profile's sign-in status refreshes when you open Settings or
   use Check sign-in. Cogpit remembers your last account choice for each agent
-  and machine in this app, including an explicit switch back to Default.
+  and machine in this app, including an explicit switch back to the CLI login.
   New chats reuse that choice. Existing chats keep their own accounts.
+  Every account has the same supported features. The historical `default`
+  identifier addresses the existing CLI login; it is not a privileged account.
+  Automatic handoff, model restoration and notifications follow the chat's
+  owning account. Code Mode and config-backup recovery also use that account's
+  executable and home.
   Click the desktop Codex usage meter to pick an account. In an open chat the
-  meter opens the handoff dialog with that account selected for confirmation.
-  A successful handoff also remembers the selected account for future chats.
+  meter switches an idle Codex thread directly, keeping its full native history.
+  The chat composer also shows its account picker. A successful switch remembers
+  the selected account for future chats. Other existing chats keep their account.
 - **Devices.** One Cogpit can switch between other machines that run Cogpit,
   from the device menu, ⌃⌘1–9 (Ctrl+Alt+1–9) or a two-finger sideways swipe. Machines already
   opened stay loaded, so switching back finds them as they were. Each session
@@ -42,15 +48,23 @@ Crew workers appear under the chat that started them. The Crew panel names its
 lead chat, and each worker has a Reports to link to its parent, including when
 filters hide that parent. Agent status summary is an agent-maintained snapshot
 of a crew's work; it names its owner and update time and does not control execution.
-Managed crew chats on the default account support automatic model handoff with
+Managed chats on every account support automatic model handoff with
 independent settings and restoration; switching a worker does not switch its parent.
+A first handoff asks the temporary model to finish the current segment and checks.
+A repeat within five minutes of the last confirmed handoff in that chat asks it
+to finish and verify the whole current subtask, using commentary for intermediate
+progress. The repeat window survives ordinary turns and receipt recovery, expires
+after five minutes without a confirmed handoff, and does not change model restoration.
 Restore only reverts captured file changes; edits inside dynamic scripts may
 remain. Paths and errors wrap or scroll within the restore confirmation.
+The Curious button in the chat composer toggles an ongoing exploration preference for that chat. It works alongside a Goal and does not start a turn.
 Automatic goal-continuation prompts are hidden; goal changes appear as expandable
 session events without internal tags. Compaction has a persistent composer
 indicator, and supported context-window overrides have their own picker.
-Tool work stays folded until opened;
-the latest answer and unanswered questions remain visible. Native screenshot
+Work after a reader's mid-turn follow-up starts expanded, and the reader can
+collapse each section independently. The agent's written updates, answers, and pending questions
+stay visible. In a written answer, Enter submits and Shift+Enter adds a line.
+Native screenshot
 attachments, including images sent during a running turn, use lazy previews
 and open their originals on click.
 Cogpit sends a "Ready for your input" notification after a final reply when the

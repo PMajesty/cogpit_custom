@@ -255,21 +255,21 @@ export function ThreadGoalProvider({
     const isPaused = goal.status === "paused"
     const isComplete = goal.status === "complete"
     section = (
-      <section className={GOAL_PANEL_CLASS} aria-label={`${agentName} goal`}>
+      <section className={expanded ? "w-full" : GOAL_PANEL_CLASS} aria-label={`${agentName} goal`}>
         <div className="flex min-w-0 items-center gap-1">
-          <button type="button" className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-1.5 py-1.5 text-left text-sm hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+          <button type="button" className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-1.5 py-1 text-left text-xs hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
             aria-expanded={expanded} aria-controls={fieldId + "-details"} onClick={() => setExpanded(!expanded)}
             title={expanded ? "Hide goal details" : "Show goal details"}>
             <Flag className="size-4 shrink-0 text-info" aria-hidden />
             <span className="min-w-0 truncate">{expanded ? "Goal details" : goal.objective}</span>
             <ChevronDown className={expanded ? "size-3 shrink-0 rotate-180" : "size-3 shrink-0"} aria-hidden />
           </button>
-          <Badge variant={statusVariant(goal.status)}>{statusLabel(goal.status)}</Badge>
-          {!isComplete && <Button type="button" variant="ghost" size="sm" disabled={saving}
+          {goal.status !== "active" && <Badge variant={statusVariant(goal.status)}>{statusLabel(goal.status)}</Badge>}
+          {!isComplete && <Button type="button" variant="ghost" size="icon-xs" title={isPaused ? "Resume goal" : "Pause goal"} disabled={saving}
             aria-label={isPaused ? "Resume goal" : "Pause goal"} onClick={() => void updateStatus(isPaused ? "active" : "paused")}>
-            {isPaused ? <Play /> : <Pause />}{isPaused ? "Resume" : "Pause"}
+            {isPaused ? <Play /> : <Pause />}
           </Button>}
-          <Button type="button" variant="ghost" size="icon-sm" onClick={beginEditing} disabled={saving} aria-label="Edit goal" title="Edit goal">
+          <Button type="button" variant="ghost" size="icon-xs" onClick={beginEditing} disabled={saving} aria-label="Edit goal" title="Edit goal">
             <Pencil />
           </Button>
         </div>

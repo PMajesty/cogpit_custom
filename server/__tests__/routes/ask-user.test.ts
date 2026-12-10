@@ -188,13 +188,13 @@ describe("POST /api/ask-user-answer", () => {
   })
 
   it("refuses a skip the agent cannot take, and one of an unknown kind", async () => {
-    const codex = fakeRuntime("codex")
-    const notSkippable = await post(registryOf({ codex }, "codex"), { sessionId: "session-abc", toolUseId: "tu-5", answers: [], unanswered: "skipped" })
+    const copilot = fakeRuntime("copilot")
+    const notSkippable = await post(registryOf({ copilot }, "copilot"), { sessionId: "session-abc", toolUseId: "tu-5", answers: [], unanswered: "skipped" })
     const unknown = await post(registryOf({}), { sessionId: "session-abc", toolUseId: "tu-6", answers: [], unanswered: "dismissed" })
 
     expect(notSkippable.res._getStatus()).toBe(400)
     expect(unknown.res._getStatus()).toBe(400)
-    expect(codex.answerQuestion).not.toHaveBeenCalled()
+    expect(copilot.answerQuestion).not.toHaveBeenCalled()
   })
 
   it("delivers an answer the agent reads as its next message, with the transcript it resolved", async () => {

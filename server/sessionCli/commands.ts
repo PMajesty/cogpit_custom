@@ -48,6 +48,7 @@ import { answerHints, CLI_NAME } from "./hints"
 import { EXIT, json, parseArgs, UsageError, type CliInvocation, type CliOutput, type ParsedArgs } from "./args"
 import { SLACK_USAGE, slackCommand } from "./slack"
 import { VIEW_USAGE, viewCommand } from "./views"
+import { listWatchdogs, updateWatchdogs } from "../lib/chatWatchdogs"
 import { recordTelemetry } from "../telemetry"
 
 export { EXIT, type CliInvocation, type CliOutput } from "./args"
@@ -85,6 +86,9 @@ Start and drive other agent sessions through Cogpit. Output is JSON unless noted
         --questions says who answers what it asks: you (agent, the default) or
         the user in Cogpit (user, the default with --device); wait keeps
         waiting while the user has it.
+  watchdog add MINUTES MESSAGE | watchdog list | watchdog remove ID
+        Manage recurring instructions in your own chat. A reminder joins the active turn
+        when supported. Other busy chats receive it when ready.
   send ID MESSAGE [--command-id ID] [--steer|--queue|--interrupt] [--wait] [--timeout SECS]
         Agent messages to a local Codex chat join the active turn by default.
         --queue waits for the next turn. Reuse --command-id on retries. --steer joins
@@ -923,6 +927,15 @@ const COMMANDS: Record<string, (inv: CliInvocation, rest: string[]) => Promise<C
   interrupt: interruptCommand,
   stop: stopCommand,
   children: childrenCommand,
+  watchdog: async (inv, [action, ...args]) => {
+    const id = inv.callerSessionId
+    if (!id || !inv.req) throw new UsageError("Run watchdog inside a Cogpit chat")
+    await requireSessionAccess(inv, id, action !== "list")
+    if (action === "list" && !args.length) return json(listWatchdogs(inv.req, id))
+    if (action === "add" && args.length >= 2) return json(await updateWatchdogs(inv.req, id, { action, minutes: Number(args[0]), message: args.slice(1).join(" ") }, inv.invocationId))
+    if (action === "remove" && args.length === 1) return json(await updateWatchdogs(inv.req, id, { action, id: args[0] }))
+    throw new UsageError("Use watchdog add MINUTES MESSAGE, watchdog list or watchdog remove ID")
+  },
   board: boardCommand,
   chat: chatCommand,
   slack: slackCommand,

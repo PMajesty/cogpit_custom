@@ -10,11 +10,13 @@ import { registerViewRoutes } from "./routes/views"
 import { registerLibraryRoutes } from "./routes/library"
 import { registerAgentRuntimeRoutes } from "./routes/agent-runtime"
 import { registerCodexUsageResetRoutes } from "./routes/codex-usage-reset"
+import { registerCuriousModeRoutes } from "./routes/curious-mode"
 import { registerModelHandoffRoutes } from "./routes/model-handoff"
 import { registerCopilotHistoryRoutes } from "./routes/copilot-history"
 import { registerSessionManageRoutes } from "./routes/session-manage"
 import { registerSessionNewRoutes } from "./routes/session-new"
 import { registerSessionSendRoutes } from "./routes/session-send"
+import { registerChatWatchdogs } from "./routes/chat-watchdogs"
 import { registerSessionCommandRoutes } from "./routes/session-commands"
 import { registerCodexThreadRoutes, NATIVE_NAVIGATION_ROUTES } from "./routes/codex-threads"
 import { registerConfigBrowserRoutes } from "./routes/config-browser"
@@ -128,6 +130,7 @@ export const API_ROUTE_REGISTRY = [
   apiRoute("projects", registerProjectRoutes),
   ...NATIVE_NAVIGATION_ROUTES.map(({ id, register }) => apiRoute(id, register)),
   apiRoute("session-send", registerSessionSendRoutes),
+  apiRoute("chat-watchdogs", registerChatWatchdogs),
   apiRoute("session-commands", registerSessionCommandRoutes),
   apiRoute("session-new", registerSessionNewRoutes),
   apiRoute("folders", registerFolderRoutes),
@@ -186,6 +189,7 @@ export const API_ROUTE_REGISTRY = [
   apiRoute("codex-threads", registerCodexThreadRoutes),
   apiRoute("agent-runtime", registerAgentRuntimeRoutes),
   apiRoute("codex-usage-reset", registerCodexUsageResetRoutes),
+  apiRoute("curious-mode", registerCuriousModeRoutes),
   apiRoute("model-handoff", registerModelHandoffRoutes),
   apiRoute("provider-updates", registerProviderUpdateRoutes),
   apiRoute("agent-executable", registerAgentExecutableRoutes),

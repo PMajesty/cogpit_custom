@@ -120,6 +120,7 @@ export async function readActiveSessionRow(c: TopLevelSessionInfo, query: Active
       projectShortName: shortName,
       fileName: c.fileName,
       sessionId,
+      ...(descriptor.capabilities.nativeAccountSwitch && meta.sessionId && meta.sessionId !== sessionId && { threadSessionId: meta.sessionId }),
       slug: meta.slug,
       name: meta.name,
       aiTitle: meta.aiTitle,

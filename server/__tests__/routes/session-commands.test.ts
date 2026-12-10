@@ -3,7 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { collectRoutes, createMockReqRes, getRouteHandler } from "../http-fixtures"
 import { descriptorFor } from "../../../shared/session/agent-descriptors"
 import { __resetEditionForTest } from "../../edition"
-import { closeCommandDispatcher, commandDispatcher } from "../../lib/durableSend"
+import { closeCommandDispatcher, commandDispatcher, ensureQueueConversation } from "../../lib/durableSend"
+import type { AgentRuntime } from "../../agents/runtimeTypes"
 import type { DispatcherLease } from "../../orchestration/store"
 import { registerSessionCommandRoutes } from "../../routes/session-commands"
 
@@ -43,6 +44,15 @@ async function get(query: string, headers: Record<string, string> = {}) {
 }
 
 describe("GET /api/session-commands", () => {
+  it("keeps a lookup or delivery to a missing account thread from claiming its native id", () => {
+    const store = commandDispatcher().store
+    const thread = { hostId: "local", agent: "codex" as const, instanceId: "second", sessionId: "second/missing", nativeSessionId: "missing" }
+    const runtime = { descriptor: descriptorFor("codex"), hasSession: vi.fn(() => false) } as unknown as AgentRuntime
+    expect(() => ensureQueueConversation(store, thread, runtime)).toThrow("no native history")
+    expect(store.findConversation(thread)).toBeNull()
+    vi.mocked(runtime.hasSession).mockReturnValue(true)
+    expect(ensureQueueConversation(store, thread, runtime).binding).toEqual(thread)
+  })
   it("returns only commands that are still open, plus the ones asked for by id", async () => {
     const { store } = commandDispatcher()
     complete("finished-1")

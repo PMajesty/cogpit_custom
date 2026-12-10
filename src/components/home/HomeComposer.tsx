@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react"
 import { ArrowUp, FolderOpen, LoaderCircle, MessageSquarePlus } from "lucide-react"
+import { CuriousModeButton } from "@/components/CuriousModeButton"
 import { InitialGoalField, InitialGoalTrigger } from "@/components/goal/InitialGoal"
 import { ChatInputSettings } from "@/components/ChatInput/ChatInputSettings"
 import { ImageDropOverlay, ImageNotice, ImageThumbnails } from "@/components/ChatInput/ImageAttachments"
@@ -50,7 +51,7 @@ export interface HomeStart {
    * dropped images, as its first turn, with the access chosen on the home if
    * any. Resolves whether it was sent.
    */
-  onStart: (dirName: string, cwd: string | undefined, message: string, images?: Array<{ data: string; mediaType: string }>, permissionMode?: PermissionMode, goal?: string) => Promise<boolean>
+  onStart: (dirName: string, cwd: string | undefined, message: string, images?: Array<{ data: string; mediaType: string }>, permissionMode?: PermissionMode, goal?: string, curious?: boolean) => Promise<boolean>
 }
 
 /** What a getting-started guide above the composer can show and offer. */
@@ -80,6 +81,7 @@ export function HomeComposer({
   guide?: (controls: HomeGuideControls) => ReactNode
   examples?: readonly string[]
 }) {
+  const [curious, setCurious] = useState(false)
   const [goal, setGoal] = useState<string | null>(null)
   const [picked, setPicked] = useState<HomeProject | null>(null)
   const [text, setText] = useState("")
@@ -110,6 +112,7 @@ export function HomeComposer({
   const goalSupported = capabilitiesFor(agentKind).goals === "thread-api"
   const firstMessage = message || (goalSupported ? goal?.trim() ?? "" : "")
   const goalTooLong = goalSupported && goal !== null && goalObjectiveLength(goal) > GOAL_OBJECTIVE_LIMIT
+  const curiousControl = <CuriousModeButton enabled={curious} onChange={setCurious} disabled={starting} />
   const goalTrigger = goalSupported && <InitialGoalTrigger goal={goal} onChange={setGoal} disabled={starting} />
   const skills = useSkillAutocomplete(Boolean(capabilitiesFor(agentKind).skillMentions), project?.cwd, instanceId, text, setText, fieldRef)
   const agentInstalled = isAgentInstalled(useAgentAvailability(), agentKind)
@@ -139,12 +142,13 @@ export function HomeComposer({
     setStarting(true)
     setStartError(null)
     try {
-      const sent = await start.onStart(instanceDirName(instanceId, nativeDirName), project.cwd, firstMessage, images.length > 0 ? images.map(({ data, mediaType }) => ({ data, mediaType })) : undefined, accessDraft[agentKind], goalSupported ? goal?.trim() || undefined : undefined)
+      const sent = await start.onStart(instanceDirName(instanceId, nativeDirName), project.cwd, firstMessage, images.length > 0 ? images.map(({ data, mediaType }) => ({ data, mediaType })) : undefined, accessDraft[agentKind], goalSupported ? goal?.trim() || undefined : undefined, ...(curious ? [true] as const : [] as const))
       if (!sent) {
         setStartError("Could not start the chat. Your draft is still here.")
         return
       }
       setGoal(null)
+      setCurious(false)
       setText("")
       clearImages()
     } catch (error) {
@@ -268,8 +272,8 @@ export function HomeComposer({
               <AgentAccountPicker kind={agentKind} instanceId={instanceId} onChange={chooseAccount} disabled={starting} />
             )}
             <ChatInputSettings
-              mobileExtra={goalTrigger}
-              trailingExtra={goalTrigger}
+              mobileExtra={<>{goalTrigger}{curiousControl}</>}
+              trailingExtra={<>{goalTrigger}{curiousControl}</>}
               mobile={mobile}
               isNewSession
               agentKind={agentKind}

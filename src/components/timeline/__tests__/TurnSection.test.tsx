@@ -165,26 +165,41 @@ describe("TurnSection work disclosure", () => {
     }
   })
 
-  it("keeps each follow-up ahead of its own work while commentary streams", () => {
+  it("opens each reader follow-up and remembers manual folds as the turn streams and settles", () => {
     const steered: Turn = { ...turn, contentBlocks: [
       { kind: "text", text: ["Initial progress"], commentary: true },
       { kind: "queued_prompt", content: "Check the VM", timestamp: "2026-08-19T12:05:00Z" },
       { kind: "text", text: ["Checking the window"], commentary: true },
+      { kind: "thinking", blocks: [{ type: "thinking", thinking: "Inspecting details", signature: "" }] },
     ] }
     const { rerender } = render(<TurnSection turn={steered} index={0} turnKey="turn" isLast />, { wrapper })
     const prompt = screen.getByText("Check the VM")
     const work = screen.getByRole("button", { name: /working for/i })
     expect(prompt.compareDocumentPosition(work) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(screen.queryByText("Checking the window")).toBeNull()
-    fireEvent.click(work)
+    expect(work).toHaveAttribute("aria-expanded", "true")
     expect(screen.getByText("Checking the window")).toBeVisible()
-    expect(screen.queryByText("Initial progress")).toBeNull()
+    expect(screen.getByText("Initial progress")).toBeVisible()
     fireEvent.click(work)
-    rerender(<TurnSection turn={{ ...steered, contentBlocks: [
-      ...steered.contentBlocks, { kind: "text", text: ["The VM closed"] },
+    const second: Turn = { ...steered, contentBlocks: [
+      ...steered.contentBlocks,
+      { kind: "queued_prompt", content: "Check storage too", timestamp: "2026-08-19T12:06:00Z" },
+      { kind: "text", text: ["Checking storage"], commentary: true },
+      { kind: "thinking", blocks: [{ type: "thinking", thinking: "Inspecting details", signature: "" }] },
+    ] }
+    rerender(<TurnSection turn={second} index={0} turnKey="turn" isLast />)
+    expect(screen.getByText("Check the VM")).toBeVisible()
+    expect(screen.getByText("Check storage too")).toBeVisible()
+    expect(screen.getByText("Checking the window")).toBeVisible()
+    expect(screen.getByText("Checking storage")).toBeVisible()
+    mocks.status = "completed"
+    rerender(<TurnSection turn={{ ...second, contentBlocks: [
+      ...second.contentBlocks,
+      { kind: "text", text: ["The VM closed"], timestamp: "2026-08-19T12:06:12Z" },
     ] }} index={0} turnKey="turn" isLast />)
+    expect(screen.getByRole("button", { name: /worked for/i })).toHaveAttribute("aria-expanded", "true")
+    expect(screen.getByText("Checking storage")).toBeVisible()
     expect(screen.getByText("The VM closed")).toBeVisible()
-    expect(screen.queryByText("Checking the window")).toBeNull()
+    expect(screen.getByText("Checking the window")).toBeVisible()
   })
 
   it("keeps the latest answer visible without automatically expanding tool history", () => {
@@ -195,7 +210,7 @@ describe("TurnSection work disclosure", () => {
       "false",
     )
     expect(screen.getByText("Final response")).toBeInTheDocument()
-    expect(screen.queryByText("Streaming response")).not.toBeInTheDocument()
+    expect(screen.getByText("Streaming response")).toBeVisible()
   })
 
   it("keeps a turn-ending unanswered prompt visible after the turn settles", () => {
@@ -242,7 +257,7 @@ describe("TurnSection work disclosure", () => {
       "aria-expanded",
       "false",
     )
-    expect(screen.queryByText("Streaming response")).not.toBeInTheDocument()
+    expect(screen.getByText("Streaming response")).toBeVisible()
     expect(screen.queryByText("AskUserQuestion")).not.toBeInTheDocument()
     expect(screen.getByText("Final response")).toBeInTheDocument()
   })

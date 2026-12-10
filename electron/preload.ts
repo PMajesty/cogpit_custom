@@ -18,3 +18,7 @@ contextBridge.exposeInMainWorld("electronUpdater", {
 contextBridge.exposeInMainWorld("electronPerformance", {
   getSnapshot: () => ipcRenderer.invoke("performance:get-snapshot"),
 })
+
+contextBridge.exposeInMainWorld("cogpitFiles", {
+  showActions: (path: string) => ipcRenderer.send("file:show-actions", path),
+})

@@ -1,3 +1,4 @@
+import { ChatStatusBadges } from "../ChatModeBadges"
 import { memo, useState, type MouseEventHandler, type ReactNode } from "react"
 import {
   Archive,
@@ -140,7 +141,7 @@ export const SessionCard = memo(function SessionCard({
   const archivedLabel = archivedReasonLabel(s.archivedReason)
   const archiveAction = isArchived
     ? onUnarchiveSession && { label: "Restore from archive", icon: ArchiveRestore, run: () => onUnarchiveSession(s) }
-    : onArchiveSession && !isRunning && { label: "Archive session", icon: Archive, run: () => onArchiveSession(s) }
+    : onArchiveSession && (!isRunning || s.switchedAccount) && { label: "Archive session", icon: Archive, run: () => onArchiveSession(s) }
   const PinIcon = pinned ? PinOff : Pin
   const pinLabel = pinned ? "Unpin chat" : "Pin chat"
   const canPin = Boolean(onTogglePin) && !isArchived
@@ -150,13 +151,14 @@ export const SessionCard = memo(function SessionCard({
   const hasTeamToggle = Boolean(teammateCount) && Boolean(onToggleTeammates)
   const hasPullRequests = Boolean(s.matchedPullRequestNumber) || Boolean(s.pullRequests?.length)
   const hasFooter = canResume || hasTeamToggle || hasPullRequests
-  const isCompact = compact && !hasFooter
-  const waiting = waitingForInput || isDeferred
+  const isCompact = compact
+  const waiting = waitingForInput || s.waitingForInput || isDeferred
+  const inputLabel = s.waitingForInput ? "Input requested" : "Waiting for input"
   const working = isRunning && !waiting
 
   const statusBoard = useStatusLinkBoard(s.sessionId)
   // The hover actions take the bottom corner unless a crew or a status line ends the card there.
-  const corner = isCompact && !crew ? "inset-y-0" : crew || (statusBoard && !hasFooter) ? "top-1.5" : "bottom-1.5"
+  const corner = isCompact || statusBoard || hasFooter || crew ? "top-1" : "bottom-1.5"
 
   const { onHoverStart, onHoverEnd } = useHoverPrefetch(
     onPrefetchSession && !isActiveSession
@@ -178,7 +180,7 @@ export const SessionCard = memo(function SessionCard({
       className={cn(
         "group relative flex flex-col rounded-lg transition-colors",
         !compact && "motion-list-item list-row-lazy",
-        isCompact && !lineage && !crew && "list-row-lazy [--list-row-size:2rem]",
+        isCompact && !lineage && !crew && !hasFooter && !statusBoard && "list-row-lazy [--list-row-size:2rem]",
         isActiveSession ? "bg-accent md:shadow-[inset_2px_0_var(--info)]" : "hover:bg-accent/60",
         isArchived && "opacity-60 hover:opacity-100 focus-within:opacity-100",
         lineage && "ml-2 border-l border-sidebar-foreground/15",
@@ -243,6 +245,7 @@ export const SessionCard = memo(function SessionCard({
               />
             )}
           </span>}
+          {!isArchived && <ChatStatusBadges sessionId={s.sessionId} />}
           <span
             className={cn(
               "min-w-0 flex-1 text-sm leading-snug",
@@ -253,11 +256,20 @@ export const SessionCard = memo(function SessionCard({
           >
             {headline}
           </span>
+          {(!isCompact || canResume) && (
+            <span
+              data-crew-activity={crewIsAhead || undefined}
+              className={cn("ml-auto shrink-0 text-[11px] tabular-nums text-muted-foreground",
+                crewIsAhead && isRecentlyActive({ ...s, lastActivityAt: crew.activityAt }) && "text-success")}
+            >
+              {crewIsAhead ? `crew active ${formatRelativeTime(crew.activityAt)}` : formatRelativeTime(s.lastActivityAt || s.lastModified)}
+            </span>
+          )}
           {isCompact && !waiting && !working && <span className="sr-only" aria-label="Idle">Idle</span>}
           {isCompact && (waiting || working) && (
             <span className={cn("flex shrink-0 justify-end", canPin && (archiveAction || canKill) && "min-w-[50px]")}>
               <span
-                aria-label={waiting ? "Waiting for input" : "Working"}
+                aria-label={waiting ? inputLabel : "Working"}
                 className={cn(
                   "inline-flex items-center gap-1 whitespace-nowrap text-[11px]",
                   hasActions && "group-hover:opacity-0 group-has-[[data-row-action]:focus-visible]:opacity-0",
@@ -265,12 +277,12 @@ export const SessionCard = memo(function SessionCard({
                 )}
               >
                 <span className={cn("size-1.5 rounded-full", waiting ? "bg-warning" : "bg-success")} />
-                {waiting ? "Waiting" : "Working"}
+                {s.waitingForInput ? inputLabel : waiting ? "Waiting" : "Working"}
               </span>
             </span>
           )}
         </span>
-        {!isCompact && <span className="flex flex-wrap items-center gap-x-2 gap-y-1 pl-3.5 text-[11px] text-muted-foreground">
+        {!isCompact && <span className="flex flex-wrap items-center empty:hidden gap-x-2 gap-y-1 pl-3.5 text-[11px] text-muted-foreground">
           {projectEyebrow && (
             <span data-session-project className="flex min-w-0 items-center gap-1">
               <ProjectFavicon
@@ -281,15 +293,15 @@ export const SessionCard = memo(function SessionCard({
               <span className="truncate">{projectEyebrow}</span>
             </span>
           )}
-          {isLive && !isDeferred && statusLabel && (
+          {(s.waitingForInput || (isLive && !isDeferred && statusLabel)) && (
             <span
               data-session-live-state
-              className={cn("truncate", isNativeIdle ? "text-success" : getStatusColor(s.agentStatus, s.agentTerminalReason))}
+              className={cn("truncate", s.waitingForInput ? "text-warning" : isNativeIdle ? "text-success" : getStatusColor(s.agentStatus, s.agentTerminalReason))}
             >
-              {statusLabel}
+              {s.waitingForInput ? inputLabel : statusLabel}
             </span>
           )}
-          {isDeferred && (
+          {isDeferred && !canResume && (
             <Badge variant="outline" className="border-warning/30 bg-warning/10 text-warning">
               deferred
             </Badge>
@@ -313,79 +325,76 @@ export const SessionCard = memo(function SessionCard({
               Archived
             </span>
           )}
-          {crewIsAhead ? (
-            <span
-              data-crew-activity
-              className={cn("ml-auto tabular-nums", isRecentlyActive({ ...s, lastActivityAt: crew.activityAt }) && "text-success")}
-            >
-              crew active {formatRelativeTime(crew.activityAt)}
-            </span>
-          ) : (
-            <span className="ml-auto tabular-nums">
-              {formatRelativeTime(s.lastActivityAt || s.lastModified)}
-            </span>
-          )}
         </span>}
       </Tooltip.Trigger>
 
-      {statusBoard && (!isCompact || crew) && <SessionStatusLine board={statusBoard} />}
+      {(statusBoard || hasFooter || crew) && (
+        <div className="flex flex-wrap items-center gap-x-2 px-2.5 pb-1 pl-6">
+          {statusBoard && <SessionStatusLine board={statusBoard} />}
+          {isCompact && statusBoard && !hasFooter && !crew && (waiting || working) && (
+            <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground">
+              {formatRelativeTime(s.lastActivityAt || s.lastModified)}
+            </span>
+          )}
 
-      {hasFooter && (
-        <div className="flex flex-wrap items-center gap-1.5 px-2.5 pb-2 pl-6">
-          {s.matchedPullRequestNumber ? (
-            <Badge variant="outline" className="px-1">
-              Matched #{s.matchedPullRequestNumber}
-            </Badge>
-          ) : (
-            <PullRequestChips pullRequests={s.pullRequests} max={2} compact />
+          {hasFooter && (
+            <div className="flex max-w-full flex-wrap items-center gap-1">
+              {s.matchedPullRequestNumber ? (
+                <Badge variant="outline" className="px-1">
+                  Matched #{s.matchedPullRequestNumber}
+                </Badge>
+              ) : (
+                <PullRequestChips pullRequests={s.pullRequests} max={2} compact />
+              )}
+              {hasTeamToggle && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="xs"
+                  onClick={() => onToggleTeammates?.(s.sessionId)}
+                  aria-expanded={!teammatesCollapsed}
+                  aria-label={teammatesCollapsed ? `Show ${teammateCount} team agents` : `Hide ${teammateCount} team agents`}
+                >
+                  <Users data-icon="inline-start" />
+                  {teammateCount}
+                  <ChevronRight
+                    data-icon="inline-end"
+                    className={cn("transition-transform duration-150", !teammatesCollapsed && "rotate-90")}
+                  />
+                </Button>
+              )}
+              {canResume && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  onClick={handleResume}
+                  disabled={resuming}
+                  className="text-warning"
+                  title="Resume to evaluate deferred permission"
+                  aria-label="Resume to evaluate"
+                >
+                  <Play data-icon="inline-start" />
+                  Resume
+                </Button>
+              )}
+            </div>
           )}
-          {hasTeamToggle && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="xs"
-              onClick={() => onToggleTeammates?.(s.sessionId)}
-              aria-expanded={!teammatesCollapsed}
-              aria-label={teammatesCollapsed ? `Show ${teammateCount} team agents` : `Hide ${teammateCount} team agents`}
-            >
-              <Users data-icon="inline-start" />
-              {teammateCount}
-              <ChevronRight
-                data-icon="inline-end"
-                className={cn("transition-transform duration-150", !teammatesCollapsed && "rotate-90")}
-              />
-            </Button>
-          )}
-          {canResume && (
-            <Button
-              type="button"
-              variant="outline"
-              size="xs"
-              onClick={handleResume}
-              disabled={resuming}
-              className="text-warning"
-              title="Resume to evaluate deferred permission"
-              aria-label="Resume to evaluate"
-            >
-              <Play data-icon="inline-start" />
-              Resume
-            </Button>
+
+          {crew && (
+            <CrewFold
+              host={s}
+              members={crew.members}
+              counts={crew.counts}
+              statusOf={crew.statusOf}
+              open={crew.open}
+              onToggle={crew.onToggle}
+              sessionNames={sessionNames}
+              activeSessionKey={activeSessionKey}
+              onSelectSession={onSelectSession}
+            />
           )}
         </div>
-      )}
-
-      {crew && (
-        <CrewFold
-          host={s}
-          members={crew.members}
-          counts={crew.counts}
-          statusOf={crew.statusOf}
-          open={crew.open}
-          onToggle={crew.onToggle}
-          sessionNames={sessionNames}
-          activeSessionKey={activeSessionKey}
-          onSelectSession={onSelectSession}
-        />
       )}
 
       {hasActions && (
@@ -423,7 +432,7 @@ export const SessionCard = memo(function SessionCard({
         onRename={onRenameSession ? (name) => onRenameSession(s.sessionId, name) : undefined}
         onArchive={onArchiveSession && !isArchived ? () => onArchiveSession(s) : undefined}
         onUnarchive={onUnarchiveSession && isArchived ? () => onUnarchiveSession(s) : undefined}
-        archiveDisabled={isRunning}
+        archiveDisabled={isRunning && !s.switchedAccount}
       >
         {card}
       </SessionContextMenu>

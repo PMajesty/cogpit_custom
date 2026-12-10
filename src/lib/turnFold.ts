@@ -22,6 +22,7 @@ export interface FoldPlan {
  * visible cause. A `notice` is the CLI telling the reader something happened.
  */
 const PINNED_KINDS: ReadonlySet<TurnContentBlock["kind"]> = new Set([
+  "text",
   "queued_prompt",
   "agent_message",
   "plan_mode",
@@ -56,10 +57,14 @@ const CONTINUATION_KINDS: ReadonlySet<TurnContentBlock["kind"]> = new Set([
 /**
  * Sessions the turn started are part of the story, not its process: the
  * reader follows a crew by who was started and who reported back, so a
- * start stays in view when the rest of the work folds away.
+ * start stays in view when the rest of the work folds away. A question result
+ * can also be the only transcript entry containing a reply typed in chat.
  */
 function holdsStandaloneCall(block: TurnContentBlock): boolean {
-  return block.kind === "tool_calls" && block.toolCalls.some(call => call.userUpdate || startsCrewSession(call))
+  return block.kind === "tool_calls" && block.toolCalls.some(call =>
+    call.userUpdate || startsCrewSession(call) ||
+    (call.unansweredQuestions && Object.values(call.unansweredQuestions).includes("replied_in_chat")),
+  )
 }
 
 function holdsUnansweredPrompt(block: TurnContentBlock): boolean {
@@ -127,20 +132,15 @@ export function planTurnFold(
 ): FoldPlan {
   if (blocks.length === 0) return EMPTY_PLAN
 
-  // Without work there is nothing to fold: a run of text blocks is one long
-  // answer, not commentary wrapped around tool calls.
-  const hasCommentary = blocks.some(block => block.kind === "text" && block.commentary)
-  if (!hasCommentary && !blocks.some(block => WORK_KINDS.has(block.kind))) return EMPTY_PLAN
-
-  const terminalTextIndex = finalTextIndex(blocks)
-  if (phase === "settled" && terminalTextIndex === -1 && !hasCommentary) return EMPTY_PLAN
+  if (!blocks.some(block => WORK_KINDS.has(block.kind))) return EMPTY_PLAN
+  if (phase === "settled" && !blocks.some(block => block.kind === "text")) return EMPTY_PLAN
 
   const openPromptIndex = findOpenPromptIndex(blocks, openQuestionId)
   const foldedIndices: number[] = []
   let hiddenToolCalls = 0
 
   for (let i = 0; i < blocks.length; i++) {
-    if ((phase === "settled" && i === terminalTextIndex) || i === openPromptIndex) continue
+    if (i === openPromptIndex) continue
     const block = blocks[i]
     if (PINNED_KINDS.has(block.kind) || holdsStandaloneCall(block)) continue
 

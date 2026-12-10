@@ -56,6 +56,7 @@ interface SessionSnapshot extends TrackedSessionSnapshot {
   cwd: string | null
   /** Short project name for the notification title. */
   projectName: string
+  questionText?: string
   /** The id the runtime tracks turns by. */
   threadId: string | null
   /** For a session another session started: what it is called, and its crew's root. */
@@ -112,6 +113,8 @@ async function sweep(): Promise<void> {
 
   const notifiable = snapshots.map(withPendingInput)
   for (const alert of tracker.alerts(notifiable)) {
+    if (alert.reason === "turnComplete" && process.env[NATIVE_NAVIGATION_ENV] === "1" &&
+        descriptorFor(alert.session.agentKind).capabilities.goals === "thread-api") continue
     if (alert.reason === "userReady") {
       void notifyUserReady(alert.session).catch((err: unknown) => console.error("[sessionMonitor] Completion notification failed:", err))
       continue
@@ -119,7 +122,7 @@ async function sweep(): Promise<void> {
     deliverNotification(
       {
         title: await titleFor(alert.session),
-        body: alert.reason === "permission" ? "Needs your answer or approval" : "Turn completed",
+        body: alert.body ?? (alert.reason === "permission" ? alert.session.questionText || "Needs your answer or approval" : "Turn completed"),
         nav: { sessionId: alert.session.urlId, dirName: alert.session.dirName },
         ...(alert.reason === "permission" ? { foregroundToast: true } : {}),
       },
@@ -155,13 +158,15 @@ async function notifyUserReady(session: SessionSnapshot): Promise<void> {
 export function withPendingInput(session: SessionSnapshot): SessionSnapshot {
   const id = session.threadId
   if (!id) return session
+  if (session.sessionId !== id) session = { ...session, sessionId: id }
   const runtime = runtimeFor(session.agentKind, session.instanceId)
+  const questions = runtime.listPendingQuestions(id)
   const requests = [
     ...runtime.listPendingApprovals(id).map(request => `approval:${request.requestId}`),
-    ...runtime.listPendingQuestions(id).map(request => `question:${request.toolUseId}`),
+    ...questions.map(request => `question:${request.toolUseId}`),
     ...(runtime.listPendingPlans?.(id) ?? []).map(request => `plan:${request.requestId}`),
   ]
-  if (requests.length) return { ...session, sessionId: id, status: "deferred", pendingRequestId: JSON.stringify(requests.sort()) }
+  if (requests.length) return { ...session, status: "deferred", questionText: questions.at(-1)?.questions?.[0]?.question?.slice(0, 240), pendingRequestId: JSON.stringify(requests.sort()) }
   if (session.status === "deferred" && descriptorFor(session.agentKind).capabilities.goals === "thread-api" && process.env[NATIVE_NAVIGATION_ENV] === "1") {
     return { ...session, status: session.isActiveTurn ? "processing" : "idle" }
   }
@@ -236,7 +241,8 @@ export async function loadSnapshot(candidate: Candidate): Promise<SessionSnapsho
       agentKind: candidate.agentKind,
       instanceId: candidate.instanceId,
       cwd: meta.cwd ?? null,
-      projectName,
+      projectName: meta.customTitle || meta.aiTitle || projectName,
+      attentionMessages: meta.attentionMessages,
       threadId,
       status: status.status,
       ...(process.env[NATIVE_NAVIGATION_ENV] === "1" && !status.terminalReason && meta.userCompletion && { userCompletion: meta.userCompletion }),

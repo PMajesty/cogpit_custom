@@ -9,7 +9,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("electron", () => ({
   app: { setAppUserModelId() {}, setToastActivatorCLSID() {}, requestSingleInstanceLock: () => true, whenReady: mocks.ready, once: vi.fn(), on: mocks.on, quit: mocks.quit, relaunch: mocks.relaunch, getPath: () => "" },
   BrowserWindow: class { on() {} setAppDetails() {} isDestroyed() { return false } loadURL = mocks.windowLoad },
-  Menu: { setApplicationMenu() {}, buildFromTemplate() {} }, ipcMain: { handle() {} },
+  Menu: { setApplicationMenu() {}, buildFromTemplate() {} }, ipcMain: { handle() {}, on() {} },
   dialog: { showMessageBox: mocks.show }, utilityProcess: { fork: mocks.fork },
 }))
 vi.mock("../notifications", () => ({ ATTENTION_WINDOW_EVENTS: [], handleWorkerNotification() {}, registerWindowsToastClicks: () => () => {}, startAttentionReporting: () => () => {} }))

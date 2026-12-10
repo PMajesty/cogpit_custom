@@ -28,6 +28,7 @@ export const NATIVE_NAVIGATION_ENV = "COGPIT_CODEX_SIDEBAR"
  * point: a fourth CLI adds one row here instead of a new arm in 40 conditionals.
  */
 export interface AgentCapabilities {
+  readonly nativeAccountSwitch?: true
   readonly modelHandoff?: boolean
   /** Launch a session in a worktree managed by its CLI. */
   readonly worktrees: boolean
@@ -965,6 +966,7 @@ const codex: AgentDescriptor = {
     modelHandoff: true,
     skillMentions: true,
     sharing: true,
+    nativeAccountSwitch: true,
     goals: "thread-api",
     undo: true,
     redo: true,
@@ -990,7 +992,7 @@ const codex: AgentDescriptor = {
     nativeFork: false,
     // Codex derives its own thread name.
     namedSessions: false,
-    skipQuestions: false,
+    skipQuestions: true,
   },
 }
 

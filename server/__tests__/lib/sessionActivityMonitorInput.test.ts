@@ -15,8 +15,8 @@ const snapshot: Parameters<typeof withPendingInput>[0] = {
 beforeEach(() => { pending.approvals.mockReset().mockReturnValue([]); pending.questions.mockReset().mockReturnValue([]); pending.plans.mockReset().mockReturnValue([]) })
 
 it("announces actual pending input even when the transcript still says processing", () => {
-  pending.questions.mockReturnValue([{ sessionId: "native", toolUseId: "question-1", askedAt: 1, questions: [] }])
-  expect(withPendingInput(snapshot)).toMatchObject({ sessionId: "native", status: "deferred", pendingRequestId: '["question:question-1"]' })
+  pending.questions.mockReturnValue([{ sessionId: "native", toolUseId: "question-1", askedAt: 1, questions: [{ question: "Which design?", multiSelect: false, options: [] }] }])
+  expect(withPendingInput(snapshot)).toMatchObject({ sessionId: "native", status: "deferred", questionText: "Which design?", pendingRequestId: '["question:question-1"]' })
   expect(withPendingInput({ ...snapshot, status: "completed" }).status).toBe("deferred")
 })
 

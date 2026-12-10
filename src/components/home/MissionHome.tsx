@@ -83,8 +83,9 @@ export function MissionHome({ onOpenSession, onPrefetchSession, onBrowseProjects
   const permissionsOf = useListedPermissions()
   const [query, setQuery] = useState("")
   const searchRef = useRef<HTMLInputElement>(null)
-  const nativeSidebar = useNativeSidebarSnapshot()
-  const sessions = useMemo(() => nativeSidebar ? nativeSidebarSessions(inventory.sessions, nativeSidebar, false, true) : inventory.sessions.filter((session) => !session.archived), [inventory.sessions, nativeSidebar])
+  const sidebarData = useNativeSidebarSnapshot()
+  const nativeSidebar = sidebarData?.projectsEnabled === false ? null : sidebarData
+  const sessions = useMemo(() => sidebarData ? nativeSidebarSessions(inventory.sessions, sidebarData, false, true) : inventory.sessions.filter((session) => !session.archived), [inventory.sessions, sidebarData])
   const byId = useMemo(() => new Map(sessions.map((session) => [session.sessionId, session])), [sessions])
   const pending = useMemo<CrewPendingInput>(() => ({
     awaitingPermission: input.awaitingPermission,

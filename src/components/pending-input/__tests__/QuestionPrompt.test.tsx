@@ -105,8 +105,10 @@ describe("QuestionPrompt", () => {
     expect(screen.getByRole("button", { name: "Commit" })).toBeVisible()
     await user.click(screen.getByRole("button", { name: "Write your own answer" }))
     expect(screen.getByRole("textbox", { name: "Custom answer" })).toHaveValue("Open the diff first")
-    await user.click(screen.getByRole("button", { name: "Send answer" }))
-    expect(onAnswer).toHaveBeenCalledWith("tool-1", { [request.questions[0].question]: "Open the diff first" })
+    await user.keyboard("{End}{Shift>}{Enter}{/Shift}Then check the tests")
+    expect(onAnswer).not.toHaveBeenCalled()
+    await user.keyboard("{Enter}")
+    expect(onAnswer).toHaveBeenCalledExactlyOnceWith("tool-1", { [request.questions[0].question]: "Open the diff first\nThen check the tests" })
   })
 
   it("omits the custom answer option for a choices-only question", () => {

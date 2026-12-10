@@ -1,6 +1,7 @@
+import { configureDesktopStartup } from "./desktopStartup.ts"
 import { app, BrowserWindow, dialog, ipcMain, Menu, shell, utilityProcess } from "electron"
 import { execFileSync } from "node:child_process"
-import { existsSync, readFileSync } from "node:fs"
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { initUpdater } from "./updater.ts"
 import { appMenuTemplate } from "./appMenu.ts"
@@ -22,6 +23,17 @@ import { openStartupLog, recordServerEvent, type StartupLog } from "./startupLog
 import { bundledCoreBinary } from "./bundledCore.ts"
 import { trackWindowTopEdge } from "./windowFrame.ts"
 
+import { showFileActions } from "./fileActions.ts"
+
+ipcMain.on("file:show-actions", (event, path: unknown) => {
+  const win = mainWindow
+  if (!win || event.sender !== win.webContents || event.senderFrame !== win.webContents.mainFrame) return
+  if (!appOrigin || new URL(event.senderFrame.url).origin !== appOrigin) return
+  showFileActions(win, path)
+})
+
+configureDesktopStartup()
+
 // Windows routes toasts through this ID; it must match the electron-builder
 // appId or notifications are silently dropped.
 if (process.platform === "win32") {
@@ -33,6 +45,7 @@ if (process.platform === "win32") {
 /** The production renderer build, served by the local server. */
 const STATIC_DIR = join(__dirname, "../renderer")
 
+let notificationSoundEnabled = true
 let mainWindow: BrowserWindow | null = null
 let serverProcess: Electron.UtilityProcess | null = null
 /** Known once the server is listening; until then windows show the loading page. */
@@ -182,7 +195,7 @@ function startServerWorker(userDataDir: string, isDev: boolean, log: StartupLog)
     if (isRevealNotificationMessage(msg)) {
       void revealSession(msg.nav, mainWindow)
     } else {
-      handleWorkerNotification(msg, mainWindow, (reply) => serverProcess?.postMessage(reply))
+      handleWorkerNotification(msg, mainWindow, (reply) => serverProcess?.postMessage(reply), notificationSoundEnabled)
     }
   })
 
@@ -241,7 +254,19 @@ async function startApp(): Promise<void> {
     }
     return
   }
+  const muteFile = join(profile, "agent-notifications-muted")
+  notificationSoundEnabled = !existsSync(muteFile)
   Menu.setApplicationMenu(Menu.buildFromTemplate(appMenuTemplate(process.platform, {
+    notificationSound: {
+      enabled: notificationSoundEnabled,
+      setEnabled(enabled) {
+        notificationSoundEnabled = enabled
+        try {
+          if (enabled) rmSync(muteFile, { force: true })
+          else writeFileSync(muteFile, "")
+        } catch (err) { console.error("[main] Could not save notification sound preference:", err) }
+      },
+    },
     openExternal: (url) => void shell.openExternal(url),
     openKeyboardShortcuts,
   })))

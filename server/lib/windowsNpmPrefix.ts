@@ -5,6 +5,10 @@ import { dirname, join, win32 } from "node:path"
  * different global npm on PATH can legitimately use a different prefix. */
 export function windowsNpmPrefix(shim: string, binName: string, packageName: string): string | undefined {
   if (!packageName || !/\.(?:cmd|bat)$/i.test(shim)) return
+  if (process.env.COGPIT_VERIFIED_UPDATE_ADAPTER && process.env.COGPIT_VERIFIED_UPDATE_SHIM &&
+      win32.relative(shim, process.env.COGPIT_VERIFIED_UPDATE_ADAPTER) === "") {
+    shim = process.env.COGPIT_VERIFIED_UPDATE_SHIM
+  }
   const packageDir = `node_modules/${packageName}/`.toLowerCase()
   try {
     if (statSync(shim).size > 64 * 1024) return

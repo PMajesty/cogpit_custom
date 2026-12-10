@@ -1,36 +1,50 @@
-import { useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { History, RefreshCw } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
+import { readError } from "@/lib/httpJson"
 import { jsonFetch } from "@/lib/auth"
+import { cn } from "@/lib/utils"
+import { recapColor, trackRecap, useRecapActive } from "@/lib/chatModeStatus"
+import { useDeviceScopedKey } from "@/contexts/DevicePaneContext"
 import { recapPeriods, type RecapMinutes } from "../../shared/contracts/activityRecap"
 
 interface Recap { text: string; partial?: boolean; asOf: string }
 interface PeriodState { recap?: Recap; error?: string; loading: boolean }
 
-export function RecapButton({ dirName, fileName, waitingForYou = false }: { dirName: string; fileName: string; waitingForYou?: boolean }) {
+export function RecapButton({ dirName, fileName, sessionId, waitingForYou = false }: { dirName: string; fileName: string; sessionId?: string | null; waitingForYou?: boolean }) {
+  const [open, setOpen] = useState(false)
+  const key = useDeviceScopedKey(sessionId ?? fileName)
+  const active = useRecapActive(key)
+  useEffect(() => { if (open) return trackRecap(key) }, [key, open])
   const [minutes, setMinutes] = useState<RecapMinutes | null>(null)
   const [records, setRecords] = useState<Partial<Record<RecapMinutes, PeriodState>>>({})
   const pending = useRef(new Set<RecapMinutes>())
   const { recap, error, loading } = minutes === null ? {} : records[minutes] ?? {}
 
   async function load(period: RecapMinutes, refresh = false) {
-    if (pending.current.has(period) || (!refresh && records[period])) return
+    if (pending.current.has(period) || (!refresh && records[period]?.recap && !records[period]?.error)) return
     pending.current.add(period)
+    const finished = trackRecap(key)
     setRecords(old => ({ ...old, [period]: { recap: old[period]?.recap, loading: true } }))
     try {
       const response = await jsonFetch("/api/session-recap", { dirName, fileName, periodMinutes: period })
-      if (!response.ok) throw new Error()
+      if (!response.ok) {
+        const error = await readError(response, "Couldn’t get a recap. Try again.")
+        setRecords(old => ({ ...old, [period]: { recap: old[period]?.recap, error, loading: false } }))
+        return
+      }
       const { text, partial } = await response.json()
       const asOf = new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })
       setRecords(old => ({ ...old, [period]: { recap: { text, partial, asOf }, loading: false } }))
     } catch {
       setRecords(old => ({ ...old, [period]: { recap: old[period]?.recap, error: "Couldn’t get a recap. Try again.", loading: false } }))
-    } finally { pending.current.delete(period) }
+    } finally { pending.current.delete(period); finished() }
   }
-  return <Popover>
-    <PopoverTrigger render={<Button type="button" variant="ghost" size="xs" />} aria-label="Catch me up" title="Catch me up · uses your CLI allowance">
-      <History /><span className="composer-setting-label hidden xl:inline">Catch me up</span>
+  return <Popover open={open} onOpenChange={setOpen}>
+    <PopoverTrigger render={<Button type="button" variant="ghost" size="icon-xs"
+      className={cn(active ? [recapColor, "bg-cyan-500/15 hover:bg-cyan-500/25 hover:text-cyan-700 dark:hover:text-cyan-300"] : "text-muted-foreground")} />} aria-label="Catch me up" title="Catch me up · uses your CLI allowance">
+      <History aria-hidden="true" />
     </PopoverTrigger>
     <PopoverContent side="top" className="w-80 max-w-[90vw] space-y-3 p-3 text-sm">
       <div className="flex items-baseline justify-between"><strong>Catch me up</strong>

@@ -1,6 +1,6 @@
 // @vitest-environment node
-import { describe, expect, it, vi } from "vitest"
-import { CodexHandoff, HANDOFF_MODEL, REFUSAL_INSTRUCTION, refusalPrefix, withRefusalInstruction, handoffModelChanges, type HandoffReceipt } from "../../agents/codexHandoff"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { CodexHandoff, HANDOFF_MODEL, HANDOFF_PROMPT, EXTENDED_HANDOFF_PROMPT, HANDOFF_REPEAT_WINDOW_MS, REFUSAL_INSTRUCTION, refusalPrefix, withRefusalInstruction, handoffModelChanges, type HandoffReceipt } from "../../agents/codexHandoff"
 
 function fixture() {
   let active: string | undefined = "first"
@@ -42,6 +42,123 @@ describe("refusal marker contract", () => {
     expect(refusalPrefix(" \nTASK_REFUSED. Declined")).toBe("match")
     expect(refusalPrefix("TASK_REFUSED")).toBe("pending")
     expect(refusalPrefix("TASK_REFUSED", true)).toBe("match")
+  })
+})
+
+describe("repeat handoff instructions", () => {
+  const start = Date.parse("2026-12-08T16:34:00Z")
+  beforeEach(() => { vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(start) })
+  afterEach(() => vi.useRealTimers())
+
+  function nextTurn(f: ReturnType<typeof fixture>, id: string, previous = "first") {
+    f.complete(previous)
+    f.setActive(id)
+    f.controller.observe({ method: "turn/started", params: { threadId: "thread", turn: { id } } })
+  }
+  function lastPrompt(f: ReturnType<typeof fixture>) {
+    const sent = f.calls.findLast(c => c.method === "turn/steer" || c.method === "turn/start")!
+    return (sent.params.input as Array<{ text: string }>)[0].text
+  }
+  const wrapped = (prompt: string) => `<agent-message from="Cogpit automatic model handoff">${prompt}</agent-message>`
+
+  it("keeps the first instruction unchanged and persists its confirmed time", async () => {
+    const f = fixture()
+    f.delta("TASK_REFUSED.")
+    await f.controller.settled("thread")
+    expect(lastPrompt(f)).toBe(wrapped(HANDOFF_PROMPT))
+    expect(f.persist.mock.calls.at(-1)![1]).toMatchObject({ lastHandoffAt: new Date(start).toISOString(), extendedPrompt: false })
+    expect(EXTENDED_HANDOFF_PROMPT).not.toMatch(/\b(ask|wait|user)\b/i)
+  })
+
+  it.each([false, true])("extends a quick repeat on a %s idle source", async idle => {
+    const f = fixture()
+    f.delta("TASK_REFUSED.")
+    await f.controller.settled("thread")
+    vi.setSystemTime(start + 60_000)
+    nextTurn(f, "repeat")
+    // An ordinary primary-model turn resets the retry guard, but not the time window.
+    nextTurn(f, "repeat-after-ordinary", "repeat")
+    if (idle) f.complete("repeat-after-ordinary")
+    f.delta("TASK_REFUSED.", "repeat-message", "thread", "repeat-after-ordinary")
+    await f.controller.settled("thread")
+    expect(lastPrompt(f)).toBe(wrapped(EXTENDED_HANDOFF_PROMPT))
+    expect(f.controller.preference("thread")?.model).toBe("primary")
+    f.complete(idle ? "second" : "repeat-after-ordinary")
+    expect(f.controller.status("thread").phase).toBe("ready")
+    if (idle) expect(f.calls.at(-2)).toMatchObject({ method: "thread/settings/update", params: { model: "primary" } })
+  })
+
+  it.each([-1, 0, HANDOFF_REPEAT_WINDOW_MS - 1, HANDOFF_REPEAT_WINDOW_MS, HANDOFF_REPEAT_WINDOW_MS + 1])("uses the five-minute boundary and handles clock changes (%i ms)", async elapsed => {
+    const f = fixture()
+    await f.controller.request("thread", "first")
+    vi.setSystemTime(start + elapsed)
+    nextTurn(f, "repeat")
+    await f.controller.request("thread", "repeat")
+    expect(lastPrompt(f)).toBe(wrapped(elapsed >= 0 && elapsed < HANDOFF_REPEAT_WINDOW_MS ? EXTENDED_HANDOFF_PROMPT : HANDOFF_PROMPT))
+  })
+
+  it("measures the next repeat from the most recent confirmed handoff", async () => {
+    const f = fixture()
+    await f.controller.request("thread", "first")
+    for (const [minute, previous, id] of [[4, "first", "second"], [8, "second", "third"]] as const) {
+      vi.setSystemTime(start + minute * 60_000)
+      nextTurn(f, id, previous)
+      await f.controller.request("thread", id)
+      expect(lastPrompt(f)).toBe(wrapped(EXTENDED_HANDOFF_PROMPT))
+    }
+  })
+
+  it("does not extend another chat's first handoff", async () => {
+    const f = fixture()
+    await f.controller.request("thread", "first")
+    f.controller.attach("other", { model: "other-primary" })
+    f.controller.installed("other")
+    await f.controller.request("other", "first")
+    expect(lastPrompt(f)).toBe(wrapped(HANDOFF_PROMPT))
+    expect(f.calls.at(-1)?.params.threadId).toBe("other")
+  })
+
+  it("retains the repeat window across receipt recovery", async () => {
+    const f = fixture()
+    await f.controller.request("thread", "first")
+    f.complete()
+    const receipt = structuredClone(f.persist.mock.calls.at(-1)![1])
+    const cold = fixture()
+    await cold.controller.recover("thread", receipt)
+    cold.controller.installed("thread")
+    vi.setSystemTime(start + 60_000)
+    nextTurn(cold, "repeat")
+    await cold.controller.request("thread", "repeat")
+    expect(lastPrompt(cold)).toBe(wrapped(EXTENDED_HANDOFF_PROMPT))
+  })
+
+  it.each([undefined, "not-a-date"])("accepts legacy or invalid timing receipts (%s)", async lastHandoffAt => {
+    const f = fixture()
+    await f.controller.recover("thread", { sourceTurnId: "old", sourceItemId: "old-message", preferred: { model: "primary" }, phase: "ready", lastHandoffAt })
+    await f.controller.request("thread", "first")
+    expect(lastPrompt(f)).toBe(wrapped(HANDOFF_PROMPT))
+  })
+
+  it("does not count a rejected handoff as a confirmed switch", async () => {
+    const f = fixture()
+    f.call.mockRejectedValueOnce(new Error("unavailable"))
+    await f.controller.request("thread", "first")
+    expect(f.persist.mock.calls.at(-1)![1].lastHandoffAt).toBeUndefined()
+    await f.controller.retryRestore("thread")
+    nextTurn(f, "retry")
+    await f.controller.request("thread", "retry")
+    expect(lastPrompt(f)).toBe(wrapped(HANDOFF_PROMPT))
+  })
+
+  it("does not renew the time window for duplicate refusal events", async () => {
+    const f = fixture()
+    f.delta("TASK_REFUSED.")
+    await f.controller.settled("thread")
+    vi.setSystemTime(start + 60_000)
+    f.delta("TASK_REFUSED.", "duplicate")
+    await f.controller.settled("thread")
+    expect(f.calls.filter(c => c.method === "turn/steer")).toHaveLength(1)
+    expect(f.persist.mock.calls.at(-1)![1].lastHandoffAt).toBe(new Date(start).toISOString())
   })
 })
 

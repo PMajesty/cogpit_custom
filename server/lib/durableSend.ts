@@ -170,6 +170,14 @@ interface CommandTarget {
   dispatcher?: CommandDispatcher
 }
 
+export function ensureQueueConversation(store: OrchestrationStore, binding: NativeBinding, runtime: AgentRuntime) {
+  if (!binding.filePath && runtime.descriptor?.capabilities.nativeAccountSwitch &&
+      !store.findConversation(binding) && !runtime.hasSession(binding.sessionId)) {
+    throw new OrchestrationError(404, "This account has no native history or active session for this thread")
+  }
+  return store.ensureConversation(binding)
+}
+
 async function commandConversation(options: CommandTarget, extra: Record<string, unknown>, executionGrant?: GrantRef) {
   const { sessionId, request, req } = options
   const resolved = options.runtime ? { kind: options.runtime.kind, instanceId: options.runtime.instanceId, filePath: request.filePath } : await resolveSessionAgent(sessionId)
@@ -182,7 +190,7 @@ async function commandConversation(options: CommandTarget, extra: Record<string,
     if (level === null || !accessAtLeast(level, "interact")) throw new OrchestrationError(403, "Session access is required before queueing a message")
   }
   const binding = options.binding ?? await nativeBinding(sessionId, resolved.kind, resolved.filePath, request.cwd)
-  const conversation = dispatcher.store.ensureConversation(binding)
+  const conversation = ensureQueueConversation(dispatcher.store, binding, runtime)
   if (conversation.binding.sessionId !== sessionId) throw new OrchestrationError(409, "This conversation moved to another native session; open its current binding")
   if (executionGrant) attachCommandAuthority(scope, conversation.id, runtime, undefined, true, dispatcher)
   else attachCommandAuthority(scope, conversation.id, runtime, req, false, dispatcher)

@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react"
 import { useDisclosureKey, useTimelineDraft, useTimelineState } from "./disclosure"
-import { Check, Send } from "lucide-react"
+import { Check, ChevronDown, MessageCircleQuestion, Send } from "lucide-react"
 import type { ToolCall } from "../../../shared/session/types"
 import { submitUserQuestionAnswers } from "@/lib/askUserApi"
 import { conversationStateFor } from "@/lib/conversationState"
@@ -10,7 +10,7 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/Spinner"
 import { Field, FieldLabel, FieldLegend, FieldSet } from "@/components/ui/field"
-import { Textarea } from "@/components/ui/textarea"
+import { AnswerTextarea } from "@/components/pending-input/AnswerTextarea"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 
 export interface AskUserQuestion {
@@ -64,6 +64,7 @@ export function QuestionOptionBody({
 
 type AnswerDelivery = {
   status: "sending" | "accepted" | "sent" | "failed"
+  skipped?: boolean
   commandId: string
   contents: string
   error?: string
@@ -87,6 +88,7 @@ export function AskUserAnswerForm({
   ))
   const [custom, setCustom] = useTimelineDraft<Record<string, { open: boolean; text: string }>>(useDisclosureKey(`answers:${toolCall.id}:custom`), () => ({}))
   const [delivery, setDelivery] = useTimelineState<AnswerDelivery | null>(useDisclosureKey(`answers:${toolCall.id}:delivery`), null)
+  const [collapsed, setCollapsed] = useTimelineState(useDisclosureKey(`answers:${toolCall.id}:collapsed`), false)
   const sending = useRef(false)
   const { chat: { sendMessage } } = useSessionChatContext()
 
@@ -119,7 +121,7 @@ export function AskUserAnswerForm({
     const response = skip ? [] : Object.fromEntries(questions.map(({ question }) => [question, answerFor(question)]))
     const contents = JSON.stringify([skip, response])
     const commandId = delivery?.contents === contents ? delivery.commandId : crypto.randomUUID()
-    const attempt = { commandId, contents }
+    const attempt = { commandId, contents, skipped: skip }
     sending.current = true
     setDelivery({ ...attempt, status: "sending" })
     try {
@@ -157,7 +159,21 @@ export function AskUserAnswerForm({
       className="flex flex-col gap-3"
       aria-busy={submitting || undefined}
     >
-      {questions.map((question, questionIndex) => {
+      <div className="flex min-w-0 items-center gap-2">
+        <Button type="button" variant="ghost" size="sm" className="min-w-0 flex-1 justify-start px-1 text-left"
+          aria-expanded={!collapsed} onClick={() => setCollapsed(!collapsed)}>
+          <MessageCircleQuestion className="size-4 shrink-0 text-muted-foreground" />
+          <span className="truncate">{questions.length === 1 ? "Question from the agent" : `${questions.length} questions from the agent`}</span>
+          <ChevronDown className={cn("size-3.5 shrink-0", collapsed && "-rotate-90")} />
+        </Button>
+        {canSkip && !submitted && (
+          <Button type="button" variant="outline" size="sm" disabled={submitting}
+            onClick={() => { void deliver(true) }} title="Continue without answering">
+            Skip
+          </Button>
+        )}
+      </div>
+      {!collapsed && questions.map((question, questionIndex) => {
         const isMultipleChoice = Boolean(question.options?.length)
         const canWrite = isMultipleChoice && question.allowFreeform !== false && (toolCall.asyncQuestion || canSkip || question.allowFreeform)
         const customAnswer = custom[question.question]
@@ -230,8 +246,9 @@ export function AskUserAnswerForm({
                 >
                   Answer
                 </FieldLabel>
-                <Textarea
+                <AnswerTextarea
                   id={answerInputId}
+                  onEnter={() => void deliver(false)}
                   autoFocus={writing}
                   value={writing ? customAnswer?.text ?? "" : answers[question.question] ?? ""}
                   onChange={(event) => {
@@ -255,9 +272,9 @@ export function AskUserAnswerForm({
         )
       })}
       {delivery?.error && <p role="alert" className="text-xs text-destructive">{delivery.error}</p>}
-      <div className="flex items-center justify-end gap-2 border-t border-border pt-3">
+      {(!collapsed || submitted) && <div className="flex items-center justify-end gap-2 border-t border-border pt-3">
         {submitted ? <p role="status" className="flex items-center gap-1.5 text-xs text-muted-foreground">
-          <Check className="size-3.5 text-success" />{delivery.status === "accepted" ? "Answer accepted" : "Answer sent"}
+          <Check className="size-3.5 text-success" />{delivery.skipped ? (delivery.status === "accepted" ? "Skip requested" : "Skipped") : delivery.status === "accepted" ? "Answer accepted" : "Answer sent"}
         </p> : <Button
           type="submit"
           size="sm"
@@ -266,20 +283,7 @@ export function AskUserAnswerForm({
           {submitting ? <Spinner className="size-3.5" /> : <Send className="size-3.5" />}
           {submitting ? "Sending answer…" : delivery?.status === "failed" ? "Try again" : "Send answer"}
         </Button>}
-        {canSkip && !submitted && (
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="-order-1"
-            disabled={submitting}
-            onClick={() => { void deliver(true) }}
-            title="Let the agent continue without an answer"
-          >
-            Skip
-          </Button>
-        )}
-      </div>
+      </div>}
     </form>
   )
 }

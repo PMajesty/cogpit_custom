@@ -1,3 +1,4 @@
+import type { UsageResetResult } from "./codexUsageReset"
 import { isSessionStarting, finishSessionStartup } from "./runtimeTypes"
 import { beforeFirstTurn } from "./startup"
 import { fork, type ChildProcess } from "node:child_process"
@@ -19,6 +20,10 @@ import { orchestrationStore } from "../orchestration/storage"
 import { pluginSkillContext } from "../plugins/skillContext"
 import type { CodexAsyncQuestion } from "./codexQuestions"
 import type { ThreadGoalResponse } from "./codexAppServerProtocol"
+import type { ModelHandoffStatus } from "../../shared/contracts/modelHandoff"
+import { HANDOFF_PROMPT, HANDOFF_MODEL } from "./codexHandoff"
+import { deliverNotification } from "../lib/notificationDelivery"
+import type { NotificationContent, NotificationKind } from "../../shared/notifications"
 import type { UsageCostRecord } from "./usageScanners"
 import * as streamBus from "../lib/streamBus"
 import { AgentRuntimeError, NO_ACTIVITY, reportSessionId, type AgentRuntime, type PendingApproval, type PendingQuestion, type PendingPlan, type RuntimeActivity, type SendOutcome, type StartSessionRequest, type TurnResult } from "./runtimeTypes"
@@ -56,6 +61,7 @@ export function createInstanceRuntime(instance: ProviderInstance, dataRoot: stri
   let approvals: PendingApproval[] = []
   let questions: PendingQuestion[] = []
   let plans: PendingPlan[] = []
+  let handoffs: Record<string, ModelHandoffStatus> = {}
   const watched = new Set<string>()
   const qualified = (nativeId: string) => instanceSessionId(instance.id, nativeId)
   const native = (sessionId: string) => {
@@ -65,7 +71,7 @@ export function createInstanceRuntime(instance: ProviderInstance, dataRoot: stri
   }
   function disconnect(error: Error) {
     for (const id of watched) streamBus.clear(qualified(id))
-    child = null; active = []; activity = {}; approvals = []; questions = []; plans = []
+    child = null; active = []; activity = {}; approvals = []; questions = []; plans = []; handoffs = {}
     for (const call of pending.values()) { clearTimeout(call.timer); call.reject(error) }
     pending.clear()
     for (const completion of completions.values()) completion.reject(error)
@@ -82,6 +88,15 @@ export function createInstanceRuntime(instance: ProviderInstance, dataRoot: stri
     worker.on("exit", () => { if (child === worker) disconnect(new Error("Provider instance worker exited; native input channels expired")) })
     worker.on("message", (message: unknown) => {
       if (child !== worker || !isRecord(message)) return
+      if (message.type === "notification" && isRecord(message.notification) && isRecord(message.notification.nav)) {
+        const notification = message.notification as unknown as NotificationContent
+        deliverNotification({ ...notification, nav: {
+          ...notification.nav,
+          sessionId: notification.nav.sessionId ? qualified(splitInstanceSessionId(notification.nav.sessionId).nativeId) : notification.nav.sessionId,
+          dirName: notification.nav.dirName ? instanceDirName(instance.id, splitInstanceDirName(notification.nav.dirName).nativeDirName) : notification.nav.dirName,
+        } }, typeof message.kind === "string" && ["turnComplete", "userReady", "permission", "system", "access"].includes(message.kind) ? message.kind as NotificationKind : "system")
+        return
+      }
       if (message.type === "plugin-skills" && Number.isSafeInteger(message.requestId) && typeof message.cwd === "string" && message.cwd.length <= 8192) {
         const requestId = message.requestId
         void Promise.resolve(pluginSkillContext(message.cwd)).then(instructions => {
@@ -97,6 +112,7 @@ export function createInstanceRuntime(instance: ProviderInstance, dataRoot: stri
         approvals = Array.isArray(value.approvals) ? value.approvals as PendingApproval[] : []
         questions = Array.isArray(value.questions) ? value.questions as PendingQuestion[] : []
         plans = Array.isArray(value.plans) ? value.plans as PendingPlan[] : []
+        handoffs = isRecord(value.handoffs) ? value.handoffs as typeof handoffs : {}
         return
       }
       if (typeof message.id !== "number") return
@@ -157,6 +173,7 @@ export function createInstanceRuntime(instance: ProviderInstance, dataRoot: stri
   }
   return {
     kind: instance.agent, instanceId: instance.id, descriptor,
+    ...(instance.agent === "claude" && { restoreConfig: (path: string) => rpc<Awaited<ReturnType<NonNullable<AgentRuntime["restoreConfig"]>>>>("restoreConfig", [path]) }),
     cliUpdated() {
       if (child?.connected) child.send({ type: "cli-updated" }, () => {})
     },
@@ -186,6 +203,9 @@ export function createInstanceRuntime(instance: ProviderInstance, dataRoot: stri
     ...(descriptor.capabilities.goals === "thread-api" && { goalIsOpen: (id: string) => rpc<boolean>("goalIsOpen", [native(id)]) }),
     ...(descriptor.capabilities.goals === "thread-api" && {
       threadControl: {
+        releaseAccountThread: (id) => threadRpc("thread.releaseAccountThread", id),
+        openAccountThread: (id, path) => threadRpc("thread.openAccountThread", id, [path]),
+        setCuriousMode: (id, enabled) => threadRpc("thread.setCuriousMode", id, [enabled]),
         compact: (id) => threadRpc("thread.compact", id),
         getGoal: (id) => scopedGoal("thread.getGoal", id),
         setGoal: (id, update, loadThread) => scopedGoal("thread.setGoal", id, [update, loadThread]),
@@ -195,6 +215,28 @@ export function createInstanceRuntime(instance: ProviderInstance, dataRoot: stri
       },
     }),
     ...(descriptor.capabilities.skillMentions && { listSkills: (cwd?: string) => rpc<SlashSuggestion[]>("listSkills", [cwd]) }),
+    ...(descriptor.capabilities.modelHandoff && {
+      modelHandoff: {
+        status: id => splitInstanceSessionId(id).instanceId === instance.id
+          ? handoffs[native(id)] ?? { enabled: true, phase: "pending", temporaryModel: HANDOFF_MODEL }
+          : { enabled: false, phase: "pending", temporaryModel: HANDOFF_MODEL },
+        refresh: async id => {
+          const nativeId = native(id)
+          const status = await rpc<ModelHandoffStatus>("handoff.status", [nativeId])
+          handoffs[nativeId] = status
+          return status
+        },
+        prepare: id => rpc<boolean>("handoff.prepare", [native(id)]),
+        configure: (id, enabled) => rpc<void>("handoff.configure", [native(id), enabled]),
+        prefer: (id, fields) => rpc<void>("handoff.prefer", [native(id), fields]),
+        continue: id => rpc<void>("handoff.continue", [native(id)]),
+        restore: id => rpc<void>("handoff.restore", [native(id)]),
+        supersede: id => rpc<void>("handoff.supersede", [native(id)]),
+        cancelPending: id => rpc<void>("handoff.cancelPending", [native(id)]),
+        resume: id => { void rpc<void>("handoff.resume", [native(id)]).catch(error => console.error("[handoff] Could not resume account handoff:", error)) },
+        prompt: HANDOFF_PROMPT,
+      },
+    }),
     hasSession: (id) => { const parts = splitInstanceSessionId(id); return parts.instanceId === instance.id && Boolean(activity[parts.nativeId]?.live || activity[parts.nativeId]?.running || [...approvals, ...questions, ...plans].some((request) => request.sessionId === parts.nativeId)) },
     listActive: () => active.map((s) => ({ ...s, sessionId: qualified(s.sessionId) })),
     listPendingApprovals: (id) => id && splitInstanceSessionId(id).instanceId !== instance.id ? [] : approvals.filter((q) => !id || q.sessionId === native(id)).map((q) => ({ ...q, sessionId: qualified(q.sessionId) })),
@@ -204,13 +246,14 @@ export function createInstanceRuntime(instance: ProviderInstance, dataRoot: stri
     respondToPlan: async (id, requestId, response) => rpc("respondToPlan", [native(id), requestId, response]),
     listPendingQuestions: (id) => {
       if (id && splitInstanceSessionId(id).instanceId !== instance.id) return []
-      if (instance.agent === "codex") return orchestrationStore().questions(instance.id, id ? native(id) : undefined).map((q) => { const question = q.data as CodexAsyncQuestion; return { sessionId: qualified(question.threadId), toolUseId: question.itemId, askedAt: question.askedAt, questions: question.questions } })
+      if (instance.agent === "codex") return orchestrationStore().questions(instance.id, id ? native(id) : undefined).map((q) => { const question = q.data as CodexAsyncQuestion; return { sessionId: qualified(question.threadId), toolUseId: question.itemId, askedAt: question.askedAt, skippable: true, questions: question.questions } })
       return questions.filter((q) => !id || q.sessionId === native(id)).map((q) => ({ ...q, sessionId: qualified(q.sessionId) }))
     },
     async answerQuestion(id, requestId, answer, unanswered) {
       const accepted = await rpc<Awaited<ReturnType<AgentRuntime["answerQuestion"]>>>("answerQuestion", [native(id), requestId, answer, unanswered])
       return accepted ? { ...accepted, onDelivered: () => { void rpc("commitAnswer", [native(id), requestId]).catch(() => {}) } } : null
     },
+    ...(instance.agent === "codex" && { consumeUsageReset: request => rpc<UsageResetResult>("consumeUsageReset", [request]) }),
     describeRuntime: (force) => rpc("describeRuntime", [force]), listModels: () => rpc("listModels", []),
     async liveUsageRecords(alreadyCounted, sessionIds) {
       const counted = [...alreadyCounted].filter(([id]) => splitInstanceSessionId(id).instanceId === instance.id).map(([id, models]) => [native(id), [...models]])
@@ -222,7 +265,16 @@ export function createInstanceRuntime(instance: ProviderInstance, dataRoot: stri
     async shutdown() {
       const worker = child
       if (!worker) return
-      try { await call("shutdown", [], undefined, 5000) } finally { worker.kill("SIGTERM"); if (child === worker) disconnect(new Error("Provider instance shut down")) }
+      try { await call("shutdown", [], undefined, 5000) } finally {
+        const exited = new Promise<void>(resolve => {
+          if (worker.exitCode !== null || worker.signalCode !== null) { resolve(); return }
+          const timer = setTimeout(resolve, 5000)
+          worker.once("exit", () => { clearTimeout(timer); resolve() })
+        })
+        worker.kill("SIGTERM")
+        if (child === worker) disconnect(new Error("Provider instance shut down"))
+        await exited
+      }
     },
   }
 }

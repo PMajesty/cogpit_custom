@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useMemo, useRef, memo, type ReactNode } from "react"
+import { ChatStatusProvider } from "../ChatModeBadges"
 import { Search } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
@@ -29,7 +30,8 @@ import { usePullRequestSessionSearch } from "@/hooks/usePullRequestSessionSearch
 import { useEditionUi } from "@/edition/hooks"
 import { useSessionListFilter } from "@/lib/sessionListFilter"
 import { matchesSessionSearch } from "../../../shared/session/sessionSearch"
-import { agentKindForDirName, getResumeSpawn, type AgentKind } from "@/lib/agents"
+import { withResumeTerminal } from "@/lib/agents/sessionTerminal"
+import { agentKindForDirName, type AgentKind } from "@/lib/agents"
 import { useSessionArchive } from "@/hooks/useSessionArchive"
 import { isSessionLive, listedSessions, projectGroupKey, sessionHeadline, sessionTitle } from "./sessionListView"
 import { classifyAttention, rollUpCrews } from "./attentionGroups"
@@ -37,7 +39,7 @@ import { foldCrewRows, memberStatus, type CrewPendingInput } from "./crew"
 import { AttentionStrip } from "./AttentionStrip"
 import { LiveSessionsFeedback, SessionListOptions, SessionSearchField } from "./LiveSessionsChrome"
 import { SessionCardList, type SessionListSharedProps } from "./SessionCardList"
-import { NativeProjectList, nativeSidebarSessions, useNativeSidebarSnapshot, useChatPins } from "@/lib/agents/nativeNavigation"
+import { NativeProjectList, nativeSidebarSessions, mergeSwitchedSessions, useNativeSidebarSnapshot, useChatPins } from "@/lib/agents/nativeNavigation"
 import { bindChatScrollArea } from "@/lib/chatWheel"
 import { ProjectScopePicker } from "./ProjectScopePicker"
 import { NewSessionButton } from "./NewSessionButton"
@@ -95,6 +97,7 @@ export const LiveSessions = memo(function LiveSessions({ activeSessionKey, onSel
     setShowArchived,
     setSearchActive,
     archivedCount,
+    isArchived,
   } = useSessionInventory()
   const {
     awaitingPermission,
@@ -112,8 +115,9 @@ export const LiveSessions = memo(function LiveSessions({ activeSessionKey, onSel
   const [searchOpen, setSearchOpen] = useState(false)
   const searchToggleRef = useRef<HTMLButtonElement>(null)
   const [newSessionPickerOpen, setNewSessionPickerOpen] = useState(false)
-  const nativeSidebar = useNativeSidebarSnapshot()
-  const lookupPending = nativeSidebar === undefined
+  const sidebarData = useNativeSidebarSnapshot()
+  const nativeSidebar = sidebarData?.projectsEnabled === false ? null : sidebarData
+  const lookupPending = sidebarData === undefined
   const [useInventoryFallback, setUseInventoryFallback] = useState(false)
   useEffect(() => {
     if (!lookupPending) return
@@ -187,8 +191,11 @@ export const LiveSessions = memo(function LiveSessions({ activeSessionKey, onSel
   const pullRequestResults = usePullRequestSessionSearch<ActiveSessionInfo>(searchQuery, listFilter)
 
   const visibleSessions = useMemo(
-    () => listedSessions(sessions, listArchived),
-    [sessions, listArchived],
+    () => {
+      const visible = listedSessions(sessions, listArchived)
+      return sidebarData?.switched?.length ? mergeSwitchedSessions(visible, sidebarData, listArchived) : visible
+    },
+    [sessions, listArchived, sidebarData],
   )
   const hiddenArchivedCount = listArchived ? 0 : archivedCount
 
@@ -264,8 +271,16 @@ export const LiveSessions = memo(function LiveSessions({ activeSessionKey, onSel
   )
 
   const nativeSessions = useMemo(
-    () => nativeSidebar ? nativeSidebarSessions(filteredSessions, nativeSidebar, showArchived || searching, projectScope === null && !searching) : filteredSessions,
-    [filteredSessions, nativeSidebar, showArchived, searching, projectScope],
+    () => {
+      const rows = sidebarData
+        ? nativeSidebarSessions(filteredSessions, sidebarData, listArchived, projectScope === null && !searching)
+        : filteredSessions
+      // Native history and older pages can supply rows missing from the live inventory.
+      return listArchived
+        ? rows.map(row => !row.archived && isArchived(row.sessionId) ? { ...row, archived: true } : row)
+        : rows.filter(row => !isArchived(row.sessionId))
+    },
+    [filteredSessions, sidebarData, listArchived, searching, projectScope, isArchived],
   )
 
   const hasAttention = attention.needsYou.length > 0 || attention.working.length > 0
@@ -371,19 +386,15 @@ export const LiveSessions = memo(function LiveSessions({ activeSessionKey, onSel
   }, [applyArchive])
 
   const handleResumeSession = useCallback((sessionId: string, cwd: string | undefined, dirName: string) => {
-    const { command, args } = getResumeSpawn(agentKindForDirName(dirName), sessionId)
-    const id = `resume_${crypto.randomUUID().slice(0, 8)}`
-    pty.send({
-      type: "spawn",
-      id,
-      name: `Resume ${sessionId.slice(0, 8)}`,
-      command,
-      args,
-      cwd: cwd ?? undefined,
-      metadata: { type: "terminal" },
+    withResumeTerminal(agentKindForDirName(dirName), sessionId, dirName, cwd, ({ spawn }) => {
+      pty.send({
+        type: "spawn",
+        id: `resume_${crypto.randomUUID().slice(0, 8)}`,
+        name: `Resume ${sessionId.slice(0, 8)}`,
+        ...spawn, cwd, metadata: { type: "terminal" },
+      })
+      scheduleTimeout(fetchData, 3000)
     })
-    // Refresh sessions after a brief delay to pick up any status change
-    scheduleTimeout(fetchData, 3000)
   }, [pty, fetchData, scheduleTimeout])
 
   const sessionStarts = onNewSession && onNewFolder && defaultAgentKind
@@ -481,7 +492,7 @@ export const LiveSessions = memo(function LiveSessions({ activeSessionKey, onSel
   )
 
   return (
-    <div className="flex h-full min-h-0 flex-col" onKeyDown={searching ? handleSearchKeyDown : undefined}>
+    <ChatStatusProvider><div className="flex h-full min-h-0 flex-col" onKeyDown={searching ? handleSearchKeyDown : undefined}>
       <ProjectScopePicker
         nativeNavigation={holdLayout || Boolean(nativeSidebar)}
         className={cn(!isMobile && "electron-drag window-inset-start")}
@@ -532,12 +543,13 @@ export const LiveSessions = memo(function LiveSessions({ activeSessionKey, onSel
             onShowAllProjects={() => setProjectScope(null)}
             filterEmpty={listFilter.key !== null && FilterEmpty ? <FilterEmpty className="min-h-56 px-4 py-8" /> : null}
             onShowArchived={() => setShowArchived(true)}
-            onNewSession={sessionStarts ? () => setNewSessionPickerOpen(true) : undefined}
+            onNewSession={sessionStarts ? (desktopTools && canStartGeneralChat ? startGeneralChat : () => setNewSessionPickerOpen(true)) : undefined}
             onNewSessionHere={sessionStarts && focusedProject
               ? () => sessionStarts.onNewSession(focusedProject.dirName, focusedProject.cwd)
               : undefined}
             onRetry={pullRequestResults.error ? pullRequestResults.refresh : fetchData}
           />
+
 
           {showAttentionStrip && !holdLayout && !nativeSidebar && (
             <AttentionStrip
@@ -578,6 +590,6 @@ export const LiveSessions = memo(function LiveSessions({ activeSessionKey, onSel
           </>}
         </div>
       </ScrollArea>
-    </div>
+    </div></ChatStatusProvider>
   )
 })

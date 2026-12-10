@@ -1,6 +1,13 @@
 import { isReaderPrompt } from "./automatedPrompts"
 import type { ToolCall, Turn } from "./types"
 
+export const ASYNC_QUESTION_LIFETIME_MS = 10 * 60 * 1000
+
+export function questionDeadline(timestamp: string): number | undefined {
+  const askedAt = Date.parse(timestamp)
+  return Number.isFinite(askedAt) ? askedAt + ASYNC_QUESTION_LIFETIME_MS : undefined
+}
+
 function promptText(content: Turn["userMessage"]): string {
   if (content === null) return ""
   if (typeof content === "string") return content
@@ -17,19 +24,23 @@ function promptText(content: Turn["userMessage"]): string {
  */
 export function linkAsyncAnswers(turns: readonly Turn[]): Turn[] {
   const answers = new Map<string, string>()
-  let open: string[] = []
-  const answer = (text: string) => {
+  let open: ToolCall[] = []
+  const answer = (text: string, timestamp: string) => {
     if (open.length === 0 || !isReaderPrompt(text)) return
-    for (const id of open) answers.set(id, text.trim())
+    const repliedAt = Date.parse(timestamp)
+    for (const call of open) {
+      const deadline = questionDeadline(call.timestamp)
+      if (deadline === undefined || !Number.isFinite(repliedAt) || repliedAt < deadline) answers.set(call.id, text.trim())
+    }
     open = []
   }
 
   for (const turn of turns) {
-    answer(promptText(turn.userMessage))
+    answer(promptText(turn.userMessage), turn.timestamp)
     for (const block of turn.contentBlocks) {
-      if (block.kind === "queued_prompt") answer(block.content)
+      if (block.kind === "queued_prompt") answer(block.content, block.timestamp ?? "")
       else if (block.kind === "tool_calls") {
-        for (const call of block.toolCalls) if (call.asyncQuestion) open.push(call.id)
+        for (const call of block.toolCalls) if (call.asyncQuestion) open.push(call)
       }
     }
   }

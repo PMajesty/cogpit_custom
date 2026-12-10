@@ -9,6 +9,7 @@ import { readSessionConfig } from "../lib/sessionConfigStore"
 import { sessionEffort, writeSessionConfig } from "../lib/sessionSettings"
 import { HttpBodyError, readJsonBody, type UseFn } from "../http"
 import { allRuntimes } from "../agents/runtimes"
+import { splitInstanceSessionId } from "../../shared/session/instances"
 
 // Per-session UI configuration (model, effort, permission mode, MCP selection …)
 // stored server-side so every Cogpit client — any browser, device, or hub-proxied
@@ -136,7 +137,8 @@ export function registerSessionConfigRoutes(use: UseFn) {
         const config = await writeSessionConfig(req, key, target === "project" ? null : target.sessionId, patch, { fill })
         const fields = (["model", "effort", "fastMode", "serviceTier"] as const).filter((field) => Object.hasOwn(patch, field))
         if (target !== "project" && !fill && fields.length > 0) {
-          const control = allRuntimes().find((runtime) => runtime.modelHandoff?.status(target.sessionId).preferredModel)?.modelHandoff
+          const owner = splitInstanceSessionId(target.sessionId).instanceId
+          const control = allRuntimes().find((runtime) => (runtime.instanceId ?? "default") === owner && runtime.modelHandoff)?.modelHandoff
           await control?.prefer?.(target.sessionId, fields)
         }
         return sendJson(res, 200, config)

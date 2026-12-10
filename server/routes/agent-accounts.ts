@@ -1,12 +1,14 @@
 import { mayActHostWide, markDecided } from "../edition"
 import { orchestrationStore } from "../orchestration/storage"
 import { configuredModelProvider, createProviderInstance } from "../agents/instanceConfigurations"
-import { providerSetupCommand } from "../agents/signIn"
+import { codexAccountResume, providerSetupCommand } from "../agents/signIn"
 import { checkProviderSignIn } from "../agents/agentCheck"
 import { runtimeFor } from "../agents/runtimes"
 import { removeInstanceRuntime } from "../agents/instanceRuntimes"
 import { sendAgentError } from "./agentErrors"
 import { AGENT_KINDS, type AgentKind } from "../../shared/session/agent-descriptors"
+import { instanceSessionId } from "../../shared/session/instances"
+import { switchedAccountBinding } from "../agents/accountSwitchHistory"
 import { accountSwitcherFor } from "../agents/accounts"
 import { sendJson, withJsonBody, type UseFn } from "../http"
 
@@ -45,6 +47,14 @@ export function registerAgentAccountRoutes(use: UseFn) {
         if (body.action === "create") return sendJson(res, 201, { instance: await createProviderInstance(body) })
         const instance = orchestrationStore().instances().find((value) => value.id === body.instanceId)
         if (!instance) return sendJson(res, 404, { error: "Provider instance not found" })
+        if (body.action === "resumeCommand") {
+          if (typeof body.sessionId === "string" && instance.agent === "codex") {
+            const current = switchedAccountBinding("codex", instanceSessionId(instance.id, body.sessionId))
+            if (current && current.instanceId !== instance.id) return sendJson(res, 409, { error: "This chat has switched accounts. Reopen it to get the current terminal command." })
+          }
+          const resume = codexAccountResume(instance, body.sessionId, body.cwd)
+          return resume ? sendJson(res, 200, resume) : sendJson(res, 400, { error: "Choose an available Codex account and thread." })
+        }
         if (body.action === "restore") { orchestrationStore().putInstance({ ...instance, retired: false }); return sendJson(res, 200, { success: true }) }
         const runtime = runtimeFor(instance.agent, instance.id)
         if (body.action === "runtime") return sendJson(res, 200, { runtime: await runtime.describeRuntime(true), models: await runtime.listModels() })

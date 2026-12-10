@@ -637,6 +637,8 @@ describe("FloatingChrome archive", () => {
   })
 
   it("rolls back when the server refuses", async () => {
+    const settle = vi.fn()
+    mocks.setArchived.mockReturnValueOnce(settle)
     mocks.jsonFetch.mockResolvedValue({ ok: false, status: 500, json: async () => ({}) })
     const user = userEvent.setup()
     renderChrome()
@@ -644,9 +646,9 @@ describe("FloatingChrome archive", () => {
     await openSessionMenu(user)
     await user.click(screen.getByRole("menuitem", { name: "Archive session" }))
 
-    await vi.waitFor(() => expect(mocks.setArchived).toHaveBeenCalledWith(["test-session-id"], false))
+    await vi.waitFor(() => expect(settle).toHaveBeenCalledWith(false))
     expect(mocks.toastError).toHaveBeenCalledWith("Could not archive session")
-    expect(mocks.refreshInventory).not.toHaveBeenCalled()
+    expect(mocks.refreshInventory).toHaveBeenCalled()
   })
 
   it("restores an archived session instead", async () => {
