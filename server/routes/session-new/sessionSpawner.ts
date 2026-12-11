@@ -33,6 +33,7 @@ interface NewSessionBody {
   contextWindowTokens?: number | null
   fastMode?: boolean
   serviceTier?: string
+  curiousMode?: boolean
   ultracode?: boolean
   worktreeName?: string
   mcpConfig?: string | null
@@ -119,6 +120,7 @@ export function registerCreateAndSendRoute(use: UseFn) {
         fastMode,
         serviceTier,
         ultracode,
+        ...(body.curiousMode === true ? { curiousMode: true } : {}),
         worktreeName,
         mcpConfig,
         name,

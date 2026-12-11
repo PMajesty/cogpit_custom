@@ -74,9 +74,10 @@ export async function withSessionSettings(sessionId: string, request: SendReques
  * names none runs the same way, without replacing what a client stored first.
  * Anyone already watching the session reads its config again.
  */
-export async function storeStartedSettings(sessionId: string, { mode, effort }: { mode?: string; effort?: string }): Promise<void> {
-  if (!mode && !effort) return
+export async function storeStartedSettings(sessionId: string, { mode, effort, model }: { mode?: string; effort?: string; model?: string }): Promise<void> {
+  if (!mode && !effort && !model) return
   const { changed } = await updateSessionConfig(sessionConfigKey(sessionId), (stored) => ({
+    ...(model && stored.model === undefined ? { model } : {}),
     ...(mode && stored.permissionMode === undefined ? { permissionMode: mode } : {}),
     ...(effort && stored.effort === undefined ? { effort } : {}),
   }))

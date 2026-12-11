@@ -211,7 +211,7 @@ describe("a model picked while a Codex turn is running", () => {
       params: {
         threadId: "thread-1",
         turnId: "turn-2",
-        completedAtMs: 1700,
+        completedAtMs: Date.now(),
         item: { type: "agentMessage", id: "call-q", text: "Which?", delivery: "async", questions: [{ title: "Which?", options: null }] },
       },
     })

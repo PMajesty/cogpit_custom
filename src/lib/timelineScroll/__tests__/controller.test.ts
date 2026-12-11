@@ -45,6 +45,28 @@ describe("TimelineScrollController and a hidden pane", () => {
     return { controller, scroller, list }
   }
 
+  it("scrolls both directions with Control in pixels, lines and pages, leaving ordinary wheel input to the browser", () => {
+    const { controller, scroller } = mounted()
+    scroller.style.lineHeight = "20px"
+    scroller.scrollTop = 100
+    const wheel = (deltaY: number, deltaMode: number, ctrlKey: boolean) => {
+      const event = new WheelEvent("wheel", { ctrlKey, deltaY, deltaMode, cancelable: true })
+      scroller.dispatchEvent(event)
+      return event.defaultPrevented
+    }
+    expect(wheel(-40, 0, true)).toBe(true)
+    expect(scroller.scrollTop).toBe(60)
+    expect(wheel(3, 1, true)).toBe(true)
+    expect(scroller.scrollTop).toBe(120)
+    expect(wheel(1, 2, true)).toBe(true)
+    expect(scroller.scrollTop).toBe(720)
+    expect(wheel(-20, 0, false)).toBe(false)
+    expect(scroller.scrollTop).toBe(720)
+    controller.setScroller(null)
+    expect(wheel(-20, 0, true)).toBe(false)
+    scroller.remove()
+  })
+
   it("never gives the next session the previous viewport, even if its row keys repeat", () => {
     const { controller, scroller } = mounted()
     expect(controller.planFor(1).segments.length).toBeGreaterThan(0)

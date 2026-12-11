@@ -5,8 +5,9 @@ import { AGENT_KINDS, descriptorFor, type AgentDescriptor, type AgentKind, type 
 import { cogpitAgentEnv } from "../browser/agentEnv"
 import { expandHome, getConfig } from "../config"
 import { AgentRuntimeError } from "./runtimeTypes"
-import { spawnedExecutableFor } from "./executables"
-import { agentTerminalLaunch, type AgentTerminalLaunch } from "./terminalLaunch"
+import { accountBinary, agentTerminalLaunch, type AgentTerminalLaunch } from "./terminalLaunch"
+import { instanceAuthEnvironment, providerInstance } from "./instanceConfigurations"
+import { splitInstanceSessionId } from "../../shared/session/instances"
 
 /** A session the terminal panel asks to run in an agent's Code Mode. */
 export interface CodeModeRequest {
@@ -39,9 +40,8 @@ function permissionsFrom(value: unknown): PermissionsConfig | undefined {
 
 /**
  * The `codeMode` field of a spawn message, when it names an agent with Code
- * Mode and a session of the default account. A provider-account instance's
- * session is refused: the terminal inherits the server's environment, whose
- * credentials it cannot drop, so it would run under the wrong account.
+ * Mode and a valid native session id. Account selection stays encoded in the
+ * scoped id; only the server chooses its executable and credentials.
  */
 export function codeModeRequest(value: unknown): CodeModeRequest | null {
   if (!value || typeof value !== "object") return null
@@ -49,7 +49,8 @@ export function codeModeRequest(value: unknown): CodeModeRequest | null {
   const agent = fields.agent
   if (typeof agent !== "string" || !(AGENT_KINDS as readonly string[]).includes(agent)) return null
   if (!descriptorFor(agent as AgentKind).cli.codeMode) return null
-  if (typeof fields.sessionId !== "string" || !SESSION_ID.test(fields.sessionId)) return null
+  if (typeof fields.sessionId !== "string") return null
+  try { if (!SESSION_ID.test(splitInstanceSessionId(fields.sessionId).nativeId)) return null } catch { return null }
   return {
     agent: agent as AgentKind,
     sessionId: fields.sessionId,
@@ -100,9 +101,12 @@ export function agentCodeModeLaunch(request: CodeModeRequest): AgentTerminalLaun
   const descriptor = descriptorFor(request.agent)
   const { codeMode } = descriptor.cli
   if (!codeMode) throw new AgentRuntimeError(400, "NO_CODE_MODE", `${descriptor.displayName} has no Code Mode`)
-  assertSharedHome(descriptor)
+  const { instanceId, nativeId } = splitInstanceSessionId(request.sessionId)
+  const instance = instanceId === "default" ? null : providerInstance(instanceId)
+  const binary = accountBinary(request.agent, instance)
+  if (!instance) assertSharedHome(descriptor)
   const args = [
-    ...(request.resume ? descriptor.resume.args(request.sessionId) : codeMode.newSession(request.sessionId)),
+    ...(request.resume ? descriptor.resume.args(nativeId) : codeMode.newSession(nativeId)),
     ...descriptor.launchArgs.model(request.model),
     ...descriptor.launchArgs.effort(request.effort),
     // Without a choice the CLI applies the user's own default access.
@@ -110,6 +114,15 @@ export function agentCodeModeLaunch(request: CodeModeRequest): AgentTerminalLaun
     ...codeMode.settingsArgs,
     ...(request.prompt ? codeMode.prompt(request.prompt) : []),
   ]
-  const env = { ...cogpitAdditions(request.sessionId), ...codeMode.env }
-  return agentTerminalLaunch(spawnedExecutableFor(request.agent), descriptor.binName, args, env)
+  const env = {
+    ...cogpitAdditions(request.sessionId),
+    ...(instance ? {
+      ...instanceAuthEnvironment(instance),
+      // The terminal otherwise inherits API credentials that can override
+      // the selected account's own login even with the correct home.
+      ANTHROPIC_API_KEY: "", ANTHROPIC_AUTH_TOKEN: "", CLAUDE_CODE_OAUTH_TOKEN: "", ANTHROPIC_BASE_URL: "",
+    } : {}),
+    ...codeMode.env,
+  }
+  return agentTerminalLaunch(binary, descriptor.binName, args, env)
 }

@@ -9,11 +9,15 @@ import { AuthRequiredError, authFetch } from "@/lib/auth"
 import { toast } from "sonner"
 import { readError } from "@/lib/httpJson"
 import { GOAL_OBJECTIVE_LIMIT, goalObjectiveLength } from "../../shared/session/goalObjective"
+import { instanceDirName, instanceSessionId, splitInstanceDirName } from "../../shared/session/instances"
+import { titleCandidate } from "@/lib/agents/messagePresentation"
+import { composerPromptText } from "../../shared/session/composerContext"
 import { threadGoalPath } from "@/lib/agents/goals"
 import { slugifyWorktreeName } from "@/lib/utils"
 import { agentKindForDirName, descriptorFor, type AgentKind } from "@/lib/agents"
 import { fetchWithModelFallback } from "@/lib/agents/modelFallback"
 import { rename as renameSession } from "@/hooks/useSessionNames"
+import { curiousMessage } from "../../shared/curiousMode"
 import { rememberStartPrompt } from "@/lib/startPrompts"
 import { codeModeTerminalReady, codeModeTerminalStatus, startCodeModeSession, startsInCodeMode } from "@/lib/agents/codeMode"
 import { getActiveDeviceScope, getActiveIdentity } from "@/lib/device"
@@ -61,7 +65,7 @@ interface SessionsListResponse {
 
 /** Derive a short session name from the first user message. */
 function deriveSessionName(message: string): string {
-  const cleaned = message.replace(/<[^>]+>[\s\S]*?<\/[^>]+>/g, "").trim()
+  const cleaned = titleCandidate(composerPromptText(message)).trim()
   if (!cleaned) return ""
   // Take first line, truncate to 60 chars
   const firstLine = cleaned.split("\n")[0].trim()
@@ -257,7 +261,7 @@ async function startInCodeMode(start: CodeModeStart): Promise<CreateSessionRespo
   if (start.signal.aborted) return null
   if (!cwd) return { error: "Couldn't find this project's folder to start Code Mode in." }
   if (getActiveDeviceScope() !== scope) return { error: "You switched machines before the session started. Send it again." }
-  const sessionId = crypto.randomUUID()
+  const sessionId = instanceSessionId(splitInstanceDirName(start.dirName).instanceId, crypto.randomUUID())
   const launched = startCodeModeSession({
     kind: start.kind,
     sessionId,
@@ -298,6 +302,7 @@ export function useNewSession({
 }: UseNewSessionOpts) {
   const [creatingSession, setCreatingSession] = useState(false)
   const [createError, setCreateError] = useState<string | null>(null)
+  const [initialCuriousMode, setInitialCuriousMode] = useState(false)
   const [initialGoal, setInitialGoal] = useState<string | null>(null)
   const [worktreeEnabled, setWorktreeEnabled] = useState(false)
   const abortRef = useRef<AbortController | null>(null)
@@ -313,6 +318,7 @@ export function useNewSession({
   const handleNewSession = useCallback(
     (dirName: string, cwd?: string) => {
       codeModeWaitRef.current?.abort()
+      setInitialCuriousMode(false)
       setInitialGoal(null)
       pendingDirNameRef.current = dirName
       pendingCwdRef.current = cwd ?? null
@@ -322,6 +328,16 @@ export function useNewSession({
     },
     [dispatch, isMobile]
   )
+
+  const setPendingAccount = useCallback((instanceId: string) => {
+    if (!pendingDirNameRef.current || creatingSession) return
+    const pending = splitInstanceDirName(pendingDirNameRef.current)
+    if (pending.instanceId === instanceId) return
+    const dirName = instanceDirName(instanceId, pending.nativeDirName)
+    pendingDirNameRef.current = dirName
+    setCreateError(null)
+    dispatch({ type: "SET_PENDING_DIR_NAME", dirName })
+  }, [creatingSession, dispatch])
 
   /**
    * Create the session on the backend and send the first message.
@@ -355,7 +371,7 @@ export function useNewSession({
       const deviceScope = getActiveDeviceScope()
       const identity = getActiveIdentity()
       const startedAt = Date.now()
-      const sessionName = deriveSessionName(message)
+      const sessionName = deriveSessionName(message) || deriveSessionName(objective ?? "")
 
       /** Show a session this client created, as its creator's own. */
       async function adoptCreatedSession(created: CreateSessionResponse): Promise<string> {
@@ -406,7 +422,7 @@ export function useNewSession({
             kind: agentKind,
             dirName,
             cwd,
-            message,
+            message: initialCuriousMode ? curiousMessage(message, true) : message,
             images,
             worktree: capabilities.worktrees && worktreeEnabled,
             model,
@@ -422,9 +438,16 @@ export function useNewSession({
             setCreateError(started.error)
             return null
           }
+          if (initialCuriousMode) {
+            try {
+              const response = await authFetch(`/api/session-config/${encodeURIComponent(started.sessionId + ".jsonl")}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ curiousMode: true, curiousModePending: true }) })
+              if (!response.ok) throw new Error()
+            } catch { toast.error("Chat started, but Curious mode could not be saved") }
+          }
           return await adoptCreatedSession(started)
         }
         const requestBody = {
+          ...(initialCuriousMode ? { curiousMode: true } : {}),
           dirName,
           // A lossy dirName cannot be decoded back to the cwd, so the server
           // has to be told it.
@@ -479,7 +502,7 @@ export function useNewSession({
         }
       }
     },
-    [initialGoal, permissionsConfig, model, effort, contextWindowTokens, fastMode, serviceTier, ultracode, mcpConfig, worktreeEnabled, paneLifetime, dispatch, sessions, isMobile, onSessionFinalized, onCreateStarted, onModelRejected]
+    [initialCuriousMode, initialGoal, permissionsConfig, model, effort, contextWindowTokens, fastMode, serviceTier, ultracode, mcpConfig, worktreeEnabled, paneLifetime, dispatch, sessions, isMobile, onSessionFinalized, onCreateStarted, onModelRejected]
   )
 
   const clearCreateError = useCallback(() => setCreateError(null), [])
@@ -500,8 +523,11 @@ export function useNewSession({
     createError,
     clearCreateError,
     handleNewSession,
+    setPendingAccount,
     createAndSend,
     cancelCreation,
+    initialCuriousMode,
+    setInitialCuriousMode,
     initialGoal,
     setInitialGoal,
     worktreeEnabled,

@@ -34,13 +34,14 @@ afterEach(() => {
 })
 
 describe("ActionButtons", () => {
-  it("uses the same sized controls and only shows available actions", () => {
+  it("distinguishes sending from stopping and only shows available actions", () => {
     const { rerender } = render(<ActionButtons canInterrupt={false} hasContent={false} onSubmit={vi.fn()} />)
     expect(screen.getAllByRole("button")).toHaveLength(1)
     expect(screen.getByRole("button", { name: "Send message" })).toBeDisabled()
     rerender(<ActionButtons canInterrupt hasContent onSubmit={vi.fn()} />)
     const stop = screen.getByRole("button", { name: "Interrupt agent" })
-    expect(stop.className).toBe(screen.getByRole("button", { name: "Send message" }).className)
+    expect(stop).toHaveClass("text-warning")
+    expect(screen.getByRole("button", { name: "Send message" })).toBeEnabled()
     rerender(<ActionButtons canInterrupt hasContent={false} onSubmit={vi.fn()} />)
     expect(screen.getAllByRole("button")).toHaveLength(1)
     expect(stop).toBeVisible()

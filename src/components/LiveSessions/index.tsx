@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useMemo, useRef, memo, type ReactNode } from "react"
+import { ChatStatusProvider } from "../ChatModeBadges"
 import { Search } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
@@ -29,7 +30,8 @@ import { usePullRequestSessionSearch } from "@/hooks/usePullRequestSessionSearch
 import { useEditionUi } from "@/edition/hooks"
 import { useSessionListFilter } from "@/lib/sessionListFilter"
 import { matchesSessionSearch } from "../../../shared/session/sessionSearch"
-import { agentKindForDirName, getResumeSpawn, type AgentKind } from "@/lib/agents"
+import { withResumeTerminal } from "@/lib/agents/sessionTerminal"
+import { agentKindForDirName, type AgentKind } from "@/lib/agents"
 import { useSessionArchive } from "@/hooks/useSessionArchive"
 import { isSessionLive, listedSessions, projectGroupKey, sessionHeadline, sessionTitle } from "./sessionListView"
 import { classifyAttention, rollUpCrews } from "./attentionGroups"
@@ -37,7 +39,8 @@ import { foldCrewRows, memberStatus, type CrewPendingInput } from "./crew"
 import { AttentionStrip } from "./AttentionStrip"
 import { LiveSessionsFeedback, SessionListOptions, SessionSearchField } from "./LiveSessionsChrome"
 import { SessionCardList, type SessionListSharedProps } from "./SessionCardList"
-import { NativeProjectList, nativeSidebarSessions, useNativeSidebarSnapshot, useChatPins } from "@/lib/agents/nativeNavigation"
+import { NativeProjectList, nativeSidebarSessions, mergeSwitchedSessions, useNativeSidebarSnapshot, useChatPins } from "@/lib/agents/nativeNavigation"
+import { bindChatScrollArea } from "@/lib/chatWheel"
 import { ProjectScopePicker } from "./ProjectScopePicker"
 import { NewSessionButton } from "./NewSessionButton"
 import { mergeSessions, projectScopeOptions, scopeSessions } from "./projectScope"
@@ -94,6 +97,7 @@ export const LiveSessions = memo(function LiveSessions({ activeSessionKey, onSel
     setShowArchived,
     setSearchActive,
     archivedCount,
+    isArchived,
   } = useSessionInventory()
   const {
     awaitingPermission,
@@ -111,8 +115,9 @@ export const LiveSessions = memo(function LiveSessions({ activeSessionKey, onSel
   const [searchOpen, setSearchOpen] = useState(false)
   const searchToggleRef = useRef<HTMLButtonElement>(null)
   const [newSessionPickerOpen, setNewSessionPickerOpen] = useState(false)
-  const nativeSidebar = useNativeSidebarSnapshot()
-  const lookupPending = nativeSidebar === undefined
+  const sidebarData = useNativeSidebarSnapshot()
+  const nativeSidebar = sidebarData?.projectsEnabled === false ? null : sidebarData
+  const lookupPending = sidebarData === undefined
   const [useInventoryFallback, setUseInventoryFallback] = useState(false)
   useEffect(() => {
     if (!lookupPending) return
@@ -186,8 +191,11 @@ export const LiveSessions = memo(function LiveSessions({ activeSessionKey, onSel
   const pullRequestResults = usePullRequestSessionSearch<ActiveSessionInfo>(searchQuery, listFilter)
 
   const visibleSessions = useMemo(
-    () => listedSessions(sessions, listArchived),
-    [sessions, listArchived],
+    () => {
+      const visible = listedSessions(sessions, listArchived)
+      return sidebarData?.switched?.length ? mergeSwitchedSessions(visible, sidebarData, listArchived) : visible
+    },
+    [sessions, listArchived, sidebarData],
   )
   const hiddenArchivedCount = listArchived ? 0 : archivedCount
 
@@ -263,8 +271,16 @@ export const LiveSessions = memo(function LiveSessions({ activeSessionKey, onSel
   )
 
   const nativeSessions = useMemo(
-    () => nativeSidebar ? nativeSidebarSessions(filteredSessions, nativeSidebar, showArchived || searching, projectScope === null && !searching) : filteredSessions,
-    [filteredSessions, nativeSidebar, showArchived, searching, projectScope],
+    () => {
+      const rows = sidebarData
+        ? nativeSidebarSessions(filteredSessions, sidebarData, listArchived, projectScope === null && !searching)
+        : filteredSessions
+      // Native history and older pages can supply rows missing from the live inventory.
+      return listArchived
+        ? rows.map(row => !row.archived && isArchived(row.sessionId) ? { ...row, archived: true } : row)
+        : rows.filter(row => !isArchived(row.sessionId))
+    },
+    [filteredSessions, sidebarData, listArchived, searching, projectScope, isArchived],
   )
 
   const hasAttention = attention.needsYou.length > 0 || attention.working.length > 0
@@ -370,19 +386,15 @@ export const LiveSessions = memo(function LiveSessions({ activeSessionKey, onSel
   }, [applyArchive])
 
   const handleResumeSession = useCallback((sessionId: string, cwd: string | undefined, dirName: string) => {
-    const { command, args } = getResumeSpawn(agentKindForDirName(dirName), sessionId)
-    const id = `resume_${crypto.randomUUID().slice(0, 8)}`
-    pty.send({
-      type: "spawn",
-      id,
-      name: `Resume ${sessionId.slice(0, 8)}`,
-      command,
-      args,
-      cwd: cwd ?? undefined,
-      metadata: { type: "terminal" },
+    withResumeTerminal(agentKindForDirName(dirName), sessionId, dirName, cwd, ({ spawn }) => {
+      pty.send({
+        type: "spawn",
+        id: `resume_${crypto.randomUUID().slice(0, 8)}`,
+        name: `Resume ${sessionId.slice(0, 8)}`,
+        ...spawn, cwd, metadata: { type: "terminal" },
+      })
+      scheduleTimeout(fetchData, 3000)
     })
-    // Refresh sessions after a brief delay to pick up any status change
-    scheduleTimeout(fetchData, 3000)
   }, [pty, fetchData, scheduleTimeout])
 
   const sessionStarts = onNewSession && onNewFolder && defaultAgentKind
@@ -409,7 +421,12 @@ export const LiveSessions = memo(function LiveSessions({ activeSessionKey, onSel
     onResumeSession: canUseTerminal ? handleResumeSession : undefined,
   }
 
+  const openingGeneral = useRef(false)
+  const [openingGeneralChat, setOpeningGeneralChat] = useState(false)
   async function startGeneralChat() {
+    if (openingGeneral.current) return
+    openingGeneral.current = true
+    setOpeningGeneralChat(true)
     try {
       const response = await authFetch("/api/folders/general-chat", { method: "POST" })
       if (!response.ok) throw new Error()
@@ -417,6 +434,7 @@ export const LiveSessions = memo(function LiveSessions({ activeSessionKey, onSel
       setProjectScope(null)
       onNewFolder?.(path)
     } catch { toast.error("Could not start a chat outside a project.") }
+    finally { openingGeneral.current = false; setOpeningGeneralChat(false) }
   }
   const recentChats = nativeSidebar && newSessionPickerOpen
     ? sortSessionsByRecency(nativeSidebarSessions(visibleSessions, nativeSidebar, false, true))
@@ -428,8 +446,53 @@ export const LiveSessions = memo(function LiveSessions({ activeSessionKey, onSel
       }))
     : []
 
+  const desktopTools = !isMobile && (holdLayout || Boolean(nativeSidebar))
+  const searchButton = (
+    <Button
+      type="button"
+      variant="ghost"
+      size="icon-sm"
+      aria-label="Search sessions"
+      title="Search sessions"
+      ref={searchToggleRef}
+      aria-pressed={searchShown}
+      // Keeps focus in the field, so its blur cannot put it away before this click does.
+      onPointerDown={(event) => { if (searchShown) event.preventDefault() }}
+      onClick={() => (searchShown ? closeSearch() : setSearchOpen(true))}
+      className={cn("shrink-0 text-muted-foreground hover:text-foreground", searchShown && "bg-accent text-foreground")}
+    >
+      <Search />
+    </Button>
+  )
+  const searchField = (
+    <SessionSearchField
+      persistent={desktopTools}
+      searchQuery={searchQuery}
+      searchLoading={pullRequestResults.loading}
+      onSearchQueryChange={setSearchQuery}
+      onClose={closeSearch}
+      onDismiss={() => setSearchOpen(false)}
+    />
+  )
+  const newButton = sessionStarts && (
+    <NewSessionButton
+      {...sessionStarts}
+      quickStart={desktopTools && canStartGeneralChat}
+      onGeneralChat={canStartGeneralChat ? startGeneralChat : undefined}
+      recentChats={nativeSidebar ? recentChats : undefined}
+      project={focusedProject && {
+        dirName: focusedProject.dirName,
+        cwd: focusedProject.cwd,
+        label: focusedProjectLabel ?? focusedProject.key,
+      }}
+      creatingSession={creatingSession || openingGeneralChat}
+      pickerOpen={newSessionPickerOpen}
+      onPickerOpenChange={setNewSessionPickerOpen}
+    />
+  )
+
   return (
-    <div className="flex h-full min-h-0 flex-col" onKeyDown={searching ? handleSearchKeyDown : undefined}>
+    <ChatStatusProvider><div className="flex h-full min-h-0 flex-col" onKeyDown={searching ? handleSearchKeyDown : undefined}>
       <ProjectScopePicker
         nativeNavigation={holdLayout || Boolean(nativeSidebar)}
         className={cn(!isMobile && "electron-drag window-inset-start")}
@@ -443,21 +506,7 @@ export const LiveSessions = memo(function LiveSessions({ activeSessionKey, onSel
         archivableCount={focusedArchivable.length}
         onArchiveIdle={() => handleArchiveSessions(focusedArchivable)}
       >
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          aria-label="Search sessions"
-          title="Search sessions"
-          ref={searchToggleRef}
-          aria-pressed={searchShown}
-          // Keeps focus in the field, so its blur cannot put it away before this click does.
-          onPointerDown={(event) => { if (searchShown) event.preventDefault() }}
-          onClick={() => (searchShown ? closeSearch() : setSearchOpen(true))}
-          className={cn("shrink-0 text-muted-foreground hover:text-foreground", searchShown && "bg-accent text-foreground")}
-        >
-          <Search data-icon="inline-start" />
-        </Button>
+        {!desktopTools && searchButton}
         <SessionListOptions
           loading={loading}
           showArchived={showArchived}
@@ -468,37 +517,19 @@ export const LiveSessions = memo(function LiveSessions({ activeSessionKey, onSel
           onRefresh={() => { hapticMedium(); fetchData() }}
           onNewInFolder={sessionStarts ? () => openFolderBrowser() : undefined}
         />
-        {sessionStarts && (
-          <NewSessionButton
-            {...sessionStarts}
-            onGeneralChat={canStartGeneralChat ? startGeneralChat : undefined}
-            recentChats={nativeSidebar ? recentChats : undefined}
-            project={focusedProject && {
-              dirName: focusedProject.dirName,
-              cwd: focusedProject.cwd,
-              label: focusedProjectLabel ?? focusedProject.key,
-            }}
-            creatingSession={creatingSession}
-            pickerOpen={newSessionPickerOpen}
-            onPickerOpenChange={setNewSessionPickerOpen}
-          />
-        )}
+        {!desktopTools && newButton}
         {headerActions}
       </ProjectScopePicker>
+      {desktopTools && <div className="flex items-center gap-2 px-3 pt-1 pb-2">
+        {newButton}
+        {searchField}
+      </div>}
 
-      {searchShown && (
-        <SessionSearchField
-          searchQuery={searchQuery}
-          searchLoading={pullRequestResults.loading}
-          onSearchQueryChange={setSearchQuery}
-          onClose={closeSearch}
-          onDismiss={() => setSearchOpen(false)}
-        />
-      )}
+      {!desktopTools && searchShown && searchField}
 
       {FilterControl && <FilterControl />}
 
-      <ScrollArea className="flex-1">
+      <ScrollArea ref={bindChatScrollArea} className="flex-1">
         <div className="flex flex-col gap-4 p-2">
           <LiveSessionsFeedback
             fetchError={pullRequestResults.error ?? fetchError}
@@ -512,12 +543,13 @@ export const LiveSessions = memo(function LiveSessions({ activeSessionKey, onSel
             onShowAllProjects={() => setProjectScope(null)}
             filterEmpty={listFilter.key !== null && FilterEmpty ? <FilterEmpty className="min-h-56 px-4 py-8" /> : null}
             onShowArchived={() => setShowArchived(true)}
-            onNewSession={sessionStarts ? () => setNewSessionPickerOpen(true) : undefined}
+            onNewSession={sessionStarts ? (desktopTools && canStartGeneralChat ? startGeneralChat : () => setNewSessionPickerOpen(true)) : undefined}
             onNewSessionHere={sessionStarts && focusedProject
               ? () => sessionStarts.onNewSession(focusedProject.dirName, focusedProject.cwd)
               : undefined}
             onRetry={pullRequestResults.error ? pullRequestResults.refresh : fetchData}
           />
+
 
           {showAttentionStrip && !holdLayout && !nativeSidebar && (
             <AttentionStrip
@@ -534,7 +566,7 @@ export const LiveSessions = memo(function LiveSessions({ activeSessionKey, onSel
             />
           )}
 
-          {!holdLayout && (nativeSidebar && projectScope === null && !searching ? <NativeProjectList {...sessionListProps} data={nativeSidebar} sessions={nativeSessions} groupCrews={groupCrews} memberStatusOf={memberStatusOf} canAddProjects={canStartGeneralChat} onNewFolder={onNewFolder} onGeneralChat={sessionStarts && canStartGeneralChat ? startGeneralChat : undefined} /> : <SessionCardList
+          {!holdLayout && (nativeSidebar && projectScope === null && !searching ? <NativeProjectList {...sessionListProps} data={nativeSidebar} sessions={nativeSessions} groupCrews={groupCrews} memberStatusOf={memberStatusOf} canAddProjects={canStartGeneralChat} onNewFolder={onNewFolder} onGeneralChat={!desktopTools && sessionStarts && canStartGeneralChat ? startGeneralChat : undefined} /> : <SessionCardList
             {...sessionListProps}
             sessions={nativeSessions}
             pendingSession={showPendingSession ? pendingSession : null}
@@ -558,6 +590,6 @@ export const LiveSessions = memo(function LiveSessions({ activeSessionKey, onSel
           </>}
         </div>
       </ScrollArea>
-    </div>
+    </div></ChatStatusProvider>
   )
 })

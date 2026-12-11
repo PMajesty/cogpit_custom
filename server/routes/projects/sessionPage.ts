@@ -31,7 +31,7 @@ async function sessionRow(file: ProjectSessionFileInfo) {
   try {
     const { meta, status } = await getOrLoadSessionMeta(
       file.filePath,
-      file.mtimeMs,
+      file,
       async () => {
         const [loaded, derived] = await Promise.all([
           getSessionMeta(file.filePath),

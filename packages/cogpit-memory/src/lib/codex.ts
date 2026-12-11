@@ -74,6 +74,7 @@ interface CodexMetadata {
   parentSessionId: string | null
   /** Canonical collaboration path for the agent that owns this rollout. */
   agentPath: string
+  attentionMessages?: { id: string; at: number; body: string }[]
   userCompletion?: UserFacingCompletion
 }
 
@@ -421,9 +422,16 @@ function parseTokenUsage(value: unknown): TokenUsage | null {
   }
 }
 
-function appendThinking(turn: Turn, text: string, timestamp: string): void {
+export function readReasoningSummary(value: unknown): string[] {
+  return Array.isArray(value) ? value.map((part: unknown) => {
+    if (typeof part === "string") return part
+    return isObject(part) && part.type === "summary_text" && typeof part.text === "string" ? part.text : ""
+  }) : []
+}
+
+function appendThinking(turn: Turn, text: string, timestamp: string, itemId?: string): void {
   if (!text) return
-  const block: ThinkingBlock = { type: "thinking", thinking: text, signature: "" }
+  const block: ThinkingBlock = { type: "thinking", thinking: text, signature: "", providerSummary: true, ...(itemId ? { providerItemId: itemId } : {}) }
   turn.thinking.push(block)
   const last = turn.contentBlocks[turn.contentBlocks.length - 1]
   if (last && last.kind === "thinking") {
@@ -617,12 +625,31 @@ function createMetadataReader() {
   let peerPrompt = false
   let readerPrompt = false
   let finalAnswer = ""
+  const pendingAttention = new Map<string, string>()
+  const attentionMessages: { id: string; at: number; body: string }[] = []
   let userCompletion: UserFacingCompletion | undefined
 
   const readPrompt = createCodexPromptReader()
 
   function observeCompletion(record: CodexRecord, payload: Record<string, unknown>, prompt: string): void {
+    if (record.type === "response_item" && typeof payload.call_id === "string") {
+      if (payload.type === "function_call" && typeof payload.name === "string" &&
+          normalizeFunctionName(payload.name) === "send_message_to_user_async") {
+        const body = parseJsonObject(payload.arguments)?.message
+        if (typeof body === "string" && body.trim()) pendingAttention.set(payload.call_id, body.trim().slice(0, 240))
+      } else if (payload.type === "function_call_output" && pendingAttention.has(payload.call_id)) {
+        const body = pendingAttention.get(payload.call_id)
+        pendingAttention.delete(payload.call_id)
+        const result = parseCustomToolOutput(payload.output)
+        const at = Date.parse(record.timestamp ?? "")
+        if (body && Number.isFinite(at) && !result.isError && parseJsonObject(result.text)?.accepted === true) {
+          attentionMessages.push({ id: payload.call_id, at, body })
+          if (attentionMessages.length > 32) attentionMessages.shift()
+        }
+      }
+    }
     if (record.type === "event_msg" && payload.type === "task_started") {
+      pendingAttention.clear()
       turnId = typeof payload.turn_id === "string" ? payload.turn_id : undefined
       const attribution = isObject(payload.turn_attribution) ? payload.turn_attribution : null
       dedicatedPeerTurn = attribution?.turn_trigger === "app_tool_send_message"
@@ -726,6 +753,7 @@ function createMetadataReader() {
       isSubagent,
       parentSessionId,
       agentPath,
+      ...(attentionMessages.length && { attentionMessages: attentionMessages.slice() }),
       ...(userCompletion && { userCompletion }),
     }
   }
@@ -1231,15 +1259,14 @@ function walkCodexRecords(
     if (record.type !== "response_item" || !payload) continue
 
     if (payload.type === "reasoning") {
-      const summary = Array.isArray(payload.summary)
-        ? payload.summary.filter((item): item is string => typeof item === "string").join("\n")
-        : ""
-      appendThinking(current, summary.trim(), timestamp)
+      current.providerReasoningRecorded = true
+      const summary = readReasoningSummary(payload.summary).filter((part) => part.trim()).join("\n").trim()
+      appendThinking(current, summary, timestamp, typeof payload.id === "string" ? payload.id : undefined)
       continue
     }
 
     if (payload.type === "message" && payload.role === "assistant") {
-      appendAssistantText(current, extractMessageText(payload, "output_text"), timestamp)
+      appendAssistantText(current, extractMessageText(payload, "output_text"), timestamp, payload.phase === "commentary")
       continue
     }
 
@@ -1575,6 +1602,39 @@ function walkCodexRecords(
   }
 }
 
+/** Search and usage need the media blocks' presence, but never their encoded bytes. */
+export async function parseCodexIndexLines(lines: AsyncIterable<string>): Promise<ParsedSession> {
+  const records: CodexRecord[] = []
+  for await (const line of lines) {
+    const record = safeParseLine(line)
+    if (!isCodexRecord(record)) continue
+    const payload = record.payload
+    if (isObject(payload)) {
+      if (record.type === "compacted") delete payload.replacement_history
+      if (record.type === "world_state") record.payload = {}
+      if (record.type === "response_item" && payload.type === "reasoning") delete payload.encrypted_content
+      if (record.type === "event_msg" && payload.type === "item_completed" && isObject(payload.item) && payload.item.type !== "SubAgentActivity") {
+        delete payload.item
+      }
+      for (const blocks of [payload.output, payload.content]) {
+        if (!Array.isArray(blocks)) continue
+        for (const block of blocks) {
+          if (!isObject(block)) continue
+          for (const key of ["image_url", "audio_url"]) {
+            const value = block[key]
+            if (typeof value !== "string") continue
+            const prefix = /^(data:(?:image|audio)\/[\w.+-]+;base64,)./i.exec(value)
+            if (prefix) block[key] = prefix[1] + "AA=="
+          }
+        }
+      }
+    }
+    // V8 can retain a whole input line behind even a short parsed string.
+    records.push(line.length >= 65536 ? JSON.parse(JSON.stringify(record)) as CodexRecord : record)
+  }
+  return parseCodexRecords(records, { skipStats: true })
+}
+
 export function parseCodexSession(jsonlText: string, options?: ParseSessionOptions): ParsedSession {
   const records = jsonlText
     .split("\n")
@@ -1582,6 +1642,10 @@ export function parseCodexSession(jsonlText: string, options?: ParseSessionOptio
     .filter(Boolean)
     .map(safeParseLine)
     .filter(isCodexRecord)
+  return parseCodexRecords(records, options)
+}
+
+function parseCodexRecords(records: CodexRecord[], options?: ParseSessionOptions): ParsedSession {
   const isInherited = inheritedHistoryFilter(records)
   const ownRecords = isInherited ? records.filter((record) => !isInherited(record)) : records
 

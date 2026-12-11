@@ -36,7 +36,7 @@ import { ChatInput, type ChatInputHandle } from "@/components/ChatInput"
 import { composerScope, draftStore, resetDraftStoresForTest } from "../draftStore"
 import { activate } from "../index"
 import { activeComposer } from "@/plugins/composerBridge"
-import { resetUnsentRecoveriesForTest } from "@/components/ChatInput/unsentRecovery"
+import { resetUnsentRecoveriesForTest, unsentRecovery } from "@/components/ChatInput/unsentRecovery"
 import { setActiveIdentity } from "@/lib/device"
 import { renderComposerMessage, type ComposerContextItem } from "../../../../shared/session/composerContext"
 import { showSession, shownSession } from "@/__tests__/sessionContextMock"
@@ -70,6 +70,19 @@ beforeEach(() => {
 afterEach(() => { activation?.abort(); integration?.dispose(); vi.restoreAllMocks() })
 
 describe("optional Saved drafts composer integration", () => {
+  it.each(["Draft on the new profile", ""])("keeps a transferred draft after reload, including a deliberate clear (%j)", text => {
+    const view = mount({ projectCwd: "/repo" })
+    type("Previously saved on this profile")
+    const key = activeComposer()!.snapshot().scope.key
+    activation.abort(); view.unmount(); resetUnsentRecoveriesForTest()
+    unsentRecovery(key).replaceDraft({ v: 1, text, context: [], attachments: [] })
+    const switched = mount({ projectCwd: "/repo" })
+    expect(message()).toHaveValue(text)
+    activation.abort(); switched.unmount(); resetDraftStoresForTest(); resetUnsentRecoveriesForTest()
+    mount({ projectCwd: "/repo" })
+    expect(message()).toHaveValue(text)
+  })
+
   it("saves and restores text, context and image bytes after unmount and a fresh storage load", async () => {
     const view = mount({ projectCwd: "/repo" })
     act(() => { view.ref.current!.addContext(capture, [{ id: "capture-a", mediaType: "image/png", data: "eA==" }]) })

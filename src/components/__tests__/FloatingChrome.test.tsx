@@ -233,9 +233,9 @@ describe("FloatingChrome", () => {
   it("keeps provider handoff inside the session menu", async () => {
     const user = userEvent.setup()
     renderChrome()
-    expect(screen.queryByText("Continue with another provider…")).not.toBeInTheDocument()
+    expect(screen.queryByText("Transfer task…")).not.toBeInTheDocument()
     await openSessionMenu(user)
-    await user.click(await screen.findByRole("menuitem", { name: "Continue with another provider…" }))
+    await user.click(await screen.findByRole("menuitem", { name: "Transfer task…" }))
     expect(mocks.handoff).toHaveBeenCalledOnce()
   })
 
@@ -244,7 +244,7 @@ describe("FloatingChrome", () => {
     const user = userEvent.setup()
     renderChrome()
     await openSessionMenu(user)
-    expect(screen.queryByRole("menuitem", { name: "Continue with another provider…" })).not.toBeInTheDocument()
+    expect(screen.queryByRole("menuitem", { name: "Transfer task…" })).not.toBeInTheDocument()
   })
 
   it("owns the window-drag strip and paints it under the title row", () => {
@@ -261,6 +261,10 @@ describe("FloatingChrome", () => {
     expect(titleRow).toHaveClass("electron-drag", "window-inset-end")
     // Broad no-drag wrappers erase the empty space around actual controls.
     expect(titleRow?.querySelector(".electron-no-drag")).toBeNull()
+    // The title text itself accepts native drags. Only its menu chevron uses
+    // a client hit target in the Electron window.
+    expect(sessionTitle().querySelector("span[title]")).toBeNull()
+    expect(titleRow?.querySelector("span[title]")).toBeInTheDocument()
     expect(strip?.parentElement).toBe(titleRow?.parentElement)
     expect(strip?.compareDocumentPosition(titleRow as Node))
       .toBe(Node.DOCUMENT_POSITION_FOLLOWING)
@@ -633,6 +637,8 @@ describe("FloatingChrome archive", () => {
   })
 
   it("rolls back when the server refuses", async () => {
+    const settle = vi.fn()
+    mocks.setArchived.mockReturnValueOnce(settle)
     mocks.jsonFetch.mockResolvedValue({ ok: false, status: 500, json: async () => ({}) })
     const user = userEvent.setup()
     renderChrome()
@@ -640,9 +646,9 @@ describe("FloatingChrome archive", () => {
     await openSessionMenu(user)
     await user.click(screen.getByRole("menuitem", { name: "Archive session" }))
 
-    await vi.waitFor(() => expect(mocks.setArchived).toHaveBeenCalledWith(["test-session-id"], false))
+    await vi.waitFor(() => expect(settle).toHaveBeenCalledWith(false))
     expect(mocks.toastError).toHaveBeenCalledWith("Could not archive session")
-    expect(mocks.refreshInventory).not.toHaveBeenCalled()
+    expect(mocks.refreshInventory).toHaveBeenCalled()
   })
 
   it("restores an archived session instead", async () => {

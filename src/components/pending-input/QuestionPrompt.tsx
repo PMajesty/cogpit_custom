@@ -14,7 +14,7 @@ import { Alert, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
-import { Textarea } from "@/components/ui/textarea"
+import { AnswerTextarea } from "./AnswerTextarea"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { joinMultiSelect, type UserQuestionAnswerMap } from "@/lib/askUserApi"
 import type {
@@ -94,6 +94,7 @@ export function QuestionPrompt({
 
   /** Record an answer, then advance or submit the completed set. */
   function commit(value: string) {
+    if (locked || !value) return
     const next = { ...answersRef.current, [current.question]: value }
     if (index + 1 < questions.length) {
       answersRef.current = next
@@ -143,7 +144,12 @@ export function QuestionPrompt({
         {current.options.map((option) => (
           <OptionItem key={option.label} option={option} disabled={locked} />
         ))}
-      </ToggleGroup> : <Textarea className="mt-3" autoFocus aria-label="Custom answer" placeholder="Write your answer…" value={custom.text} disabled={locked} onChange={(event) => setCustom({ open: true, text: event.target.value })} />}
+      </ToggleGroup> : <AnswerTextarea
+        className="mt-3" autoFocus aria-label="Custom answer" placeholder="Write your answer…"
+        value={custom.text} disabled={locked}
+        onChange={event => setCustom({ open: true, text: event.target.value })}
+        onEnter={() => commit(custom.text.trim())}
+      />}
       {canWrite && <Button type="button" variant="ghost" size="xs" className="mt-1 -ml-2 text-muted-foreground" disabled={locked} aria-expanded={custom.open}
         onClick={() => setCustom({ ...custom, open: !custom.open })}>{custom.open ? "Use the choices" : "Write your own answer"}</Button>}
 

@@ -1,6 +1,10 @@
 import { mkdirSync, writeFileSync } from "node:fs"
-import { join } from "node:path"
+import { dirname, join } from "node:path"
+import { tmpdir } from "node:os"
 import { mock } from "bun:test"
+import { agentHomeDir } from "../lib/dirs"
+
+const resolveAgentHome = agentHomeDir
 
 /**
  * A mutable `dirs` stand-in so the stores, which read it lazily, see whatever
@@ -17,9 +21,16 @@ export const mockDirs = {
 
 export const mockDbPath = { value: "" }
 
+const fixtureAgentHome: typeof agentHomeDir = (kind, env, home) => {
+  if (env !== undefined || home !== undefined) return resolveAgentHome(kind, env, home)
+  const root = mockDirs.PROJECTS_DIR ? dirname(mockDirs.PROJECTS_DIR) : join(tmpdir(), "cogpit-memory-test-unused")
+  return join(root, kind)
+}
+
 export function installDirsMock(): void {
   mock.module("../lib/dirs", () => ({
     dirs: mockDirs,
+    agentHomeDir: fixtureAgentHome,
     get DEFAULT_DB_PATH() {
       return mockDbPath.value
     },

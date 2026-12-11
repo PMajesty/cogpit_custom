@@ -4,6 +4,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 
 const mockGetProviderUpdates = vi.hoisted(() => vi.fn())
 const mockRunProviderUpdate = vi.hoisted(() => vi.fn())
+const runtimes = vi.hoisted(() => [
+  { kind: "claude", cliUpdated: vi.fn() },
+  { kind: "claude", cliUpdated: vi.fn() },
+  { kind: "codex", cliUpdated: vi.fn() },
+])
+vi.mock("../../agents/runtimes", () => ({ allRuntimes: () => runtimes }))
 
 vi.mock("../../lib/providerUpdates", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../lib/providerUpdates")>()
@@ -116,14 +122,17 @@ describe("POST /api/provider-updates/run", () => {
 
   it("runs the update for a known provider", async () => {
     const { res, json } = await post({ provider: "claude" })
-    expect(mockRunProviderUpdate).toHaveBeenCalledWith("claude")
+    expect(mockRunProviderUpdate).toHaveBeenCalledWith("claude", undefined)
     expect(res.statusCode).toBe(200)
     expect(json().status).toBe("succeeded")
+    expect(runtimes[0].cliUpdated).toHaveBeenCalledOnce()
+    expect(runtimes[1].cliUpdated).toHaveBeenCalledOnce()
+    expect(runtimes[2].cliUpdated).not.toHaveBeenCalled()
   })
 
   it("accepts Copilot as a known provider", async () => {
     const { res } = await post({ provider: "copilot" })
-    expect(mockRunProviderUpdate).toHaveBeenCalledWith("copilot")
+    expect(mockRunProviderUpdate).toHaveBeenCalledWith("copilot", undefined)
     expect(res.statusCode).toBe(200)
   })
 
@@ -145,5 +154,6 @@ describe("POST /api/provider-updates/run", () => {
     const { res, json } = await post({ provider: "claude" })
     expect(res.statusCode).toBe(500)
     expect(json().output).toBe("EACCES")
+    for (const runtime of runtimes) expect(runtime.cliUpdated).not.toHaveBeenCalled()
   })
 })

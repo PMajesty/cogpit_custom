@@ -20,6 +20,14 @@ describe("SessionAlertTracker", () => {
     expect(tracker.alerts([{ ...session, sessionId: "another-address" }])).toEqual([])
   })
 
+  it("delivers each fresh explicit message once per chat, including during a running turn", () => {
+    const tracker = new SessionAlertTracker(1000)
+    const attentionMessages = [{ id: "old", at: 900, body: "old" }, { id: "new", at: 1001, body: "Please review" }]
+    const sessions = ["account-a/chat", "account-b/chat"].map(id => s(id, "processing", { attentionMessages }))
+    expect(tracker.alerts(sessions).map(alert => alert.body)).toEqual(["Please review", "Please review"])
+    expect(tracker.alerts(sessions)).toEqual([])
+  })
+
   it("keeps historical answers, delegated sessions, and unfinished work quiet", () => {
     const tracker = new SessionAlertTracker(1_000)
     expect(tracker.alerts([s("a", "completed", { userCompletion: { turnId: "historical", at: 900 } })])).toEqual([])

@@ -58,7 +58,7 @@ describe("the session config store", () => {
 
   it("leaves the file alone when a write moves no field", async () => {
     expect(await updateSessionConfig(KEY, () => ({ effort: null }))).toEqual({ before: {}, config: {}, changed: [] })
-    await expect(readdir(dirs.SESSION_CONFIG_DIR)).rejects.toMatchObject({ code: "ENOENT" })
+    expect(await readdir(dirs.SESSION_CONFIG_DIR)).toEqual([])
   })
 })
 
@@ -170,6 +170,14 @@ describe("sends from outside the composer", () => {
 
     expect(await withSessionSettings(SESSION, { message: "hi" })).toEqual({ message: "hi", permissions: { mode: "bypassPermissions" }, effort: "xhigh" })
     expect(await withSessionSettings(SESSION, { message: "hi", permissions: { mode: "plan" }, effort: "low" })).toEqual({ message: "hi", permissions: { mode: "plan" }, effort: "low" })
+  })
+
+  it("stores the launch model once under the new session's key", async () => {
+    await storeStartedSettings(SESSION, { model: "gpt-6.2-astra" })
+    await storeStartedSettings("second", { model: "gpt-6.2-sol" })
+    await storeStartedSettings(SESSION, { model: "gpt-6.2-sol" })
+    expect((await readSessionConfig(KEY)).model).toBe("gpt-6.2-astra")
+    expect((await readSessionConfig("second.jsonl")).model).toBe("gpt-6.2-sol")
   })
 
   it("keep the mode and effort a session started with, without replacing ones already chosen", async () => {

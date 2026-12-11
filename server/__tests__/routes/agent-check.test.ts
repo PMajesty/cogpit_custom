@@ -4,6 +4,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 const mockSharedAgentCheck = vi.hoisted(() => vi.fn())
 vi.mock("../../agents/agentCheck", () => ({ sharedAgentCheck: mockSharedAgentCheck }))
 const mockRestore = vi.hoisted(() => vi.fn())
+const mockAccountRestore = vi.hoisted(() => vi.fn())
+vi.mock("../../agents/runtimes", () => ({ allRuntimes: () => [{ instanceId: "work", restoreConfig: mockAccountRestore }] }))
 vi.mock("../../agents/startupFailures", async (importOriginal) => ({
   ...await importOriginal<typeof import("../../agents/startupFailures")>(),
   restoreReportedConfig: mockRestore,
@@ -47,6 +49,28 @@ describe("GET /api/agent-check", () => {
 describe("POST /api/agent-check/restore-config", () => {
   beforeEach(() => {
     mockRestore.mockReset()
+    mockAccountRestore.mockReset()
+  })
+
+  it("routes an account's recovery to its worker without touching the CLI login", async () => {
+    mockAccountRestore.mockResolvedValueOnce({ path: "/account/.claude.json", backupPath: "/account/backups/.claude.json.backup.1" })
+    const { req, res, next, sendBody } = createMockReqRes("POST", "/restore-config", { body: JSON.stringify({ path: "/account/.claude.json", instanceId: "work" }) })
+    await handler(req, res, next)
+    sendBody()
+    await vi.waitFor(() => expect(res.end).toHaveBeenCalled())
+    expect(res._getStatus()).toBe(200)
+    expect(mockAccountRestore).toHaveBeenCalledWith("/account/.claude.json")
+    expect(mockRestore).not.toHaveBeenCalled()
+  })
+
+  it("does not fall back to another login for an unavailable account", async () => {
+    const { req, res, next, sendBody } = createMockReqRes("POST", "/restore-config", { body: JSON.stringify({ path: "/account/.claude.json", instanceId: "missing" }) })
+    await handler(req, res, next)
+    sendBody()
+    await vi.waitFor(() => expect(res.end).toHaveBeenCalled())
+    expect(res._getStatus()).toBe(404)
+    expect(mockRestore).not.toHaveBeenCalled()
+    expect(mockAccountRestore).not.toHaveBeenCalled()
   })
 
   it("restores the file a failed start named", async () => {

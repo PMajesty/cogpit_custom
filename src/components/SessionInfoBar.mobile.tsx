@@ -156,7 +156,7 @@ export function MobileSessionInfoBar({
             {onProviderHandoff && !isSubAgentView && (
               <DropdownMenuItem onClick={onProviderHandoff}>
                 <ArrowRightLeft />
-                <span>Continue with another provider…</span>
+                <span>Transfer task…</span>
               </DropdownMenuItem>
             )}
             {archiveToggle && !isSubAgentView && (

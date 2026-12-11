@@ -115,7 +115,7 @@ function ask(questions: Array<{ title: string; options?: string[] }>): void {
     params: {
       threadId: "thread-1",
       turnId: "turn-1",
-      completedAtMs: 1700,
+      completedAtMs: Date.now(),
       item: {
         type: "agentMessage",
         id: "call-q",
@@ -170,6 +170,18 @@ beforeEach(async () => {
 })
 
 describe("handoff setup after a restart", () => {
+  it.each(["work", "personal"])("installs the same native handoff for the %s account", async account => {
+    vi.stubEnv("COGPIT_AGENT_INSTANCE_ID", account)
+    vi.resetModules()
+    const isolated = (await import("../../agents/codexRuntime")).codexRuntime
+    try {
+      stored.config = { model: "primary", effort: "high", serviceTier: "ultrafast" }
+      expect(isolated.modelHandoff).toBeDefined()
+      await isolated.modelHandoff!.prepare!("thread-1")
+      expect(isolated.modelHandoff!.status("thread-1")).toMatchObject({ phase: "ready", preferredModel: "primary" })
+      expect(execution.resumeCodexContext).toHaveBeenCalledWith(codex, "thread-1", expect.objectContaining({ automaticHandoff: true, serviceTier: "ultrafast" }))
+    } finally { await isolated.shutdown(); vi.unstubAllEnvs() }
+  })
   it("registers a delegated crew worker independently of its parent", async () => {
     vi.mocked(sessionOrigin).mockResolvedValueOnce({ parentSessionId: "parent", createdAt: 1 })
     stored.config = { model: "primary", effort: "high" }
@@ -198,6 +210,19 @@ describe("handoff setup after a restart", () => {
     expect(codex.call).not.toHaveBeenCalledWith("turn/start", expect.anything())
     await codexRuntime.modelHandoff!.prepare!("thread-1")
     expect(execution.resumeCodexContext).toHaveBeenCalledTimes(1)
+  })
+
+  it("applies the selected speed to the current ordinary turn as well as future turns", async () => {
+    stored.config = { model: "primary" }
+    await codexRuntime.modelHandoff!.prepare!("thread-1")
+    stored.config.serviceTier = "ultrafast"
+    codex.getActiveTurnId.mockReturnValue("active")
+    codex.call.mockImplementation(async method => method === "turn/settings/update" ? { status: "applied" } : {})
+    try {
+      await codexRuntime.modelHandoff!.prefer!("thread-1", ["serviceTier"])
+      expect(codex.call).toHaveBeenCalledWith("thread/settings/update", expect.objectContaining({ serviceTier: "ultrafast" }))
+      expect(codex.call).toHaveBeenCalledWith("turn/settings/update", { threadId: "thread-1", turnId: "active", serviceTier: "ultrafast" })
+    } finally { codex.getActiveTurnId.mockReturnValue(undefined) }
   })
 
   it("preserves disabled handoff when restoring a saved thread", async () => {
@@ -276,7 +301,8 @@ describe("codexRuntime.listPendingQuestions", () => {
     expect(codexRuntime.listPendingQuestions("thread-1")).toEqual([{
       sessionId: "thread-1",
       toolUseId: "call-q",
-      askedAt: 1700,
+      askedAt: expect.any(Number),
+      skippable: true,
       questions: [{
         question: "What is your budget?",
         multiSelect: false,
@@ -308,6 +334,15 @@ describe("codexRuntime.answerQuestion", () => {
       { "What is your budget?": "About 900 a month" },
     )).toMatchObject({ message: { message: "About 900 a month" }, durableQuestion: { sessionId: "thread-1", requestId: "call-q" }, onDelivered: expect.any(Function) })
     expect(execution.continueCodexExecution).not.toHaveBeenCalled()
+  })
+
+  it("accepts a chat reply or an explicit skip for a group without choosing any option", async () => {
+    ask([{ title: "Which month?" }, { title: "Which city?" }])
+    const reply = await codexRuntime.answerQuestion("thread-1", "call-q", "Change of plan", "replied_in_chat")
+    expect(reply?.message?.message).toBe("Change of plan")
+    const skip = await codexRuntime.answerQuestion("thread-1", "call-q", [], "skipped")
+    expect(skip?.message?.message).toBe("I’m skipping the following questions.\nWhich month?\nWhich city?")
+    expect(skip?.durableQuestion).toEqual(reply?.durableQuestion)
   })
 
   it("labels each answer when the agent asked more than one question", async () => {

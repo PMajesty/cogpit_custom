@@ -3,6 +3,7 @@ type DeviceIndex = (typeof DEVICE_INDEXES)[number]
 
 export type KeybindingCommand =
   | "commandPalette"
+  | "settings"
   | "keyboardShortcuts"
   | "integratedTerminal"
   | "newIntegratedTerminal"
@@ -71,6 +72,13 @@ export const KEYBINDING_DEFINITIONS: readonly KeybindingDefinition[] = [
     description: "Search actions, projects, and recent sessions",
     group: "General",
     defaultShortcut: { key: "k", modKey: true },
+  },
+  {
+    command: "settings",
+    label: "Open settings",
+    description: "Open preferences for this device",
+    group: "General",
+    defaultShortcut: { key: ",", modKey: true },
   },
   {
     command: "keyboardShortcuts",
@@ -278,7 +286,7 @@ export const KEYBINDING_DEFINITIONS: readonly KeybindingDefinition[] = [
 const STORAGE_KEY = "cogpit-keybindings"
 let cachedOverrides: Partial<Record<KeybindingCommand, KeybindingShortcut>> | null = null
 
-function isMac(platform = typeof navigator === "undefined" ? "" : navigator.platform): boolean {
+export function isMac(platform = typeof navigator === "undefined" ? "" : navigator.platform): boolean {
   return /Mac|iPhone|iPad/i.test(platform)
 }
 

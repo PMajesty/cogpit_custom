@@ -17,7 +17,7 @@ export interface NotificationNav {
 }
 
 /** What raised a notification: a turn ending, a prompt waiting, the host itself, or its reader given access to a session. */
-export type NotificationKind = "turnComplete" | "userReady" | "permission" | "system" | "access"
+export type NotificationKind = "turnComplete" | "userReady" | "permission" | "attention" | "system" | "access"
 
 /** A notification in the active device's inbox, as `/api/notifications` lists it. */
 export interface CogpitNotification {
@@ -42,6 +42,7 @@ export interface NotificationContent {
 
 export interface NotifyMessage extends NotificationContent {
   type: "notify"
+  kind?: NotificationKind
   /** History entry id, echoed back on click so the entry can be marked read. */
   historyId?: string
 }
@@ -53,6 +54,14 @@ export interface NotifyMessage extends NotificationContent {
 export interface NotificationClickedMessage {
   type: "notification-clicked"
   historyId: string
+}
+
+export function isRevealNotificationMessage(message: unknown): message is { type: "reveal-notification"; nav: NotificationNav } {
+  if (!message || typeof message !== "object" || !("type" in message) || message.type !== "reveal-notification" || !("nav" in message)) return false
+  const nav = message.nav
+  return !!nav && typeof nav === "object" && "dirName" in nav && "sessionId" in nav
+    && (nav.dirName === null || typeof nav.dirName === "string")
+    && (nav.sessionId === null || typeof nav.sessionId === "string")
 }
 
 export function isNotificationClickedMessage(

@@ -395,7 +395,7 @@ export function CommandPalette(props: CommandPaletteProps) {
       SlidersHorizontal,
       props.onOpenConfig,
     ),
-    action("settings", "Open Cogpit settings", "preferences network", Settings, props.onOpenSettings),
+    action("settings", "Open Cogpit settings", "preferences network", Settings, props.onOpenSettings, shortcutLabel("settings")),
     props.onCheckAgents && action(
       "check-agents",
       "Check agent setup",

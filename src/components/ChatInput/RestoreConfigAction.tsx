@@ -16,7 +16,7 @@ import { authFetch } from "@/lib/auth"
 type RestoreState = { kind: "idle" } | { kind: "restoring" } | { kind: "restored" } | { kind: "failed"; message: string }
 
 /** Puts back the backup an agent named for a config file it would not start with, once the reader confirms. */
-export function RestoreConfigAction({ path, backupPath }: { path: string; backupPath: string }) {
+export function RestoreConfigAction({ path, backupPath, instanceId }: { path: string; backupPath: string; instanceId?: string | null }) {
   const [confirming, setConfirming] = useState(false)
   const [state, setState] = useState<RestoreState>({ kind: "idle" })
 
@@ -26,7 +26,7 @@ export function RestoreConfigAction({ path, backupPath }: { path: string; backup
       const res = await authFetch("/api/agent-check/restore-config", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ path }),
+        body: JSON.stringify({ path, ...(instanceId && { instanceId }) }),
       })
       const body = await res.json().catch(() => ({})) as { error?: string }
       setState(res.ok ? { kind: "restored" } : { kind: "failed", message: body.error ?? `HTTP ${res.status}` })

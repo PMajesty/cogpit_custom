@@ -69,6 +69,17 @@ describe("SessionCard", () => {
     expect(screen.getByLabelText("Idle")).toBeInTheDocument()
     expect(screen.queryByLabelText("Working")).not.toBeInTheDocument()
   })
+  it("puts a pending question ahead of working or idle in a compact chat", () => {
+    renderCard({ isActive: true, agentStatus: "processing" }, { compact: true, waitingForInput: true })
+    expect(cardBody().getByLabelText("Waiting for input")).toBeVisible()
+    expect(cardBody().queryByLabelText("Working")).not.toBeInTheDocument()
+  })
+  it("shows a live input request without offering to resume the running turn", () => {
+    renderCard({ isActive: true, agentStatus: "thinking", waitingForInput: true },
+      { compact: true, onResumeSession: vi.fn() })
+    expect(cardBody().getByLabelText("Input requested")).toBeVisible()
+    expect(screen.queryByRole("button", { name: "Resume to evaluate" })).toBeNull()
+  })
   it("carries the edition's badges for the session, given the row's access", () => {
     __installEditionUiForTest({ SessionBadges: ({ access }) => <span>Badge: {access?.level}</span> })
     renderCard({ access: { level: "view", mine: false } })
@@ -198,7 +209,7 @@ describe("SessionCard", () => {
       onToggleTeammates,
     })
 
-    expect(screen.getByText("deferred")).toBeInTheDocument()
+    expect(screen.queryByText("deferred")).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole("button", { name: "Resume to evaluate" }))
     expect(onResumeSession).toHaveBeenCalledWith("s1", "/work/app", "-work-app")
     fireEvent.click(screen.getByRole("button", { name: "Show 2 team agents" }))
@@ -243,7 +254,9 @@ describe("SessionCard in a crew", () => {
     renderCard({ lastActivityAt: minutesAgo(90), agentStatus: "completed" }, { crew: crew(false, onToggle) })
 
     const line = screen.getByRole("button", { name: "Show crew: Crew of 4, 1 need you, 1 working" })
-    expect(line).toHaveTextContent("Crew· 4· 1 need you· 1 working")
+    expect(line).toHaveAttribute("title", "Crew of 4, 1 need you, 1 working")
+    expect(line.querySelector('[title="1 working"] svg')).toBeInTheDocument()
+    expect(line.querySelector('[title="1 need you"] svg')).toBeInTheDocument()
     expect(document.querySelector("[data-status-dot]")).toHaveAttribute("data-status-dot", "attention")
     expect(document.querySelector("[data-crew-activity]")).toHaveTextContent("crew active now")
     expect(document.querySelector("[data-crew-member]")).toBeNull()

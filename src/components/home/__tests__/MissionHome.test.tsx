@@ -1,13 +1,22 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import type { PendingHumanInput } from "@/contexts/PendingHumanInputContext"
 import type { ActiveSessionInfo } from "@/components/LiveSessions/types"
+import type { ProviderAccount } from "@/lib/agents/providerAccounts"
+import { AgentAccountPicker } from "@/components/AgentAccountPicker"
+import { instanceDirName } from "../../../../shared/session/instances"
 
 const state = vi.hoisted(() => ({
   nativePending: false, inventoryLoading: false, sessions: [] as ActiveSessionInfo[], input: {} as PendingHumanInput, canInteract: true,
   processes: [] as Array<{ pid: number; sessionId: string | null }>,
   agents: null as unknown[] | null, recheck: vi.fn(),
+  accounts: [] as ProviderAccount[],
   fetchProviderUpdates: vi.fn(async () => [] as unknown[]),
+}))
+vi.mock("@/lib/agents/providerAccounts", async (actual) => ({
+  ...await actual<typeof import("@/lib/agents/providerAccounts")>(),
+  useProviderAccounts: () => ({ listing: { instances: state.accounts, administer: true } }),
 }))
 vi.mock("@/lib/providerUpdates", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/providerUpdates")>()),
@@ -37,17 +46,20 @@ vi.mock("@/components/ProjectSwitcherList", () => ({
   useProjectList: () => [],
 }))
 vi.mock("@/components/ChatInput/ChatInputSettings", () => ({
-  ChatInputSettings: ({ agentKind, selectedModel, onAgentKindChange, permissionMode, onPermissionModeChange, trailingExtra }: {
+  ChatInputSettings: ({ agentKind, selectedModel, instanceId, onProviderChange, canChangeAgent, permissionMode, onPermissionModeChange, trailingExtra }: {
     trailingExtra?: import("react").ReactNode
-    agentKind: string
+    agentKind: ProviderAccount["agent"]
+    instanceId?: string
+    canChangeAgent?: boolean
     selectedModel: string
-    onAgentKindChange?: (kind: "codex") => void
+    onProviderChange?: (kind: ProviderAccount["agent"], id: string) => void
     permissionMode?: string
     onPermissionModeChange?: (mode: "acceptEdits") => void
   }) => (
     <>
       {trailingExtra}
-      <button type="button" onClick={() => onAgentKindChange?.("codex")}>Model {agentKind} {selectedModel || "default"}</button>
+      <AgentAccountPicker kind={agentKind} instanceId={instanceId ?? "default"} onChange={onProviderChange} canChangeAgent={canChangeAgent} isNewSession />
+      <button type="button" onClick={() => onProviderChange?.("codex", "default")}>Model {agentKind} {selectedModel || "default"}</button>
       {permissionMode && <button type="button" onClick={() => onPermissionModeChange?.("acceptEdits")}>Access {permissionMode}</button>}
     </>
   ),
@@ -78,6 +90,7 @@ beforeEach(() => {
   state.inventoryLoading = false
   state.processes = []
   state.agents = null
+  state.accounts = []
   state.sessions = [row("lead"), row("lane", { crew: { rootId: "lead", parentId: "lead", startedAt: 1 } })]
   state.canInteract = true
   state.input = {
@@ -89,6 +102,34 @@ beforeEach(() => {
 })
 
 describe("MissionHome", () => {
+  it("starts a conversation in the selected named account and keeps the selected folder", async () => {
+    state.sessions = [row("lead")]
+    state.accounts = [
+      { id: "work", agent: "claude", label: "Work" },
+      { id: "retired", agent: "claude", label: "Retired", retired: true },
+      { id: "other", agent: "codex", label: "Another agent" },
+    ]
+    const user = userEvent.setup()
+    const launch = { ...start(), onUsageAccountChange: vi.fn() }
+    const home = () => <MissionHome onOpenSession={vi.fn()} start={launch} />
+    const { unmount } = render(home())
+    await user.click(screen.getByRole("button", { name: /^Connection:/ }))
+    expect(screen.queryByRole("radio", { name: /Retired/ })).not.toBeInTheDocument()
+    expect(screen.getByRole("radio", { name: /Another agent/ })).toBeInTheDocument()
+    await user.click(await screen.findByRole("radio", { name: /Claude Code · Work/ }))
+    expect(launch.onUsageAccountChange).toHaveBeenLastCalledWith({
+      agentKind: "claude",
+      instanceId: "work",
+    })
+    expect(screen.getByRole("button", { name: /^Connection:/ })).toHaveTextContent("Work")
+    fireEvent.change(screen.getByRole("textbox", { name: "First message" }), { target: { value: "Read this" } })
+    await user.click(screen.getByRole("button", { name: "Start chat" }))
+    expect(launch.onStart).toHaveBeenCalledExactlyOnceWith(instanceDirName("work", "-workspace"), "/workspace", "Read this", undefined, undefined, undefined)
+    unmount()
+    render(home())
+    expect(screen.getByRole("button", { name: /^Connection:/ })).not.toHaveTextContent("Work")
+  })
+
   it("waits for both chat lists before showing a new user's empty state", () => {
     state.sessions = []
     state.nativePending = true
@@ -211,13 +252,29 @@ describe("MissionHome", () => {
     expect(projectChip("workspace")).toHaveAttribute("aria-pressed", "true")
     expect(screen.getByRole("button", { name: "Model claude default" })).toBeInTheDocument()
     const field = screen.getByRole("textbox", { name: "First message" })
-    expect(screen.getByRole("button", { name: "Start session" })).toBeDisabled()
+    expect(screen.getByRole("button", { name: "Start chat" })).toBeDisabled()
     fireEvent.change(field, { target: { value: "  fix the login form \n" } })
     fireEvent.keyDown(field, { key: "Enter", shiftKey: true })
     expect(starter.onStart).not.toHaveBeenCalled()
     fireEvent.keyDown(field, { key: "Enter" })
     expect(starter.onStart).toHaveBeenCalledExactlyOnceWith("-workspace", "/workspace", "fix the login form", undefined, undefined, undefined)
     await waitFor(() => expect(field).toHaveValue(""))
+  })
+
+  it("does not submit the same new chat twice and keeps the draft on failure", async () => {
+    let settle!: (sent: boolean) => void
+    const starter = { ...start(), onStart: vi.fn(() => new Promise<boolean>((resolve) => { settle = resolve })) }
+    render(<MissionHome onOpenSession={vi.fn()} start={starter} />)
+    const field = screen.getByRole("textbox", { name: "First message" })
+    fireEvent.change(field, { target: { value: "Keep this draft" } })
+    fireEvent.keyDown(field, { key: "Enter" })
+    expect(screen.getByRole("button", { name: "Starting…" })).toBeDisabled()
+    fireEvent.keyDown(field, { key: "Enter" })
+    expect(starter.onStart).toHaveBeenCalledOnce()
+    settle(false)
+    expect(await screen.findByRole("alert")).toHaveTextContent("Your draft is still here")
+    expect(field).toHaveValue("Keep this draft")
+    expect(screen.getByRole("button", { name: "Start chat" })).toBeEnabled()
   })
 
   it("says before sending that the project's agent is not installed", async () => {
@@ -290,7 +347,7 @@ describe("MissionHome", () => {
     fireEvent.click(screen.getByRole("button", { name: "Model claude default" }))
     fireEvent.click(screen.getByRole("button", { name: "Set goal" }))
     fireEvent.change(screen.getByLabelText("Long-running goal"), { target: { value: "  Audit  " } })
-    fireEvent.click(screen.getByRole("button", { name: "Start session" }))
+    fireEvent.click(screen.getByRole("button", { name: "Start chat" }))
     expect(starter.onStart).toHaveBeenCalledExactlyOnceWith(expect.any(String), "/workspace", "Audit", undefined, undefined, "Audit")
   })
 
@@ -304,7 +361,7 @@ describe("MissionHome", () => {
     fireEvent.change(field, { target: { value: objective } })
     expect(field).toHaveValue(objective)
     expect(field).toHaveAccessibleDescription(/Shorten by 3/)
-    const submit = screen.getByRole("button", { name: "Start session" })
+    const submit = screen.getByRole("button", { name: "Start chat" })
     expect(submit).toBeDisabled()
     fireEvent.keyDown(screen.getByRole("textbox", { name: "First message" }), { key: "Enter" })
     expect(starter.onStart).not.toHaveBeenCalled()
@@ -404,17 +461,18 @@ describe("MissionHome", () => {
     expect(starter.onStart).toHaveBeenCalledExactlyOnceWith("-workspace", "/workspace", "fix the login form", undefined, "acceptEdits", undefined)
   })
 
-  it("explains itself and names its shortcuts", () => {
+  it("makes starting a chat and returning to recent work visible", () => {
     render(<MissionHome onOpenSession={vi.fn()} start={start()} />)
     expect(screen.getByRole("heading", { name: "Mission Control" })).toBeInTheDocument()
-    expect(screen.getByText("Start a task here, and answer anything your agents are waiting on.")).toBeInTheDocument()
-    expect(screen.getByText(/for shortcuts ·/)).toHaveTextContent(/^Press \? for shortcuts · (?:⌘|Ctrl\+)K for commands$/)
+    expect(screen.getByRole("heading", { name: "New chat" })).toBeVisible()
+    expect(screen.getByRole("heading", { name: "Your sessions" })).toBeVisible()
   })
 
   it("counts only the agents of sessions listed here as running", () => {
+    state.sessions = [row("lead", { isActive: true }), row("runtime-only", { isActive: true }), row("idle")]
     state.processes = [{ pid: 1, sessionId: "lead" }, { pid: 2, sessionId: "someone-elses" }, { pid: 3, sessionId: null }]
     render(<MissionHome onOpenSession={vi.fn()} />)
-    expect(screen.getByText("1 agent running")).toBeInTheDocument()
+    expect(screen.getByText("2 agents running")).toBeInTheDocument()
   })
 
   describe("on a new install", () => {

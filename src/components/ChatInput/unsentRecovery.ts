@@ -11,7 +11,9 @@ class UnsentRecovery {
   subscribe = (listener: () => void) => { this.listeners.add(listener); return () => { this.listeners.delete(listener) } }
   private publish(snapshot: RecoverySnapshot) { this.snapshot = snapshot; this.listeners.forEach((listener) => listener()) }
   edit(draft: ComposerDraft) {
-    if (sameComposerDraft(draft, this.snapshot.draft)) return
+    if (!sameComposerDraft(draft, this.snapshot.draft)) this.replaceDraft(draft)
+  }
+  replaceDraft(draft: ComposerDraft) {
     this.publish({ ...this.snapshot, draft: structuredClone(draft), revision: this.snapshot.revision + 1 })
   }
   capture(draft: ComposerDraft): string {

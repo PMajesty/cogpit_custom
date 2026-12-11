@@ -8,9 +8,11 @@ import type { UserFacingCompletion } from "../../shared/session/types"
  */
 export interface TrackedSessionSnapshot {
   sessionId: string
+  instanceId?: string
   status: SessionStatus | null
   isActiveTurn?: boolean
   pendingRequestId?: string
+  attentionMessages?: { id: string; at: number; body: string }[]
   userCompletion?: UserFacingCompletion
   /** Teammates report through their lead, mirroring classifyAttention. */
   isTeammate?: boolean
@@ -21,11 +23,12 @@ export interface TrackedSessionSnapshot {
   reportsToLead?: boolean
 }
 
-export type SessionAlertReason = "turnComplete" | "userReady" | "permission"
+export type SessionAlertReason = "turnComplete" | "userReady" | "permission" | "attention"
 
 export interface SessionAlert<T extends TrackedSessionSnapshot> {
   session: T
   reason: SessionAlertReason
+  body?: string
 }
 
 /** Still mid-turn. Unrecognised/absent status counts as working so a status
@@ -73,6 +76,7 @@ export class SessionAlertTracker {
   private running = new Set<string>()
   private announced = new Set<string>()
   private requests = new Map<string, string>()
+  private notifiedMessages = new Map<string, Set<string>>()
   private notifiedTurns = new Set<string>()
   private seededRunningState = false
 
@@ -86,6 +90,14 @@ export class SessionAlertTracker {
     for (const session of sessions) {
       if (session.isTeammate) continue
       const id = session.sessionId
+      for (const message of session.attentionMessages ?? []) {
+        if (message.at < this.startedAt) continue
+        const seen = this.notifiedMessages.get(id) ?? new Set<string>()
+        if (seen.has(message.id)) continue
+        seen.add(message.id)
+        this.notifiedMessages.set(id, seen)
+        alerts.push({ session: session, reason: "attention", body: message.body })
+      }
       const isBlocked = session.status === "deferred"
 
       if (isWorking(session) && !isBlocked) {
@@ -110,8 +122,8 @@ export class SessionAlertTracker {
       const finished = this.seededRunningState && this.running.has(id) && isFinished(session)
       const completion = session.userCompletion
       if (completion && completion.at >= this.startedAt && session.status === "completed" &&
-          !session.isActiveTurn && !session.reportsToLead && !this.notifiedTurns.has(completion.turnId)) {
-        this.notifiedTurns.add(completion.turnId)
+          !session.isActiveTurn && !session.reportsToLead && !this.notifiedTurns.has(JSON.stringify([session.instanceId, completion.turnId]))) {
+        this.notifiedTurns.add(JSON.stringify([session.instanceId, completion.turnId]))
         if (this.notifiedTurns.size > 4096) this.notifiedTurns.delete(this.notifiedTurns.values().next().value!)
         alerts.push({ session, reason: "userReady" })
       } else if (finished && !isBlocked && !session.reportsToLead && !completion && this.insertIfNew(id, "turnComplete")) {
@@ -122,6 +134,7 @@ export class SessionAlertTracker {
     // A session that dropped out of the sweep cannot be reasoned about, so
     // forget it instead of holding its state forever.
     const present = new Set(sessions.map((s) => s.sessionId))
+    for (const id of this.notifiedMessages.keys()) if (!present.has(id)) this.notifiedMessages.delete(id)
     for (const id of this.requests.keys()) if (!present.has(id)) this.requests.delete(id)
     for (const announcedKey of this.announced) {
       if (!present.has(sessionIdFromKey(announcedKey))) this.announced.delete(announcedKey)

@@ -65,7 +65,7 @@ function renderSync(initial: SyncProps & { values?: ComposerConfigValues }) {
         values,
         onHydrate: hydrate,
       })
-      return { values, picked: sync.picked, settlePicked: sync.settlePicked }
+      return { values, ...sync }
     },
     { initialProps: { sessionKey: initial.sessionKey, access: initial.access } as SyncProps },
   )
@@ -110,6 +110,21 @@ describe("useSessionConfigSync", () => {
     await settle()
     expect(mockFetch).not.toHaveBeenCalled()
     expect(mockSave).not.toHaveBeenCalled()
+  })
+
+  it("saves a model click before the first read finishes under the clicked chat's key", async () => {
+    let finish!: (config: SessionConfig) => void
+    mockFetch.mockReturnValueOnce(new Promise<SessionConfig>(resolve => { finish = resolve }))
+    mockFetch.mockResolvedValueOnce({ model: "astra" }).mockResolvedValueOnce({ model: "sol" })
+    const { result, rerender, pick } = renderSync({ sessionKey: "a.jsonl" })
+    pick({ model: "astra" })
+    act(() => result.current.saveModelBeforeHydration("astra"))
+    rerender({ sessionKey: "b.jsonl" })
+    await settle()
+    finish({ model: "old-a" })
+    await settle()
+    expect(mockSave.mock.calls).toEqual([["a.jsonl", { model: "astra" }]])
+    expect(result.current.values.model).toBe("sol")
   })
 
   it("hydrates the composer from the stored config when a session opens, without saving it back", async () => {

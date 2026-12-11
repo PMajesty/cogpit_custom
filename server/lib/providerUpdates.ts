@@ -8,6 +8,8 @@
  * is the command that would actually upgrade it.
  */
 import { realpathSync } from "node:fs"
+import { valid } from "semver"
+import { windowsNpmPrefix } from "./windowsNpmPrefix"
 
 import {
   type ProviderInstallMethod,
@@ -122,8 +124,10 @@ export interface UpdateCommand {
 export function buildUpdateCommand(
   provider: ProviderUpdateId,
   method: ProviderInstallMethod,
+  options: { npmPrefix?: string; version?: string | null } = {},
 ): UpdateCommand | null {
   const { binName, cli } = descriptorFor(provider)
+  const target = `${cli.packageName}@${valid(options.version) ?? "latest"}`
   if ((method === "bun" || method === "pnpm" || method === "npm") && !cli.packageName) return null
   switch (method) {
     case "native":
@@ -133,13 +137,13 @@ export function buildUpdateCommand(
     case "bun":
       return {
         executable: "bun",
-        args: ["i", "-g", `${cli.packageName}@latest`],
+        args: ["i", "-g", target],
         lockKey: "bun-global",
       }
     case "pnpm":
       return {
         executable: "pnpm",
-        args: ["add", "-g", `${cli.packageName}@latest`],
+        args: ["add", "-g", target],
         lockKey: "pnpm-global",
       }
     case "homebrew":
@@ -163,8 +167,9 @@ export function buildUpdateCommand(
         args: [
           "install",
           "-g",
+          ...(options.npmPrefix ? ["--prefix", options.npmPrefix] : []),
           `--allow-scripts=${cli.packageName}`,
-          `${cli.packageName}@latest`,
+          target,
         ],
         lockKey: "npm-global",
       }
@@ -189,7 +194,7 @@ export function buildUpdateCommand(
 }
 
 export function formatCommand(command: UpdateCommand): string {
-  return [command.executable, ...command.args].join(" ")
+  return [command.executable, ...command.args].map(arg => /\s/.test(arg) ? `"${arg}"` : arg).join(" ")
 }
 
 // ── Probes ───────────────────────────────────────────────────────────────
@@ -232,6 +237,7 @@ function makeCache<K, V>(ttlMs: number) {
 
 const registryCache = makeCache<string, string | null>(REGISTRY_CACHE_TTL_MS)
 const probeCache = makeCache<ProviderUpdateId, ProviderUpdateInfo>(PROBE_CACHE_TTL_MS)
+let lastManualCheck = -Infinity
 
 /** Latest published version, or null when the registry is unreachable. */
 export function fetchLatestVersion(packageName: string): Promise<string | null> {
@@ -260,9 +266,10 @@ export function _resetProviderUpdateCachesForTests(): void {
   registryCache.clear()
   probeCache.clear()
   updateLocks.clear()
+  lastManualCheck = -Infinity
 }
 
-async function probeProvider(descriptor: AgentDescriptor): Promise<ProviderUpdateInfo> {
+async function inspectProvider(descriptor: AgentDescriptor): Promise<{ info: ProviderUpdateInfo; command: UpdateCommand | null }> {
   const executable = spawnedExecutableFor(descriptor.kind)
   const paths = executable ? resolveBinaryPaths(executable.path) : []
   const base = {
@@ -276,27 +283,25 @@ async function probeProvider(descriptor: AgentDescriptor): Promise<ProviderUpdat
   }
 
   if (!base.binaryPath) {
-    return {
-      ...base,
-      installed: false,
-      currentVersion: null,
-      latestVersion: null,
-      status: "not-installed",
-      installMethod: "unknown",
-      updateCommand: null,
-    }
+    return { command: null, info: {
+      ...base, installed: false, currentVersion: null, latestVersion: null,
+      status: "not-installed", installMethod: "unknown", updateCommand: null,
+    } }
   }
 
   // Cogpit's own copy updates with Cogpit, so it is never offered an update
   // there would be no command to run.
-  const installMethod = executable?.source === "bundled" ? "bundled" : detectInstallMethod(descriptor.kind, paths)
+  const detected = executable?.source === "bundled" ? "bundled" : detectInstallMethod(descriptor.kind, paths)
+  const npmPrefix = process.platform === "win32" && (detected === "unknown" || detected === "npm")
+    ? windowsNpmPrefix(base.binaryPath, descriptor.binName, descriptor.cli.packageName) : undefined
+  const installMethod = npmPrefix ? "npm" : detected
   const [currentVersion, latestVersion] = await Promise.all([
     probeCliVersion(base.binaryPath, descriptor.cli.versionArgs),
     installMethod === "bundled" || !descriptor.cli.packageName ? null : fetchLatestVersion(descriptor.cli.packageName),
   ])
-  const command = buildUpdateCommand(descriptor.kind, installMethod)
+  const command = buildUpdateCommand(descriptor.kind, installMethod, { npmPrefix, version: latestVersion })
 
-  return {
+  const info: ProviderUpdateInfo = {
     ...base,
     installed: true,
     currentVersion,
@@ -305,6 +310,11 @@ async function probeProvider(descriptor: AgentDescriptor): Promise<ProviderUpdat
     installMethod,
     updateCommand: command && formatCommand(command),
   }
+  return { info, command }
+}
+
+async function probeProvider(descriptor: AgentDescriptor): Promise<ProviderUpdateInfo> {
+  return (await inspectProvider(descriptor)).info
 }
 
 /**
@@ -323,7 +333,12 @@ const REPORT_ORDER: readonly ProviderUpdateId[] = [
  * only changes when something installs one, and every connected client polls
  * this on mount.
  */
-export function getProviderUpdates(): Promise<ProviderUpdateInfo[]> {
+export function getProviderUpdates(refresh = false): Promise<ProviderUpdateInfo[]> {
+  if (refresh && Date.now() - lastManualCheck > 15_000) {
+    lastManualCheck = Date.now()
+    registryCache.clear()
+    probeCache.clear()
+  }
   return Promise.all(
     REPORT_ORDER.map((id) => probeCache.get(id, () => probeProvider(descriptorFor(id)))),
   )
@@ -359,9 +374,10 @@ async function withUpdateLock<T>(lockKey: string, run: () => Promise<T>): Promis
 
 export async function runProviderUpdate(
   provider: ProviderUpdateId,
+  expectedVersion?: string,
 ): Promise<ProviderUpdateRunResult> {
   const descriptor = descriptorFor(provider)
-  const before = await probeCache.get(provider, () => probeProvider(descriptor))
+  const { info: before, command } = await inspectProvider(descriptor)
   const result = (
     status: ProviderUpdateRunStatus,
     message: string,
@@ -372,7 +388,9 @@ export async function runProviderUpdate(
   if (!before.installed) {
     return result("failed", `${descriptor.displayName} is not installed on this machine.`, before)
   }
-  const command = buildUpdateCommand(provider, before.installMethod)
+  if (expectedVersion && (expectedVersion !== before.latestVersion || before.status !== "behind")) {
+    return result("unchanged", "The available version changed. Review the current versions before updating.", before)
+  }
   if (!command) {
     return result(
       "failed",
@@ -400,7 +418,7 @@ export async function runProviderUpdate(
   // The registry answer is still valid; the installed version is what changed.
   probeCache.invalidate(provider)
   const after = await probeCache.get(provider, () => probeProvider(descriptor))
-  if (after.status === "behind" || after.currentVersion === before.currentVersion) {
+  if (!after.currentVersion || after.status === "behind" || after.currentVersion === before.currentVersion) {
     return result(
       "unchanged",
       `The update command finished, but ${descriptor.displayName} still reports ${after.currentVersion ?? "no version"}.`,

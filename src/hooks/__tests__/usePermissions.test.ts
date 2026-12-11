@@ -66,6 +66,19 @@ describe("usePermissions", () => {
     expect(result.current.config.mode).toBe("acceptEdits")
   })
 
+  it("keeps the hook profile as the Codex draft default after opening a read-only chat", () => {
+    const { result } = renderHook(() => usePermissions("codex", true, true))
+    expect(result.current.config.mode).toBe("bypassPermissions")
+    act(() => result.current.setMode("plan"))
+    expect(result.current.config.mode).toBe("plan")
+    expect(result.current.modeFor("codex")).toBe("bypassPermissions")
+    expect(result.current.modeFor("claude")).toBe("default")
+    act(() => result.current.beginDraft("codex"))
+    expect(result.current.config.mode).toBe("bypassPermissions")
+    expect(result.current.hasPendingChanges).toBe(false)
+    expect(localStorage.getItem(PERMISSIONS_STORAGE_KEY)).toBeNull()
+  })
+
   describe("initial state", () => {
     it("keeps an earlier install in full access when nothing is stored", () => {
       const { result } = renderHook(() => usePermissions())

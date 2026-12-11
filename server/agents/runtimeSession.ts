@@ -5,5 +5,9 @@ import { storeForPath } from "."
 export async function runtimeSessionId(filePath: string | null, fallback: string): Promise<string> {
   if (!filePath) return fallback
   const identity = await storeForPath(filePath)?.readIdentity?.(filePath).catch(() => null)
-  return identity?.sessionId ? instanceSessionId(splitInstanceSessionId(fallback).instanceId, identity.sessionId) : fallback
+  if (!identity?.sessionId) return fallback
+  // Instance stores already qualify the header ID. Keep the requested account when resolving a filename alias.
+  const { instanceId } = splitInstanceSessionId(fallback)
+  const { nativeId } = splitInstanceSessionId(identity.sessionId)
+  return instanceSessionId(instanceId, nativeId)
 }

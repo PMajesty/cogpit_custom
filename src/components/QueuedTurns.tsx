@@ -6,6 +6,7 @@ import { getUserMessageText } from "../../shared/session/parser"
 import { descriptorFor } from "../../shared/session/agent-descriptors"
 import { conversationStateFor, EMPTY_CONVERSATION } from "@/lib/conversationState"
 import { ThreadMessage } from "@/components/timeline/ThreadMessage"
+import { ReaderBubble } from "./timeline/ReaderBubble"
 import { UserMessage } from "@/components/timeline/UserMessage"
 import { nativePromptFraming } from "@/lib/agents/messagePresentation"
 import { useComposerQueue } from "@/lib/composerQueue"
@@ -103,7 +104,7 @@ function ImmediateMessage({ message, delivered = false }: { message: string; del
       <div className="mb-1 text-right text-xs text-muted-foreground">{delivered ? "Sent" : "Sending…"}</div>
       {source?.kind === "system"
         ? <NoticeLine content={source.title + "\n" + source.body} level="notice" />
-        : <UserMessage content={message || "Image attachment"} timestamp="" />}
+        : <ReaderBubble><UserMessage content={message || "Image attachment"} timestamp="" compact /></ReaderBubble>}
     </div>
   )
 }

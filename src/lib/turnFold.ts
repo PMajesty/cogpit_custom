@@ -22,6 +22,7 @@ export interface FoldPlan {
  * visible cause. A `notice` is the CLI telling the reader something happened.
  */
 const PINNED_KINDS: ReadonlySet<TurnContentBlock["kind"]> = new Set([
+  "text",
   "queued_prompt",
   "agent_message",
   "plan_mode",
@@ -56,10 +57,15 @@ const CONTINUATION_KINDS: ReadonlySet<TurnContentBlock["kind"]> = new Set([
 /**
  * Sessions the turn started are part of the story, not its process: the
  * reader follows a crew by who was started and who reported back, so a
- * start stays in view when the rest of the work folds away.
+ * start stays in view when the rest of the work folds away. A question result
+ * can also be the only transcript entry containing a reply typed in chat.
  */
 function holdsStandaloneCall(block: TurnContentBlock): boolean {
-  return block.kind === "tool_calls" && block.toolCalls.some(call => call.userUpdate || startsCrewSession(call))
+  if (block.kind === "thinking" && block.blocks.some((part) => part.providerSummary)) return true
+  return block.kind === "tool_calls" && block.toolCalls.some(call =>
+    call.userUpdate || startsCrewSession(call) ||
+    (call.unansweredQuestions && Object.values(call.unansweredQuestions).includes("replied_in_chat")),
+  )
 }
 
 function holdsUnansweredPrompt(block: TurnContentBlock): boolean {
@@ -107,6 +113,18 @@ const EMPTY_PLAN: FoldPlan = {
   hiddenToolCalls: 0,
 }
 
+/** Untagged transcripts keep their historical last-text fallback. */
+export function finalTextIndex(blocks: TurnContentBlock[]): number {
+  return blocks.findLastIndex(block => block.kind === "text" && !block.commentary)
+}
+
+export function workSectionStart(blocks: TurnContentBlock[], index: number): number {
+  for (let i = index - 1; i >= 0; i--) {
+    if (blocks[i].kind === "queued_prompt") return i + 1
+  }
+  return 0
+}
+
 export function planTurnFold(
   blocks: TurnContentBlock[],
   phase: "working" | "settled" = "settled",
@@ -115,28 +133,15 @@ export function planTurnFold(
 ): FoldPlan {
   if (blocks.length === 0) return EMPTY_PLAN
 
-  // Without work there is nothing to fold: a run of text blocks is one long
-  // answer, not commentary wrapped around tool calls.
-  if (!blocks.some((block) => WORK_KINDS.has(block.kind))) return EMPTY_PLAN
-
-  let terminalTextIndex = -1
-  if (phase === "settled") {
-    for (let i = blocks.length - 1; i >= 0; i--) {
-      if (blocks[i].kind === "text") {
-        terminalTextIndex = i
-        break
-      }
-    }
-    // An interrupted turn has no final answer to leave visible.
-    if (terminalTextIndex === -1) return EMPTY_PLAN
-  }
+  if (!blocks.some(block => WORK_KINDS.has(block.kind))) return EMPTY_PLAN
+  if (phase === "settled" && !blocks.some(block => block.kind === "text")) return EMPTY_PLAN
 
   const openPromptIndex = findOpenPromptIndex(blocks, openQuestionId)
   const foldedIndices: number[] = []
   let hiddenToolCalls = 0
 
   for (let i = 0; i < blocks.length; i++) {
-    if (i === terminalTextIndex || i === openPromptIndex) continue
+    if (i === openPromptIndex) continue
     const block = blocks[i]
     if (PINNED_KINDS.has(block.kind) || holdsStandaloneCall(block)) continue
 
@@ -152,6 +157,12 @@ export function planTurnFold(
     foldable: true,
     hiddenToolCalls,
   }
+}
+
+/** Live work after a follow-up can have a disclosure before the first answer arrives. */
+export function planDisplayedWork(blocks: TurnContentBlock[], active: boolean, openQuestionId?: string): FoldPlan {
+  const awaitingReply = active && blocks.some(block => block.kind === "queued_prompt") && finalTextIndex(blocks) < 0
+  return planTurnFold(blocks, awaitingReply ? "working" : "settled", openQuestionId)
 }
 
 /** The one line a folded turn shows in place of its work. */

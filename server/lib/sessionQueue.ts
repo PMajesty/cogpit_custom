@@ -6,7 +6,7 @@ import type { AgentRuntime } from "../agents/runtimeTypes"
 import type { CommandReceipt, Conversation } from "../../shared/contracts/orchestration"
 import type { CommandDispatcher } from "../orchestration/dispatcher"
 import { OrchestrationError } from "../orchestration/store"
-import { attachCommandAuthority, commandDispatcher, commandScope } from "./durableSend"
+import { attachCommandAuthority, commandDispatcher, commandScope, ensureQueueConversation } from "./durableSend"
 
 /**
  * A session's durable message queue, as the queue panel and `cogpit-session
@@ -23,8 +23,9 @@ export interface QueueContext {
 export async function queueContext(sessionId: string, req?: IncomingMessage): Promise<QueueContext> {
   const { kind, filePath, instanceId } = await resolveSessionAgent(sessionId)
   const dispatcher = commandDispatcher()
-  const conversation = dispatcher.store.ensureConversation(await nativeBinding(sessionId, kind, filePath))
-  return { dispatcher, conversation, scope: commandScope(req), runtime: runtimeFor(kind, instanceId) }
+  const runtime = runtimeFor(kind, instanceId)
+  const conversation = ensureQueueConversation(dispatcher.store, await nativeBinding(sessionId, kind, filePath), runtime)
+  return { dispatcher, conversation, scope: commandScope(req), runtime }
 }
 
 export function applyQueueAction(ctx: QueueContext, sessionId: string, body: Record<string, unknown>, req?: IncomingMessage): CommandReceipt[] {

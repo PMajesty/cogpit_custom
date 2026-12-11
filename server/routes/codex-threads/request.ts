@@ -1,24 +1,27 @@
 import type { IncomingMessage, ServerResponse } from "node:http"
 import type { SessionAccessLevel } from "../../../shared/contracts/sessionAccess"
 import { isRecord } from "../../../shared/objects"
-import {
-  CodexAppServerError,
-  CodexAppServerRpcError,
-  type CodexAppServer,
-  type JsonObject,
-} from "../../agents/codexAppServer"
+import { switchedAccountBinding } from "../../agents/accountSwitchHistory"
+import { splitInstanceSessionId } from "../../../shared/session/instances"
+import { codexThreadFailure } from "../../agents/codexThreadControl"
+import type { JsonObject, ThreadControl } from "../../agents/codexAppServerProtocol"
+import { AgentRuntimeError } from "../../agents/runtimeTypes"
 import { authorizeSession, type ActivitySessionRef } from "../../edition"
 import { HttpBodyError, readJsonBody, sendJson } from "../../http"
-import { runtimeFor, runtimeForDirName } from "../../agents/runtimes"
+import { runtimeFor } from "../../agents/runtimes"
 
-export function threadModelHandoff(session: ActivitySessionRef) {
-  return ("agent" in session ? runtimeFor(session.agent) : runtimeForDirName(session.dirName)).modelHandoff
+export function threadTarget(session: ActivitySessionRef, defaultThread: ThreadControl) {
+  let instanceId: string
+  try {
+    ({ instanceId } = splitInstanceSessionId(session.sessionId))
+  } catch {
+    throw new RequestError(400, "INVALID_THREAD_ID", "The chat identifier is invalid")
+  }
+  const runtime = runtimeFor("codex", instanceId)
+  const thread = instanceId === "default" ? defaultThread : runtime.threadControl
+  if (!thread) throw new RequestError(501, "THREAD_CONTROL_UNAVAILABLE", "Native thread controls are unavailable for this account")
+  return { thread, handoff: runtime.modelHandoff }
 }
-
-export type CodexThreadClient = Pick<
-  CodexAppServer,
-  "resumeThread" | "getActiveTurnId" | "getGoal" | "setGoal" | "clearGoal" | "steerTurn" | "interruptTurn"
->
 
 export class RequestError extends Error {
   constructor(
@@ -39,7 +42,11 @@ export async function authorizeThread(
   threadId: string,
   level: SessionAccessLevel,
 ): Promise<ActivitySessionRef | null> {
-  const session = await authorizeSession(req, res, { sessionId: threadId }, level)
+  const source = await authorizeSession(req, res, { sessionId: threadId }, level)
+  if (!source) return null
+  const active = switchedAccountBinding("codex", source.sessionId)
+  const session = active && active.sessionId !== source.sessionId
+    ? await authorizeSession(req, res, { sessionId: active.sessionId }, level) : source
   return session && { sessionId: session.sessionId, agent: "codex" }
 }
 
@@ -98,26 +105,13 @@ export async function readJsonObject(
 }
 
 export function sendRouteError(res: ServerResponse, error: unknown): void {
-  if (error instanceof RequestError) {
-    sendJson(res, error.status, { error: error.message, code: error.code })
+  if (error instanceof RequestError || error instanceof AgentRuntimeError) {
+    sendJson(res, error.status, { error: error.message, code: error.code, ...(error instanceof AgentRuntimeError ? error.details : undefined) })
     return
   }
-  if (error instanceof CodexAppServerRpcError) {
-    const status =
-      error.code === -32602 ? 400 : error.code === -32601 ? 501 : 502
-    sendJson(res, status, {
-      error: error.message,
-      code: "CODEX_RPC_ERROR",
-      rpcCode: error.code,
-    })
-    return
-  }
-  if (error instanceof CodexAppServerError) {
-    const noActiveTurn = error.message.startsWith("No active turn is known")
-    sendJson(res, noActiveTurn ? 409 : 503, {
-      error: error.message,
-      code: noActiveTurn ? "NO_ACTIVE_TURN" : "CODEX_UNAVAILABLE",
-    })
+  const failure = codexThreadFailure(error)
+  if (failure) {
+    sendJson(res, failure.status, { error: errorMessage(error), code: failure.code, ...failure.details })
     return
   }
   sendJson(res, 500, {

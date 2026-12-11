@@ -37,16 +37,14 @@ afterEach(() => {
 })
 
 describe("deliverNotification", () => {
-  it("keeps turn completions quiet while preserving real input alerts in the local UI", () => {
+  it("forwards completion and input kinds for desktop presentation", () => {
     vi.stubEnv("COGPIT_CODEX_SIDEBAR", "1")
     deliverNotification(NOTIFICATION, "turnComplete")
-    expect(mockShowNotification).not.toHaveBeenCalled()
-    expect(mockSendPush).not.toHaveBeenCalled()
-    expect(recordNotification).not.toHaveBeenCalled()
+    expect(mockShowNotification).toHaveBeenLastCalledWith(NOTIFICATION.title, NOTIFICATION.body, NOTIFICATION.nav, "history-1", undefined, "turnComplete")
     deliverNotification(NOTIFICATION, "permission")
-    expect(mockShowNotification).toHaveBeenCalledOnce()
+    expect(mockShowNotification).toHaveBeenCalledTimes(2)
     deliverNotification({ ...NOTIFICATION, body: "Ready for your input", foregroundToast: true }, "userReady")
-    expect(mockShowNotification).toHaveBeenLastCalledWith(NOTIFICATION.title, "Ready for your input", NOTIFICATION.nav, "history-1", true)
+    expect(mockShowNotification).toHaveBeenLastCalledWith(NOTIFICATION.title, "Ready for your input", NOTIFICATION.nav, "history-1", true, "userReady")
   })
   it("pushes to the phone when nobody is at the desktop", () => {
     deliverNotification(NOTIFICATION)

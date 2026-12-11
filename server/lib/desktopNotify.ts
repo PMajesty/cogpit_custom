@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process"
-import type { NotificationNav, NotifyMessage } from "../../shared/notifications"
+import type { NotificationKind, NotificationNav, NotifyMessage } from "../../shared/notifications"
 
 interface ParentMessagePort {
   postMessage(message: unknown): void
@@ -28,10 +28,11 @@ export function showNotification(
   nav: NotificationNav,
   historyId?: string,
   foregroundToast?: boolean,
+  kind?: NotificationKind,
 ): void {
   const port = parentMessagePort()
   if (port) {
-    const message: NotifyMessage = { type: "notify", title, body, nav, historyId, ...(foregroundToast ? { foregroundToast: true } : {}) }
+    const message: NotifyMessage = { type: "notify", title, body, nav, historyId, ...(kind && { kind }), ...(foregroundToast ? { foregroundToast: true } : {}) }
     port.postMessage(message)
     return
   }

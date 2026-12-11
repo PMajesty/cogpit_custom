@@ -554,6 +554,46 @@ describe("durable orchestration", () => {
     } finally { dispatcher.close() }
   })
 
+  it("can switch into an unopened account after a failed delivery, preserving its receipt", () => {
+    const store = open()
+    const lease = store.acquire("host")!
+    const first = { ...binding, instanceId: "first", nativeSessionId: "same", sessionId: "first/same", filePath: "/first/rollout" }
+    const second = { ...binding, instanceId: "second", nativeSessionId: "same", sessionId: "second/same" }
+    const source = store.ensureConversation(first)
+    const unopened = store.ensureConversation(second)
+    store.admit("owner", "unavailable-thread", unopened.id, { message: "old attempt" })
+    store.finish(store.claim("owner", "unavailable-thread", lease)!, lease, "failed", { error: "no rollout found for thread id same" })
+    const target = { ...second, filePath: "/second/rollout" }
+    store.beginTransition("owner", "switch", "hash", {}, source.id, 1, target)
+    expect(() => store.ensureConversation(second)).toThrow("switch in progress")
+    expect(() => store.admit("owner", "new-message", unopened.id, {})).toThrow("switch in progress")
+    store.abandonTransition("owner", "switch", source.id)
+    expect(store.ensureConversation(second).id).toBe(unopened.id)
+    store.beginTransition("owner", "retry", "hash", {}, source.id, 1, target)
+    store.completeTransition("owner", "retry", source.id, 1, target, {})
+    expect(store.ensureConversation(second)).toMatchObject({ id: source.id, revision: 2, binding: target })
+    expect(store.command("owner", "unavailable-thread")?.receipt).toMatchObject({ conversationId: unopened.id, state: "failed" })
+    expect(() => store.admit("owner", "stale-request", unopened.id, {})).toThrow("Conversation not found")
+    store.beginTransition("owner", "back", "hash", {}, source.id, 2, first)
+    store.completeTransition("owner", "back", source.id, 2, first, {})
+    expect(store.ensureConversation(second)).toMatchObject({ id: source.id, revision: 3, binding: first })
+  })
+
+  it("rejects account switches over independent history or queued work with an identical native id", () => {
+    const store = open()
+    const source = store.ensureConversation({ ...binding, instanceId: "first" })
+    const target = { ...binding, instanceId: "second", nativeSessionId: binding.sessionId }
+    const third = { ...target, instanceId: "third", filePath: "/third/rollout" }
+    const second = store.ensureConversation(target)
+    store.admit("owner", "pending-send", second.id, {})
+    store.ensureConversation(third)
+    for (const other of [target, third]) {
+      expect(() => store.beginTransition("owner", "switch", "hash", {}, source.id, 1, other)).toThrow("separate conversation")
+      expect(store.pendingTransition(source.id, "owner")).toBeNull()
+      expect(store.findConversation(other)?.id).not.toBe(source.id)
+    }
+  })
+
   it("replaces immutable messages, reorders with conflict checks and isolates accounts", () => {
     const store = open(); store.acquire("host")
     const conversation = store.ensureConversation(binding)

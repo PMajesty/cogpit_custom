@@ -36,7 +36,7 @@ vi.mock("@/lib/agents/nativeNavigation", async (original) => ({
  * so Mission Control can share it. These tests still exercise the same
  * guarantees end to end, now through the provider seam.
  *
- * The permission poll is stubbed out: these assertions count inventory requests,
+ * The permission and watchdog polls are stubbed out: these assertions count inventory requests,
  * and a second poller sharing the authFetch mock would make them meaningless.
  */
 function renderLive(ui: ReactNode) {
@@ -58,6 +58,10 @@ const mocks = vi.hoisted(() => ({
   toast: Object.assign(vi.fn(), { error: vi.fn() }),
 }))
 
+vi.mock("@/hooks/useWatchdogList", () => ({
+  useWatchdogList: () => ({ items: null, error: "" }),
+  useStatusList: () => ({ items: null, error: "" }),
+}))
 vi.mock("@/lib/auth", () => ({
   authFetch: mocks.authFetch,
   authUrl: (path: string) => path,
@@ -289,7 +293,7 @@ describe("LiveSessions committed-state synchronization", () => {
     }
   })
 
-  it("keeps a standalone chat under Chats when an old project scope is stored", () => {
+  it("keeps a standalone chat under Chats when an old project scope is stored and hides it during an archive write", async () => {
     const id = "00000000-0000-4000-8000-000000000001"
     const fileName = `rollout-${id}.jsonl`
     mocks.projectScope = "old-project"
@@ -304,8 +308,23 @@ describe("LiveSessions committed-state synchronization", () => {
       },
     }
 
+    const write = deferred<Response>()
+    const poll = deferred<Response>()
+    mocks.authFetch.mockImplementation(url => {
+      if (url === "/api/archive-sessions") return write.promise
+      if (url === "/api/active-sessions") return poll.promise
+      return new Promise<Response>(() => {})
+    })
     renderLive(<LiveSessions activeSessionKey={null} onSelectSession={vi.fn()} />)
     expect(screen.getByRole("region", { name: "Other chats" })).toContainElement(screen.getByTestId(`card-${id}`))
+    fireEvent.click(screen.getByRole("button", { name: `Archive ${id}` }))
+    expect(screen.queryByTestId(`card-${id}`)).toBeNull()
+    await act(async () => {
+      poll.resolve(jsonResponse([{ ...session(id), dirName: "codex__general", fileName: `2026/12/02/${fileName}` }]))
+    })
+    expect(screen.queryByTestId(`card-${id}`)).toBeNull()
+    await act(async () => { write.resolve(jsonResponse({}, {}, false)) })
+    expect(screen.getByTestId(`card-${id}`)).toBeVisible()
   })
 
   it("does not expose or send a PTY resume action for a member", () => {

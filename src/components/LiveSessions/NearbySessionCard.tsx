@@ -1,3 +1,4 @@
+import { ChatStatusBadges } from "../ChatModeBadges"
 import { useCallback, useLayoutEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react"
 import { flushSync } from "react-dom"
 import { sessionHeadline, isUntitledSession } from "./sessionListView"
@@ -106,17 +107,18 @@ export function NearbySessionCard({ defer, observe, session, customName, onSelec
         type="button"
         data-live-session=""
         data-session-search-item=""
-        className="list-row-lazy flex h-8 w-full items-center gap-2 rounded-lg pr-2 pl-[1.375rem] text-left outline-none [--list-row-size:2rem] hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring"
+        className="list-row-lazy flex min-h-8 w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left outline-none [--list-row-size:2rem] hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring"
         onClick={() => { onSelect(session.dirName, session.fileName); setInteracted(true) }}
         onFocus={() => queueMicrotask(() => { if (!press.current) setInteracted(true) })}
         onPointerDown={(event) => holdThroughClick(event.currentTarget)}
         onPointerEnter={(event) => { if (event.pointerType === "mouse" && event.buttons === 0) setNear(true) }}
         onContextMenu={showMenu}
       >
-        <span className={cn("min-w-0 flex-1 truncate text-sm leading-snug", isUntitledSession(session, customName) ? "text-muted-foreground" : "font-medium text-foreground")}>
+        <span className={cn("min-w-0 flex-1 line-clamp-2 wrap-anywhere text-sm leading-snug", isUntitledSession(session, customName) ? "text-muted-foreground" : "font-medium text-foreground")}>
           {sessionHeadline(session, customName)}
         </span>
-        <span className="inline-flex items-center gap-1 whitespace-nowrap text-[10px] text-muted-foreground before:size-1.5 before:rounded-full before:bg-muted-foreground/40">Idle</span>
+        <ChatStatusBadges sessionId={session.sessionId} />
+        <span className="inline-flex min-w-[50px] items-center justify-end gap-1 whitespace-nowrap text-[11px] text-muted-foreground before:size-1.5 before:rounded-full before:bg-muted-foreground/40">Idle</span>
       </button>}
     </div>
   )

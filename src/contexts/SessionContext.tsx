@@ -104,6 +104,7 @@ export interface SessionContextValue {
     /** Load a session (or sub-agent session) by dirName + fileName — matches the sidebar behavior. */
     handleLoadSession: (dirName: string, fileName: string) => void
     handleProviderHandoff?: () => void
+    handleAccountHandoff?: (instanceId: string) => void
     /** Add typed context to the open composer; returns why it could not be added, or null. */
     handleAddComposerContext?: (item: ComposerContextItem, attachments?: ComposerAttachment[]) => string | null
     /** Jump to a quoted reply's source; false when it can no longer be found. */

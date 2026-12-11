@@ -19,7 +19,7 @@ vi.mock("../../agents/instanceConfigurations", async (importOriginal) => ({
   },
 }))
 
-import { agentSignInCommand, agentSignInLaunch, agentSignInTerminalCommand, providerSetupCommand } from "../../agents/signIn"
+import { codexAccountResume, agentSignInCommand, agentSignInLaunch, agentSignInTerminalCommand, providerSetupCommand } from "../../agents/signIn"
 
 const BUNDLED = "/app/node_modules/@anthropic-ai/claude-agent-sdk-darwin-arm64/claude"
 let root = ""
@@ -81,6 +81,19 @@ describe("agentSignInLaunch", () => {
     expect(launch.args[3]).toContain("login")
   })
 
+  it.each(["linux", "win32"] as const)("builds a named Codex resume from its native thread, home and executable on %s", platform => {
+    const id = "deadbeef-1234-4567-8000-0123456789ab"
+    const account = instance({ agent: "codex", executable: join(root, "codex-work") })
+    const resume = onPlatform(platform, () => codexAccountResume(account, id, "work's folder"))!
+    expect(resume.command).toContain(account.homeDir)
+    expect(resume.command).toContain("codex-work")
+    expect(resume.command).toContain(`resume ${id}`)
+    expect(resume.command).toContain("CODEX_HOME")
+    expect(resume.spawn.command).toBe(platform === "win32" ? "powershell.exe" : "/bin/sh")
+    expect(codexAccountResume({ ...account, retired: true }, id, null)).toBeNull()
+    expect(codexAccountResume(account, "--help", null)).toBeNull()
+  })
+
   it("refuses an instance that belongs to another agent, and an agent with no sign-in", () => {
     instance({ id: "cx", agent: "codex" })
     expect(() => agentSignInLaunch("claude", "cx")).toThrow("different agent")
@@ -100,6 +113,16 @@ describe("sign-in commands to copy", () => {
     expect(onPlatform("darwin", () => agentSignInCommand("claude", "work")))
       .toBe(`env HOME='${join(work.homeDir, "user")}' XDG_CONFIG_HOME='${join(work.homeDir, "user", ".config")}' XDG_CACHE_HOME='${join(work.homeDir, "user", ".cache")}' XDG_DATA_HOME='${join(work.homeDir, "user", ".local/share")}' CLAUDE_CONFIG_DIR='${work.homeDir}' ${BUNDLED} auth login`)
     expect(onPlatform("win32", () => agentSignInCommand("claude", "work"))).toMatch(/^\$env:HOME='.+'; .+; & '.+claude' auth login$/)
+  })
+
+  it("uses the worker's Windows home and the same executable for a named Codex login", () => {
+    const work = instance({ agent: "codex" })
+    const executable = "C:\\Local bin\\codex.cmd"
+    mocks.spawned.mockReturnValue({ path: executable, source: "path" })
+    const command = onPlatform("win32", () => providerSetupCommand(work))
+    expect(command).toContain(`$env:USERPROFILE='${join(work.homeDir, "user")}'`)
+    expect(command).toContain(`$env:CODEX_HOME='${work.homeDir}'`)
+    expect(command.endsWith(`& '${executable}' login`)).toBe(true)
   })
 
   it("quotes an apostrophe the way each shell needs, in the executable and in instance paths", () => {

@@ -88,17 +88,17 @@ describe("starting sessions in Code Mode", () => {
     expect(panel.start).not.toHaveBeenCalled()
   })
 
-  it("keeps a provider-account instance's sessions out, since the terminal would carry the server's credentials", () => {
+  it("offers Code Mode to every account, keeping the scoped id for the server to resolve", () => {
     setCodeModeEnabled("local", true)
     const panel = runner()
     unregister = registerCodeModeRunner("local", panel)
-    expect(startsInCodeMode("claude", instanceDirName("work", PROJECT))).toBe(false)
+    expect(startsInCodeMode("claude", instanceDirName("work", PROJECT))).toBe(true)
 
     const sessionId = instanceSessionId("work", "5b0c1d2e-3f40-4a5b-8c6d-7e8f9a0b1c2d")
-    expect(codeModeAvailable("claude", sessionId)).toBe(false)
+    expect(codeModeAvailable("claude", sessionId)).toBe(true)
     expect(codeModeAvailable("claude", "i-work__a")).toBe(false)
-    expect(resumeInCodeMode("claude", sessionId, "/project")).toBe(false)
-    expect(panel.start).not.toHaveBeenCalled()
+    expect(resumeInCodeMode("claude", sessionId, "/project")).toBe(true)
+    expect(panel.start).toHaveBeenCalledWith(expect.objectContaining({ sessionId }))
   })
 
   it("hands a launch to the terminal and remembers the session as a Code Mode one", () => {

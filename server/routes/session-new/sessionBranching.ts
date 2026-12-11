@@ -17,6 +17,7 @@ import { runtimeForDirName } from "../../agents/runtimes"
 import { readTranscriptText } from "../../agents/transcriptFile"
 import { sendJson, withJsonBody, type UseFn } from "../../http"
 import { reportSessionEvent, recordSessionOwner } from "../../edition"
+import { readSessionConfig, sessionConfigKey, updateSessionConfig } from "../../lib/sessionConfigStore"
 import { authorizeTranscript } from "../../edition/transcript"
 
 const TURN_NOT_FOUND = "Unable to locate the selected turn in the current session file"
@@ -69,7 +70,11 @@ export function registerBranchSessionRoute(use: UseFn) {
           return
         }
         // Whoever branches owns the copy, whoever owns the source.
-        const recordBranch = (sessionId: string) => {
+        const recordBranch = async (sessionId: string) => {
+          const { curiousMode } = await readSessionConfig(sessionConfigKey(source.sessionId))
+          if (typeof curiousMode === "boolean") {
+            await updateSessionConfig(sessionConfigKey(sessionId), () => ({ curiousMode, curiousModePending: true }))
+          }
           recordSessionOwner(req, sessionId, descriptor.kind)
           reportSessionEvent(req, "session.branch", { sessionId, agent: descriptor.kind, dirName }, { branchedFrom: source.sessionId })
         }
@@ -97,7 +102,7 @@ export function registerBranchSessionRoute(use: UseFn) {
             return
           }
           const forked = await runtimeForDirName(dirName).fork(originalId, { lines, cutLine: point.cutLine })
-          recordBranch(forked.sessionId)
+          await recordBranch(forked.sessionId)
           sendJson(res, 200, {
             dirName,
             fileName: forked.fileName,
@@ -127,7 +132,7 @@ export function registerBranchSessionRoute(use: UseFn) {
         // The copy is no more readable than the transcript it came from.
         const { mode } = await stat(sourcePath)
         await writeFile(target.filePath, lines.join("\n") + "\n", { mode: mode & 0o777 })
-        recordBranch(newSessionId)
+        await recordBranch(newSessionId)
 
         sendJson(res, 200, {
           dirName,

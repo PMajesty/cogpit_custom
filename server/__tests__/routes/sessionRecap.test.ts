@@ -1,8 +1,10 @@
 import { access, mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
+import { zstdCompressSync } from "node:zlib"
+import { createCodexStore } from "../../agents/codexStore"
 import { join } from "node:path"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
-import { generateRecap, recapEvidence } from "../../agents/activityRecap"
+import { generateRecap, recapEvidence, recapHistory } from "../../agents/activityRecap"
 import { runManagedCommand } from "../../lib/managedCommand"
 
 vi.mock("../../lib/managedCommand", () => ({ runManagedCommand: vi.fn() }))
@@ -55,6 +57,39 @@ it("keeps the time window exact at its start and end", async () => {
   const updates = async (period: 15 | 240) => (await recapEvidence(file, now, period)).activity.flatMap(bucket => bucket.updates)
   expect(await updates(15)).toEqual(["Update 15"])
   expect(await updates(240)).toEqual(["Update 200", "Update 15", "Update 16"])
+})
+
+it.each([false, true])("reads only inherited bytes of an authorized history segment, compressed %s", async compressed => {
+  const thread = "deadbeef-1234-4567-8000-0123456789ab"
+  const continuation = "12345678-1234-4567-8000-0123456789ab"
+  const file = join(dir, `rollout-${thread}_${continuation}.jsonl`)
+  const parent = join(dir, `rollout-${thread}.jsonl` + (compressed ? ".zst" : ""))
+  const now = Date.now()
+  const update = (message: string) => JSON.stringify({ timestamp: new Date(now).toISOString(), type: "event_msg", payload: { type: "agent_message", message } }) + "\n"
+  const prefix = JSON.stringify({ type: "session_meta", payload: { id: thread } }) + "\n" + update("Earlier work")
+  const data = Buffer.from(prefix + update("Outside the inherited prefix"))
+  await writeFile(parent, compressed ? zstdCompressSync(data) : data)
+  const base = { thread_id: thread, end_byte_offset: Buffer.byteLength(prefix) }
+  await writeFile(file, JSON.stringify({ type: "session_meta", payload: { id: thread, instructions: "x".repeat(300_000), history_base: base } }) + "\n" + update("Later work"))
+  const store = { ...createCodexStore(dir), listThreadRollouts: vi.fn(async () => [file, parent]) }
+  const history = await recapHistory(file, async id => id === thread, store)
+  const evidence = await recapEvidence(file, now, 60, history)
+  expect(evidence.partial).toBe(false)
+  expect(evidence.activity.flatMap(x => x.updates)).toEqual(["Earlier work", "Later work"])
+  store.listThreadRollouts.mockClear()
+  const privateHistory = await recapHistory(file, async () => false, store)
+  expect(privateHistory).toEqual({ segments: [{ file }], incomplete: true })
+  expect(store.listThreadRollouts).not.toHaveBeenCalled()
+  store.listThreadRollouts.mockResolvedValue([file])
+  expect(await recapHistory(file, undefined, store)).toEqual(privateHistory)
+  store.dispose()
+})
+
+it.each([["401 Unauthorized", 503, "RECAP_AUTH"], ["HTTP 429", 429, "RECAP_LIMIT"], ["Other private diagnostic", 503, "RECAP_FAILED"]])("reports a safe CLI failure for %s", async (diagnostic, statusCode, code) => {
+  const file = join(dir, "current.jsonl")
+  await writeFile(file, JSON.stringify({ timestamp: new Date().toISOString(), type: "event_msg", payload: { type: "agent_message", message: "Recent work" } }))
+  vi.mocked(runManagedCommand).mockImplementationOnce(async options => { options.output(String(diagnostic)); return 1 })
+  await expect(generateRecap(file)).rejects.toMatchObject({ status: statusCode, code })
 })
 
 it("charges no usage on an empty hour", async () => {

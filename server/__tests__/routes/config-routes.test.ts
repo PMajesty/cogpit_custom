@@ -663,6 +663,7 @@ describe("config routes", () => {
       expect(response.terminalApp).toBe("Ghostty")
       expect(response.editorApp).toBe("Visual Studio Code")
       expect(response.useBuiltInEditor).toBe(false)
+      expect(response.preferApprovalHook).toBe(false)
     })
 
     it("reports the folder the folder browser starts in", async () => {
@@ -980,14 +981,14 @@ describe("config routes", () => {
       const body = JSON.stringify({ claudeDir: "/home/.claude", projectsRoot: "/etc" })
       const { req, res, next, sendBody } = createLanReqRes("POST", "/", body)
       mockedValidateClaudeDir.mockResolvedValueOnce({ valid: true, resolved: "/home/.claude" })
-      mockedGetConfig.mockReturnValueOnce({ claudeDir: "/home/.claude", projectsRoot: "/srv/projects" })
+      mockedGetConfig.mockReturnValueOnce({ claudeDir: "/home/.claude", projectsRoot: "/srv/projects", preferApprovalHook: true })
       mockedSaveConfig.mockResolvedValueOnce(undefined)
 
       await handler(req, res, next)
       sendBody()
 
       await vi.waitFor(() => expect(res.end).toHaveBeenCalled())
-      expect(mockedSaveConfig).toHaveBeenCalledWith(expect.objectContaining({ projectsRoot: "/srv/projects" }))
+      expect(mockedSaveConfig).toHaveBeenCalledWith(expect.objectContaining({ projectsRoot: "/srv/projects", preferApprovalHook: true }))
     })
 
     it("never adopts a client-supplied edition (file/env only)", async () => {

@@ -10,6 +10,19 @@ import type {
 export type JsonRpcId = string | number
 export type JsonObject = Record<string, unknown>
 
+/** These operations run in the process that owns the account's native thread. */
+export interface ThreadControl {
+  releaseAccountThread?(id: string): Promise<void>
+  openAccountThread?(id: string, path: string): Promise<void>
+  setCuriousMode?(id: string, enabled: boolean): Promise<void>
+  compact?(id: string): Promise<JsonObject>
+  getGoal(id: string): Promise<ThreadGoalResponse>
+  setGoal(id: string, update: Omit<ThreadGoalSetParams, "threadId">, loadThread: boolean): Promise<ThreadGoalResponse>
+  clearGoal(id: string): Promise<ThreadGoalClearResponse>
+  steerTurn(id: string, input: string | UserInput[], expectedTurnId?: string): Promise<TurnSteerResponse>
+  interruptTurn(id: string, turnId?: string): Promise<JsonObject>
+}
+
 export const COMMAND_APPROVAL_METHOD = "item/commandExecution/requestApproval"
 export const FILE_APPROVAL_METHOD = "item/fileChange/requestApproval"
 export const MCP_ELICITATION_METHOD = "mcpServer/elicitation/request"

@@ -20,15 +20,14 @@ const thoughts = (...t: string[]): TurnContentBlock => ({
 })
 
 describe("planTurnFold", () => {
-  it("folds work and commentary, keeping the terminal assistant message", () => {
+  it("folds tools between visible assistant messages", () => {
     const blocks = [text("Let me look"), tools("Read", "Grep"), text("Done — here it is")]
 
     const plan = planTurnFold(blocks)
 
     expect(plan.foldable).toBe(true)
-    // The trailing text block is what survives.
-    expect(plan.foldedIndices).toEqual([0, 1])
-    expect(plan.foldAnchorIndex).toBe(0)
+    expect(plan.foldedIndices).toEqual([1])
+    expect(plan.foldAnchorIndex).toBe(1)
     expect(plan.hiddenToolCalls).toBe(2)
   })
 
@@ -52,8 +51,8 @@ describe("planTurnFold", () => {
     const plan = planTurnFold([text("Checking now"), tools("Bash"), thoughts("hmm")], "working")
 
     expect(plan.foldable).toBe(true)
-    expect(plan.foldedIndices).toEqual([0, 1, 2])
-    expect(plan.foldAnchorIndex).toBe(0)
+    expect(plan.foldedIndices).toEqual([1, 2])
+    expect(plan.foldAnchorIndex).toBe(1)
   })
 
   it("keeps pinned blocks visible while active work is folded", () => {
@@ -63,7 +62,7 @@ describe("planTurnFold", () => {
       text("Still working"),
     ], "working")
 
-    expect(plan.foldedIndices).toEqual([0, 2])
+    expect(plan.foldedIndices).toEqual([0])
   })
 
   it("keeps user-facing blocks visible even when they precede the terminal message", () => {
@@ -112,7 +111,7 @@ describe("planTurnFold", () => {
 
     const plan = planTurnFold(blocks)
 
-    expect(plan.foldedIndices).toEqual([0, 1, 3])
+    expect(plan.foldedIndices).toEqual([0, 3])
   })
 
   it("never folds an agent message away", () => {
@@ -219,6 +218,14 @@ describe("planTurnFold — unanswered prompts", () => {
     const plan = planTurnFold(blocks)
 
     expect(plan.foldedIndices).toEqual([0])
+  })
+
+  it("keeps a reader's chat message visible when the question result contains the reply", () => {
+    const replied: TurnContentBlock = { kind: "tool_calls", toolCalls: [{
+      ...tool("AskUserQuestion"), result: '"Which one?" = "Use both"',
+      unansweredQuestions: { "Which one?": "replied_in_chat" },
+    }] }
+    expect(planTurnFold([replied, tools("Read"), text("Done")]).foldedIndices).toEqual([1])
   })
 
   it("excludes a pinned prompt from the hidden-step count", () => {

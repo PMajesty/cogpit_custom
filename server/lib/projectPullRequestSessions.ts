@@ -57,7 +57,7 @@ export async function listProjectPullRequestSessions(
     )]
     if (numbers.length === 0) return null
 
-    const { meta } = await getOrLoadSessionMeta(candidate.filePath, candidate.mtimeMs, async () => {
+    const { meta } = await getOrLoadSessionMeta(candidate.filePath, candidate, async () => {
       const [sessionMeta, status] = await Promise.all([
         getSessionMeta(candidate.filePath),
         getSessionStatus(candidate.filePath),

@@ -4,6 +4,10 @@ An unofficial, local Windows customization of [Cogpit v3.8.2](https://github.com
 
 ## Current changes
 
+- New chats remember the last explicitly selected profile per agent and machine, including a manual switch back to the CLI login. The account picker in an existing Codex chat switches that thread and remembers the selection for new chats. Other existing chats keep their own profiles. The native sidebar reads each account’s index independently.
+
+- The desktop workspace keeps chats reachable from Mission Control and labels the panel rail. New chat and Settings open in one click. The file panel remembers its split, accepts Enter on a filter result, and keeps the editor when toggled in the same project. Compact chat controls respond to the width of the conversation when another panel opens. Goal details expand above the composer. The session inventory checks the named account that owns each running turn.
+
 - Compact sidebar with pinned chats, collapsible project folders, native Codex names, and a separate archived-history view. Canonical thread IDs and continuation aliases resolve to the current native rollout. The native SQLite database is opened read-only.
 - **Projects → Add project** saves an existing folder or a folder created in the picker without starting a chat. Existing pins and project labels are retained, and adding the same folder again does not duplicate it.
 - Crew relationships follow current chat continuations. The sidebar groups workers under their parent, keeps known owner names across project filters, and shows readable task titles and live crew counts. The Crew panel names the lead chat and gives each worker a Reports to link. Agent status summaries identify their owner, update time and purpose.
@@ -19,9 +23,12 @@ An unofficial, local Windows customization of [Cogpit v3.8.2](https://github.com
 - Native attached image files become fixed-size, lazy thumbnails with click-to-open originals. Previews are capped at 512 pixels, decoded one at a time, cached on disk, and loaded independently of transcript length. Attachments are copied on first view so Temp cleanup does not remove that saved preview. Files already missing before first view cannot be recovered. The local image route rejects non-image paths, traversal outside owner/project roots, cross-site requests, and network-sharing mode. Large or unsupported images show an unavailable placeholder.
 - Custom-mode automatic application updates are paused to avoid overwriting the local changes.
 
+The Codex access picker distinguishes **Full access · Auto-approve hook** from **Full access · Never ask**. Set `preferApprovalHook` to true in `config.local.json` to prefer the reviewed hook for new Codex chats. Each Codex account needs its own trusted hook registration.
+
 ## Local configuration
 
 Install and sign in to Codex CLI normally. Reuse its existing `CODEX_HOME`; no auth files need to be copied into this repository.
+Settings → Agent accounts can add separate signed-in profiles. A custom Codex wrapper must honor an explicitly supplied `CODEX_HOME` so named profiles use their own login and history.
 
 The custom mode is enabled with `COGPIT_CODEX_SIDEBAR=1`. Put a **local, untracked** `codex-sidebar.json` in Cogpit's data root (the desktop app uses `%APPDATA%/cogpit`):
 
@@ -83,6 +90,13 @@ composer controls exposes status and the per-chat actions on demand. Confirmed
 switches and returns raise one notification each, using a short in-app toast
 for the focused chat and desktop notifications elsewhere. The preferred model is restored for
 the next turn; active-turn overrides and native future defaults are separate.
+A confirmed handoff followed by another in the same chat within five minutes
+uses an extended instruction: complete the current subtask and related checks,
+resolve errors, and report intermediate progress without ending the turn early.
+The first handoff keeps the original short instruction. Timing is stored in the
+receipt independently of the consecutive-attempt guard, survives recovery, and
+expires after five minutes without a confirmed handoff. This changes the prompt,
+not the temporary model's lifetime or the conditions for restoring the preferred model.
 The implementation needs Codex 0.172.0's experimental turn-settings API and
 enables its `step_model_switching` feature for the controlled thread. Unsupported
 or rejected requests are shown as errors rather than silently retried.
@@ -93,8 +107,16 @@ does not change its parent's model. The prefix matcher does not scan history, to
 classifier runs, no transcript or workspace rollback occurs, and no safety or
 permission instructions are removed. A handoff receipt prevents blind retries
 after uncertain submission. Three consecutive automatic handoffs stop routing
-until user input. Native attached subagents, named-account and legacy `codex exec` sessions
-are excluded. A model-picker change updates future native goal turns and the
+until user input. Native attached subagents and legacy `codex exec` sessions are excluded.
+Every signed-in Codex account supports the same automatic handoff controls.
+The historical `default` identifier only addresses the existing CLI login; it
+confers no feature privileges. Account workers share the UI server's settings
+store under account-qualified keys, including handoff receipts and recovery.
+Worker notifications return through the server with account-qualified links.
+Terminal Code Mode also uses each selected account's executable and home.
+Config-backup recovery is dispatched to the account worker that reported the
+failed start and remains limited to that account's own reported backup.
+A model-picker change updates future native goal turns and the
 restoration target without interrupting the current temporary segment.
 
 To run the native loopback contract tests, set `COGPIT_NATIVE_CODEX` to the

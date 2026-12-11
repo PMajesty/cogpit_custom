@@ -10,10 +10,11 @@ interface DraftProps {
 }
 
 export function InitialGoalTrigger({ goal, onChange, disabled }: DraftProps) {
+  const label = goal === null ? "Set goal" : "Remove goal"
   return (
-    <Button type="button" variant="ghost" size="xs" aria-expanded={goal !== null}
+    <Button type="button" variant="ghost" size="xs" data-composer-action="" title={label} aria-label={label} aria-expanded={goal !== null}
       disabled={disabled} onClick={() => onChange(goal === null ? "" : null)}>
-      <Flag data-icon="inline-start" />{goal === null ? "Set goal" : "Remove goal"}
+      <Flag data-icon="inline-start" /><span>{label}</span>
     </Button>
   )
 }

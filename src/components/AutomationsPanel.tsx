@@ -140,7 +140,7 @@ function TaskForm({ task, cwd, onSave, onCancel }: {
         </label>
         <label className="flex flex-col gap-1">Account
           <select className={INPUT} value={draft.instanceId} onChange={(event) => set("instanceId", event.target.value)}>
-            <option value="default">Default</option>
+            <option value="default">CLI login</option>
             {instances.filter((instance) => instance.agent === draft.agent && !instance.retired).map((instance) => <option key={instance.id} value={instance.id}>{instance.label}</option>)}
           </select>
         </label>
@@ -291,7 +291,7 @@ function Automations({ context, active }: WorkspacePanelProps) {
 
   return (
     <section aria-label="Automations" className="flex h-full min-h-0 flex-col gap-3 overflow-auto p-3">
-      <div className="flex items-center justify-between">
+      <div className="electron-drag flex items-center justify-between">
         <h2 className="text-sm font-medium">Scheduled and webhook tasks</h2>
         <Button size="sm" variant="outline" onClick={() => setEditing("new")}><Plus data-icon="inline-start" />New task</Button>
       </div>

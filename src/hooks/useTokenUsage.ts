@@ -15,9 +15,10 @@ interface UseTokenUsageResult {
 
 const POLL_INTERVAL = 5 * 60 * 1000
 
-export function useTokenUsage(agentKind: AgentKind = DEFAULT_AGENT_KIND): UseTokenUsageResult {
+export function useTokenUsage(agentKind: AgentKind = DEFAULT_AGENT_KIND, instanceId = "default"): UseTokenUsageResult {
   const canViewUsage = useCapability("viewUsage")
-  const [usage, setUsage] = useState<UsageData | null>(null)
+  const scope = JSON.stringify([agentKind, instanceId])
+  const [usage, setUsage] = useState<{ scope: string; data: UsageData } | null>(null)
   const [loading, setLoading] = useState(false)
   const [available, setAvailable] = useState(false)
   const requestIdRef = useRef(0)
@@ -38,9 +39,10 @@ export function useTokenUsage(agentKind: AgentKind = DEFAULT_AGENT_KIND): UseTok
     setLoading(true)
     try {
       const source = quotaSourceFor(agentKind)
-      let res = await authFetch(source.endpoint, { signal: controller.signal })
+      const endpoint = instanceId === "default" ? source.endpoint : `${source.endpoint}?instanceId=${encodeURIComponent(instanceId)}`
+      let res = await authFetch(endpoint, { signal: controller.signal })
       let read = source.read
-      if (source.legacy && !res.ok && !controller.signal.aborted) {
+      if (instanceId === "default" && source.legacy && !res.ok && !controller.signal.aborted) {
         res = await authFetch(source.legacy.endpoint, { signal: controller.signal })
         read = source.legacy.read
       }
@@ -61,7 +63,7 @@ export function useTokenUsage(agentKind: AgentKind = DEFAULT_AGENT_KIND): UseTok
       if (!isCurrentRequest()) return
       const mapped = read(data)
       setAvailable(mapped !== null)
-      setUsage(mapped ? { ...mapped, agentKind, fetchedAt: Date.now() } : null)
+      setUsage(mapped ? { scope, data: { ...mapped, agentKind, fetchedAt: Date.now() } } : null)
     } catch {
       // Network error — don't change available state or clear existing data
     } finally {
@@ -70,7 +72,7 @@ export function useTokenUsage(agentKind: AgentKind = DEFAULT_AGENT_KIND): UseTok
         setLoading(false)
       }
     }
-  }, [agentKind, canViewUsage])
+  }, [agentKind, canViewUsage, instanceId, scope])
 
   useEffect(() => {
     setUsage(null)
@@ -93,7 +95,7 @@ export function useTokenUsage(agentKind: AgentKind = DEFAULT_AGENT_KIND): UseTok
   }, [agentKind, canViewUsage, fetchUsage])
 
   return {
-    usage: canViewUsage ? usage : null,
+    usage: canViewUsage && usage?.scope === scope ? usage.data : null,
     loading: canViewUsage && loading,
     available: canViewUsage && available,
     refresh: fetchUsage,

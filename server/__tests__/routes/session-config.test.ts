@@ -15,7 +15,7 @@ const { mockDirs, mockFindJsonlPath, mockReadTranscriptEffort, prefer } = vi.hoi
 
 vi.mock("../../sessionPaths", () => ({ findJsonlPath: mockFindJsonlPath }))
 vi.mock("../../dirs", () => ({ dirs: mockDirs }))
-vi.mock("../../agents/runtimes", () => ({ allRuntimes: () => [{ hasSession: () => false, modelHandoff: { status: () => ({ preferredModel: "primary" }), prefer } }] }))
+vi.mock("../../agents/runtimes", () => ({ allRuntimes: () => ["default", "work", "personal"].map(instanceId => ({ instanceId, hasSession: () => false, modelHandoff: { status: () => ({ preferredModel: "primary" }), prefer } })) }))
 
 vi.mock("../../helpers", async () => {
   return {
@@ -122,6 +122,13 @@ describe("session-config routes", () => {
     await invoke("PUT", "/seeded.jsonl?fill", JSON.stringify({ model: "other" }))
     await invoke("PUT", "/picked.jsonl", JSON.stringify({ mcpServers: [] }))
     expect(prefer).not.toHaveBeenCalled()
+  })
+  it.each(["work", "personal"])("applies model restoration preferences to the %s account", async account => {
+    prefer.mockClear()
+    const id = `i-${account}__Y2hhdA`
+    const res = await invoke("PUT", `/${id}.jsonl`, JSON.stringify({ model: "primary", serviceTier: "ultrafast" }))
+    expect(res.statusCode).toBe(200)
+    expect(prefer).toHaveBeenCalledWith(id, ["model", "serviceTier"])
   })
   it("returns an empty object for a key with no stored config", async () => {
     const res = await invoke("GET", "/abc-123.jsonl")

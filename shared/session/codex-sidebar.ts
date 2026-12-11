@@ -12,7 +12,18 @@ export interface CodexSidebarThread {
   running?: boolean
   waitingForInput?: boolean
 }
+export interface SwitchedThread {
+  nativeId: string
+  sessionId: string
+  dirName: string
+  fileName: string
+  accounts: string[]
+  running: boolean
+}
 export interface CodexSidebarData {
+  indexedAccounts?: string[]
+  projectsEnabled?: boolean
+  switched?: SwitchedThread[]
   projects: Array<{ label: string; path: string }>
   pinned: string[]
   threads: Record<string, CodexSidebarThread>

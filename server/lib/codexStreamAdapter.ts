@@ -1,4 +1,5 @@
 import type { CodexNotification } from "../agents/codexAppServerProtocol"
+import { readReasoningSummary } from "../../shared/session/codex"
 import * as streamBus from "./streamBus"
 
 function isObject(value: unknown): value is Record<string, unknown> {
@@ -10,7 +11,7 @@ function stringField(value: Record<string, unknown>, key: string): string | unde
   return typeof field === "string" && field ? field : undefined
 }
 
-/** Bridge stable Codex app-server item events onto the shared browser stream. */
+/** Bridge stable app-server item events onto the shared browser stream. */
 export function forwardCodexStreamNotification(notification: CodexNotification): void {
   if (!isObject(notification.params)) return
   const params = notification.params
@@ -22,6 +23,16 @@ export function forwardCodexStreamNotification(notification: CodexNotification):
       const itemId = stringField(params, "itemId")
       const delta = stringField(params, "delta")
       if (itemId && delta) streamBus.publishTextDelta(threadId, itemId, delta)
+      return
+    }
+
+    case "item/reasoning/summaryTextDelta": {
+      const itemId = stringField(params, "itemId")
+      const delta = stringField(params, "delta")
+      const part = params.summaryIndex
+      if (itemId && delta && typeof part === "number" && Number.isSafeInteger(part) && part >= 0 && part < 128) {
+        streamBus.publishReasoningSummaryDelta(threadId, itemId, part, delta)
+      }
       return
     }
 
@@ -43,8 +54,18 @@ export function forwardCodexStreamNotification(notification: CodexNotification):
         streamBus.publishCompacting(threadId, false)
         return
       }
-      if (item.type !== "agentMessage") return
       const itemId = stringField(item, "id")
+      if (item.type === "reasoning" && itemId) {
+        const summary = readReasoningSummary(item.summary).slice(0, 128)
+        if (summary.some((part) => part.trim())) {
+          streamBus.publishCompleteMessage(threadId, {
+            messageId: itemId, parentToolUseId: null, replace: true,
+            blocks: summary.map((text) => ({ blockType: "reasoning_summary", text })),
+          })
+        }
+        return
+      }
+      if (item.type !== "agentMessage") return
       if (itemId) streamBus.completeMessage(threadId, itemId)
       return
     }

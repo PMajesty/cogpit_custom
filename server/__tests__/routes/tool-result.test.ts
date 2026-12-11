@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { Writable } from "node:stream"
 
 const state = vi.hoisted(() => ({ filePath: "" }))
 vi.mock("../../sessionPaths", async (importOriginal) => ({
@@ -19,7 +20,7 @@ vi.mock("../../lib/sessionArchive", () => ({
   setSessionsArchived: vi.fn().mockResolvedValue([]),
 }))
 
-import { collectRoutes, createMockReqRes, getRouteHandler } from "../http-fixtures"
+import { asServerResponse, collectRoutes, createMockReqRes, getRouteHandler } from "../http-fixtures"
 import { registerProjectRoutes } from "../../routes/projects"
 import { registerToolResultRoutes } from "../../routes/tool-result"
 import { setDataRoot } from "../../config"
@@ -90,7 +91,14 @@ describe("transcript pages under result projection v1", () => {
 
   it("leaves the whole-file read byte for byte", async () => {
     const lines = writeSession()
-    expect((await page("?projection=results-v1")).body).toBe(lines.join("\n") + "\n")
+    const handler = getRouteHandler(collectRoutes(registerProjectRoutes), "/api/sessions/")
+    const { req, res, next } = createMockReqRes("GET", "proj-a/session.jsonl?projection=results-v1")
+    const chunks: Buffer[] = []
+    const stream = new Writable({
+      write(chunk, _encoding, done) { chunks.push(chunk); done() },
+    })
+    await handler(req, asServerResponse(Object.assign(stream, { setHeader: res.setHeader })), next)
+    expect(Buffer.concat(chunks).equals(Buffer.from(lines.join("\n") + "\n"))).toBe(true)
   })
 })
 

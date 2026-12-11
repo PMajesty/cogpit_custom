@@ -42,28 +42,30 @@ function ActivityBarButton({
 }) {
   return (
     <Tooltip>
-      <TooltipTrigger
+      <TooltipTrigger delay={350}
         render={(
           <Button
             type="button"
             variant="ghost"
-            size="icon-sm"
+            size="sm"
             aria-label={title}
             aria-pressed={active}
             onClick={onClick}
             className={cn(
-              "relative rounded-md",
+              "workspace-rail-tile relative rounded-md",
               active
-                ? "bg-sidebar-primary text-sidebar-primary-foreground hover:bg-sidebar-primary/90 hover:text-sidebar-primary-foreground"
+                ? "bg-info/12 text-info hover:bg-info/16 hover:text-info"
                 : "text-muted-foreground hover:text-foreground",
             )}
           />
         )}
       >
-        <Icon data-icon="inline-start" />
-        {children}
+        <span className="relative">
+          <Icon className="size-[18px]" aria-hidden />
+          {children}
+        </span>
       </TooltipTrigger>
-      <TooltipContent side="left">{title}</TooltipContent>
+      <TooltipContent side="left" sideOffset={14}>{title}</TooltipContent>
     </Tooltip>
   )
 }
@@ -83,53 +85,56 @@ export function WorkspaceActivityBar({
   actions = [],
   footer,
 }: WorkspaceActivityBarProps) {
-  const available = availableWorkspacePanels(panels, context)
+  const available = availableWorkspacePanels(panels, context).filter(
+    panel => panel.pluginId !== "cogpit.clickup" && panel.pluginId !== "cogpit.vercel",
+  )
   if (available.length === 0 && actions.length === 0 && !footer) return null
 
   return (
     <aside
       aria-label="Workspace panels"
-      className="window-caption-rail relative flex w-10 shrink-0 flex-col items-center gap-0.5 pt-[calc(var(--window-caption-height)+6px)] pb-2 text-sidebar-foreground"
+      className="window-caption-rail relative flex w-[3.125rem] shrink-0 flex-col pt-[calc(var(--window-caption-height)+4px)] text-sidebar-foreground"
     >
-      {actions.map((action) => (
-        <ActivityBarButton
-          key={action.id}
-          title={action.title}
-          icon={action.icon}
-          active={action.active}
-          onClick={action.onSelect}
-        />
-      ))}
-
-      {actions.length > 0 && available.length > 0 && (
-        <div aria-hidden className="my-1 h-px w-5 bg-sidebar-border" />
-      )}
-
-      {available.map((panel) => {
-        const active = panel.id === activePanelId
-        const badge = panel.badge?.(context)
-        const Indicator = panel.indicator
-        return (
+      <div className="workspace-rail-scroll flex min-h-0 flex-1 flex-col items-center gap-0.5 overflow-x-hidden overflow-y-auto overscroll-contain pb-1">
+        {actions.map((action) => (
           <ActivityBarButton
-            key={panel.id}
-            title={panel.title}
-            icon={panel.icon}
-            active={active}
-            onClick={() => onTogglePanel(panel.id)}
-          >
-            {Indicator ? (
-              <Indicator {...panel.indicatorProps} context={context} active={active} />
-            ) : badge !== null && badge !== undefined && (
-              <Badge className="absolute -right-1 -top-1 min-w-4 px-1 text-[9px]" variant="secondary">
-                {badge}
-              </Badge>
-            )}
-          </ActivityBarButton>
-        )
-      })}
+            key={action.id}
+            title={action.title}
+            icon={action.icon}
+            active={action.active}
+            onClick={action.onSelect}
+          />
+        ))}
 
+        {actions.length > 0 && available.length > 0 && (
+          <div aria-hidden className="my-0.5 h-px w-5 bg-sidebar-border" />
+        )}
+
+        {available.map((panel) => {
+          const active = panel.id === activePanelId
+          const badge = panel.badge?.(context)
+          const Indicator = panel.indicator
+          return (
+            <ActivityBarButton
+              key={panel.id}
+              title={panel.title}
+              icon={panel.icon}
+              active={active}
+              onClick={() => onTogglePanel(panel.id)}
+            >
+              {Indicator ? (
+                <Indicator {...panel.indicatorProps} context={context} active={active} />
+              ) : badge !== null && badge !== undefined && (
+                <Badge className="absolute -right-1 -top-1 min-w-4 px-1 text-[9px]" variant="secondary">
+                  {badge}
+                </Badge>
+              )}
+            </ActivityBarButton>
+          )
+        })}
+      </div>
       {footer && (
-        <div className="mt-auto flex flex-col items-center gap-1 text-muted-foreground">{footer}</div>
+        <div className="flex shrink-0 flex-col items-center gap-0.5 py-[5px] text-muted-foreground">{footer}</div>
       )}
     </aside>
   )
@@ -138,7 +143,7 @@ export function WorkspaceActivityBar({
 interface WorkspacePanelHostProps {
   panels: readonly RegisteredWorkspacePanel[]
   context: WorkspacePanelContext
-  activePanelId: string
+  activePanelId: string | null
   onClosePanel: () => void
   active?: boolean
 }
@@ -150,9 +155,10 @@ export function WorkspacePanelHost({
   onClosePanel,
   active: hostActive = true,
 }: WorkspacePanelHostProps) {
-  const [visited, setVisited] = useState(() => new Set([activePanelId]))
+  const [visited, setVisited] = useState(() => new Set(activePanelId ? [activePanelId] : []))
 
   useEffect(() => {
+    if (!activePanelId) return
     setVisited((current) => {
       if (current.has(activePanelId)) return current
       const next = new Set(current)

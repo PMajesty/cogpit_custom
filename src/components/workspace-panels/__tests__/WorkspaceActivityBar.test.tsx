@@ -36,7 +36,7 @@ function StatefulPanel(_props: WorkspacePanelProps) {
 }
 
 function EmptyPanel(_props: WorkspacePanelProps) {
-  return <div>Second panel</div>
+  return <div>Second panel content</div>
 }
 
 const panels: RegisteredWorkspacePanel[] = [
@@ -60,6 +60,14 @@ const panels: RegisteredWorkspacePanel[] = [
 ]
 
 describe("WorkspaceActivityBar", () => {
+  it("omits ClickUp and Vercel from the desktop rail while keeping other plugin buttons", () => {
+    const installed = ["cogpit.clickup", "cogpit.vercel", "cogpit.github"].map(pluginId => ({ ...panels[0], pluginId, id: pluginId, title: pluginId }))
+    render(<WorkspaceActivityBar panels={installed} context={context} activePanelId={null} onTogglePanel={() => {}} />)
+    expect(screen.queryByRole("button", { name: "cogpit.clickup" })).not.toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "cogpit.vercel" })).not.toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "cogpit.github" })).toBeVisible()
+  })
+
   it("filters unavailable panels and reports the active selection", () => {
     const onTogglePanel = vi.fn()
     const filtered = [
@@ -78,6 +86,7 @@ describe("WorkspaceActivityBar", () => {
     )
 
     expect(screen.queryByRole("button", { name: "Hidden panel" })).not.toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "First panel" })).not.toHaveTextContent("First panel")
     expect(screen.getByRole("button", { name: "First panel" })).toHaveAttribute("aria-pressed", "true")
     fireEvent.click(screen.getByRole("button", { name: "Second panel" }))
     expect(onTogglePanel).toHaveBeenCalledWith("test.second")
@@ -99,7 +108,7 @@ describe("WorkspaceActivityBar", () => {
     )
 
     expect(screen.getByRole("button", { name: "Mission Control" })).toHaveAttribute("aria-pressed", "true")
-    expect(screen.getByRole("button", { name: "Mission Control" })).toHaveClass("bg-sidebar-primary")
+    expect(screen.getByRole("button", { name: "Mission Control" })).not.toHaveTextContent("Mission Control")
     fireEvent.click(screen.getByRole("button", { name: "Config" }))
     expect(openConfig).toHaveBeenCalledOnce()
   })
@@ -157,7 +166,7 @@ describe("WorkspaceActivityBar", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Count 0" }))
     rerender(<WorkspacePanelHost {...props} activePanelId="test.second" />)
-    expect(screen.getByText("Second panel")).toBeVisible()
+    expect(screen.getByText("Second panel content")).toBeVisible()
 
     rerender(<WorkspacePanelHost {...props} activePanelId="test.first" />)
     expect(screen.getByRole("button", { name: "Count 1" })).toBeVisible()
@@ -191,8 +200,10 @@ describe("WorkspaceActivityBar", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Count 0" }))
     rerender(<DesktopWorkspacePanels {...props} activePanel={panels[1]} />)
-    expect(screen.getByText("Second panel")).toBeVisible()
+    expect(screen.getByText("Second panel content")).toBeVisible()
 
+    rerender(<DesktopWorkspacePanels {...props} activePanel={null} />)
+    expect(screen.queryByRole("button", { name: "Count 1" })).toBeNull()
     rerender(<DesktopWorkspacePanels {...props} activePanel={panels[0]} />)
     expect(screen.getByRole("button", { name: "Count 1" })).toBeVisible()
   })

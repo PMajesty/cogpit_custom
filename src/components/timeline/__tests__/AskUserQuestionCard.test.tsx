@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
-import { act, render, screen, waitFor } from "@testing-library/react"
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import type { ToolCall } from "../../../../shared/session/types"
 
@@ -29,6 +29,22 @@ beforeEach(() => {
 })
 
 describe("AskUserQuestionCard", () => {
+  it("sends a complete multiline answer on Enter and lets the input method finish composing", async () => {
+    const user = userEvent.setup()
+    const input = { questions: [{ question: "What next?" }] }
+    render(<AskUserQuestionCard toolCall={question({ input })} expandToolPayloads={false} isAwaitingAnswer sessionId="s1" canAnswer />)
+    const answer = screen.getByRole("textbox", { name: "Answer" })
+    await user.click(answer)
+    await user.keyboard("{Enter}First line{Shift>}{Enter}{/Shift}Second line")
+    expect(answer).toHaveValue("First line\nSecond line")
+    fireEvent.keyDown(answer, { key: "Enter", isComposing: true })
+    expect(mocks.submitUserQuestionAnswers).not.toHaveBeenCalled()
+    await user.keyboard("{Enter}")
+    expect(mocks.submitUserQuestionAnswers).toHaveBeenCalledExactlyOnceWith(
+      "s1", "toolu_1", { "What next?": "First line\nSecond line" }, undefined, expect.any(String),
+    )
+  })
+
   it("reads a skipped question as skipped, not as an answer", () => {
     render(<AskUserQuestionCard
       toolCall={question({
@@ -129,6 +145,23 @@ describe("AskUserQuestionCard", () => {
     expect(mocks.submitUserQuestionAnswers).toHaveBeenCalledWith(
       "s1", "toolu_1", { "Pick a color?": "Teal, please", "Pick a size?": "Small" }, undefined, expect.any(String),
     )
+  })
+
+  it("removes an idle async form at its deadline and stays closed after remount", () => {
+    vi.useFakeTimers()
+    try {
+      const call = question({ asyncQuestion: true, timestamp: new Date().toISOString() })
+      const card = <AskUserQuestionCard toolCall={call} isAwaitingAnswer canAnswer canSkip sessionId="s1" expandToolPayloads={false} />
+      const view = render(card)
+      act(() => vi.advanceTimersByTime(599_999))
+      expect(screen.getByRole("button", { name: "Skip" })).toBeVisible()
+      act(() => vi.advanceTimersByTime(1))
+      expect(screen.queryByRole("button", { name: "Skip" })).toBeNull()
+      view.unmount()
+      render(card)
+      expect(screen.queryByText("Pick a color?")).toBeNull()
+      expect(mocks.submitUserQuestionAnswers).not.toHaveBeenCalled()
+    } finally { vi.useRealTimers() }
   })
 
   it("offers no Skip for an agent that cannot take one", () => {

@@ -55,6 +55,7 @@ export const StreamingMarkdown = memo(function StreamingMarkdown({
 }: StreamingMarkdownProps) {
   return (
     <MessageMarkdown
+      assistant
       components={compactHeadings ? compactStreamingMarkdownComponents : streamingMarkdownComponents}
     >
       {text}

@@ -28,6 +28,23 @@ it("only generates a chosen period, keeps paragraphs and caches responses that f
   expect(jsonFetch).toHaveBeenCalledTimes(2)
 })
 
+it("keeps the previous recap on failure and retries the same period with the selected account", async () => {
+  vi.mocked(jsonFetch).mockReset()
+    .mockResolvedValueOnce(Response.json({ text: "First result" }))
+    .mockResolvedValueOnce(Response.json({ error: "Account limit reached" }, { status: 429 }))
+    .mockResolvedValueOnce(Response.json({ text: "New result" }))
+  const user = userEvent.setup()
+  render(<RecapButton dirName="instance__work__project" fileName="thread.jsonl" />)
+  await user.click(screen.getByRole("button", { name: "Catch me up" }))
+  await user.click(screen.getByRole("button", { name: "past hour" }))
+  await user.click(await screen.findByRole("button", { name: "Refresh" }))
+  expect(await screen.findByText("Account limit reached")).toBeVisible()
+  expect(screen.getByText("First result")).toBeVisible()
+  await user.click(screen.getByRole("button", { name: "past hour" }))
+  expect(await screen.findByText("New result")).toBeVisible()
+  expect(jsonFetch).toHaveBeenLastCalledWith("/api/session-recap", { dirName: "instance__work__project", fileName: "thread.jsonl", periodMinutes: 60 })
+})
+
 it("shows a live input request independently of a cached recap", async () => {
   vi.mocked(jsonFetch).mockReset().mockResolvedValue(Response.json({ text: "The test passed." }))
   const props = { dirName: "project", fileName: "calendar.jsonl" }

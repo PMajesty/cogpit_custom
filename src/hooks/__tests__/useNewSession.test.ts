@@ -546,7 +546,8 @@ describe("useNewSession", () => {
     mockedAuthFetch
       .mockResolvedValueOnce(Response.json({ dirName: "codex__L3RtcC9wcm9qZWN0", fileName: "new.jsonl", sessionId: "new" }))
       .mockResolvedValueOnce(Response.json({ goal: {} }))
-    await act(async () => { expect(await result.current.createAndSend("First step")).toBe("new") })
+    await act(async () => { expect(await result.current.createAndSend("```ts\nrun()\n```\nFirst step")).toBe("new") })
+    expect(renameSession).toHaveBeenCalledWith("new", "First step")
     expect(mockedAuthFetch.mock.calls[1][0]).toBe("/api/codex/goals/new")
     expect(JSON.parse(String(mockedAuthFetch.mock.calls[1][1]?.body))).toEqual({ objective: "Finish the migration", status: "active" })
     act(() => result.current.handleNewSession("another"))
@@ -758,6 +759,17 @@ describe("useNewSession", () => {
       return { ok: true, json: () => Promise.resolve({ dirName, fileName }) } as Response
     }
 
+    it("keeps the selected account in a new terminal session's id and transcript lookup", async () => {
+      const { result } = renderHook(() => useNewSession(defaultOpts))
+      act(() => { result.current.handleNewSession("instance__work__-tmp-my-project", "/tmp/my-project") })
+      mockedAuthFetch.mockImplementation(async url => found("instance__work__-tmp-my-project", `${String(url).split("/").pop()}.jsonl`))
+      let sessionId: string | null = null
+      await act(async () => { sessionId = await result.current.createAndSend("Account terminal fixture") })
+      expect(sessionId).toMatch(/^i-work__/)
+      expect(runner.start).toHaveBeenCalledWith(expect.objectContaining({ sessionId }))
+      expect(mockedAuthFetch).toHaveBeenCalledWith(`/api/find-session/${sessionId}`, expect.anything())
+    })
+
     it("starts the session in the terminal and opens it once the CLI has written it", async () => {
       const { result } = renderHook(() => useNewSession({ ...defaultOpts, model: "claude-opus-5-5" }))
       act(() => { result.current.handleNewSession("-tmp-my-project", "/tmp/my-project") })
@@ -858,7 +870,8 @@ describe("useNewSession", () => {
       expect(lookups).toBe(2)
     })
 
-    it("keeps a provider-account instance's project on its normal sessions", async () => {
+    it("uses the account's normal runtime when Code Mode is disabled", async () => {
+      setCodeModeEnabled("local", false)
       const { result } = renderHook(() => useNewSession(defaultOpts))
       act(() => { result.current.handleNewSession("instance__work__-tmp-my-project", "/tmp/my-project") })
       mockedAuthFetch.mockResolvedValueOnce({

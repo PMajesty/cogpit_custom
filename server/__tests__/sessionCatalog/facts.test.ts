@@ -81,6 +81,14 @@ describe("saved session catalog", () => {
     expect(statSync(savedPath()).size).toBeGreaterThan(0)
   })
 
+  it("retains project locations but rereads previously cached row metadata on upgrade", async () => {
+    const project = { path: "/w", final: true, mtimeMs: 1, size: 20 }
+    const row = { meta: meta(""), status: { status: "processing" }, mtimeMs: 1, size: 20 }
+    writeFileSync(savedPath(), [JSON.stringify({ revision: 2 }), JSON.stringify(["/t/a.jsonl", { project, row }])].join("\n"))
+    await startFactPersistence()
+    expect(factsFor("/t/a.jsonl")).toEqual({ project })
+  })
+
   it("keeps the other files when one saved line is torn", async () => {
     writeFileSync(savedPath(), [
       JSON.stringify({ revision: 2 }),

@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react"
 
 import { descriptorFor, type AgentKind, type PermissionsConfig } from "../../../shared/session/agent-descriptors"
-import { splitInstanceDirName, splitInstanceSessionId } from "../../../shared/session/instances"
+import { splitInstanceSessionId } from "../../../shared/session/instances"
 import { getCurrentUser } from "@/lib/capabilities"
 import { deviceScope, deviceScopedKey, getActiveDeviceId, getActiveDeviceScope } from "@/lib/device"
 import { useDeviceId, useDeviceScopedKey } from "@/contexts/DevicePaneContext"
@@ -60,9 +60,9 @@ export function setCodeModeEnabled(deviceId: string, next: boolean | null): void
   settings.set(deviceId, next)
 }
 
-function defaultAccount(sessionId: string): boolean {
+function validSession(sessionId: string): boolean {
   try {
-    return splitInstanceSessionId(sessionId).instanceId === "default"
+    return Boolean(splitInstanceSessionId(sessionId).nativeId)
   } catch {
     return false
   }
@@ -82,19 +82,17 @@ function codeModeOffered(kind: AgentKind): boolean {
 
 /**
  * Whether a session can run in Code Mode on the active machine: it is offered
- * there, and the session is the default account's. The terminal starts from
- * the server's own environment, so a provider-account instance would run with
- * the wrong credentials.
+ * there and the session id can be resolved. The server launches each account
+ * with its own executable and credential home.
  */
 export function codeModeAvailable(kind: AgentKind, sessionId: string): boolean {
-  return codeModeOffered(kind) && defaultAccount(sessionId)
+  return codeModeOffered(kind) && validSession(sessionId)
 }
 
 /** Whether a new session in project `dirName` is meant for Code Mode: the setting is on for the active machine, whose terminal panel can run one. */
-export function startsInCodeMode(kind: AgentKind, dirName: string): boolean {
+export function startsInCodeMode(kind: AgentKind, _dirName: string): boolean {
   return settings.get(getActiveDeviceId()) === true
     && runners.has(getActiveDeviceScope())
-    && splitInstanceDirName(dirName).instanceId === "default"
     && codeModeOffered(kind)
 }
 

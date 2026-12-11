@@ -1,7 +1,8 @@
 import { codexAppServer } from "../../agents/codexAppServer"
+import { createCodexThreadControl, type CodexThreadClient } from "../../agents/codexThreadControl"
 import type { UseFn } from "../../http"
 import { handleGoal } from "./goals"
-import { parseThreadId, pathParts, sendRouteError, type CodexThreadClient } from "./request"
+import { parseThreadId, pathParts, sendRouteError } from "./request"
 import { handleThreadAction } from "./turns"
 import { registerCodexSidebarRoutes } from "./sidebar"
 import { registerCodexAttachmentRoutes } from "./attachments"
@@ -23,6 +24,7 @@ export function registerCodexThreadRoutes(
   use: UseFn,
   client: CodexThreadClient = codexAppServer,
 ): void {
+  const control = createCodexThreadControl(client)
   registerCodexSkillRoutes(use)
   use("/api/codex/goals", (req, res, next) => {
     const parts = pathParts(req.url)
@@ -37,7 +39,7 @@ export function registerCodexThreadRoutes(
     }
     try {
       const threadId = parseThreadId(parts[0])
-      void handleGoal(req, res, client, threadId).catch((error) =>
+      void handleGoal(req, res, control, threadId).catch((error) =>
         sendRouteError(res, error),
       )
     } catch (error) {
@@ -50,14 +52,14 @@ export function registerCodexThreadRoutes(
     if (
       req.method !== "POST" ||
       parts.length !== 2 ||
-      (parts[1] !== "steer" && parts[1] !== "interrupt")
+      (parts[1] !== "steer" && parts[1] !== "interrupt" && parts[1] !== "compact")
     ) {
       next()
       return
     }
     try {
       const threadId = parseThreadId(parts[0])
-      void handleThreadAction(req, res, client, threadId, parts[1]).catch(
+      void handleThreadAction(req, res, control, threadId, parts[1]).catch(
         (error) => sendRouteError(res, error),
       )
     } catch (error) {

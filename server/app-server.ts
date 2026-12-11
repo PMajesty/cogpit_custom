@@ -40,6 +40,7 @@ import { initBrowserSupport } from "./browser"
 import { installSessionCli } from "./sessionCli/install"
 import { resumeLocalDelegations } from "./lib/delegationAuthority"
 import { resumeLocalCrewChat } from "./lib/crewChat"
+import { initializeChatWatchdogs } from "./lib/chatWatchdogs"
 import { startTriggerScheduler, triggerExecutionsSettled } from "./lib/triggers/runner"
 import { attachSocketTransports, type UpgradeHandler } from "./socketTransports"
 import { startCore } from "./core"
@@ -216,6 +217,7 @@ export async function createServerComposition(
   installSessionCli()
   resumeLocalDelegations()
   resumeLocalCrewChat()
+  initializeChatWatchdogs()
   startTriggerScheduler()
 
   // Dev mode: forward Vite's HMR WebSocket. Otherwise nothing else upgrades.

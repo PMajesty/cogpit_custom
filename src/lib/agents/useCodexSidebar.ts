@@ -11,7 +11,7 @@ import type { CodexSidebarData } from "../../../shared/session/codex-sidebar"
 export function useChatPins(data: CodexSidebarData | null) {
   const [choices, setChoices] = useLocalStorage<Record<string, boolean>>(useDeviceScopedKey("chat-pin-choices"), {})
   return useMemo(() => {
-    const idOf = (s: ActiveSessionInfo) => (data && canonicalThreadId(s.fileName, data)) ?? s.sessionId
+    const idOf = (s: ActiveSessionInfo) => (data && canonicalThreadId(s, data)) ?? s.sessionId
     const imported = new Set(data?.pinned)
     const hasPins = imported.size > 0 || Object.keys(choices).length > 0
     return {
@@ -77,6 +77,8 @@ async function readSidebar(requestedScope: string, request: number): Promise<voi
   for (const listener of listeners) listener()
 }
 const subscribe = (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener) } }
+export function refreshCodexSidebar() { return users ? refresh(true) : Promise.resolve() }
+
 export async function addCodexProject(path: string): Promise<void> {
   const response = await jsonFetch("/api/codex-sidebar/projects", { path })
   if (!response.ok) throw new Error(await readError(response, "Could not add project"))

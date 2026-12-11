@@ -1,3 +1,4 @@
+import { ASYNC_QUESTION_LIFETIME_MS } from "../../shared/session/asyncAnswers"
 import { isRecord } from "../../shared/objects"
 import type { MissionControlQuestionItem } from "../../shared/contracts/missionControl"
 import type { CodexNotification } from "./codexAppServerProtocol"
@@ -91,7 +92,8 @@ export class CodexQuestionRegistry {
   list(threadId?: string): CodexAsyncQuestion[] {
     if (this.storage) return this.storage().questions(this.instanceId, threadId).map((q) => q.data as CodexAsyncQuestion)
     const threads = threadId === undefined ? [...this.byThread.keys()] : [threadId]
-    return threads.flatMap((id) => [...(this.byThread.get(id)?.values() ?? [])])
+    const cutoff = Date.now() - ASYNC_QUESTION_LIFETIME_MS
+    return threads.flatMap((id) => [...(this.byThread.get(id)?.values() ?? [])].filter(q => q.askedAt > cutoff))
   }
 
   /** Drop a thread's questions — the reader has replied to it. */

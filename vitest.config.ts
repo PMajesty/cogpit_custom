@@ -1,3 +1,4 @@
+import { availableParallelism } from "node:os"
 import { join } from "node:path"
 import { defineConfig } from "vitest/config"
 import { fileURLToPath, URL } from "node:url"
@@ -20,6 +21,8 @@ export default defineConfig({
     ],
   },
   test: {
+    // Leave CPU headroom for the desktop and subprocesses spawned by local suites.
+    maxWorkers: process.env.CI ? undefined : Math.max(1, Math.min(4, Math.floor(availableParallelism() / 2))),
     // Hosted Windows runners are several times slower than the other platforms.
     ...(process.platform === "win32" ? { testTimeout: 20_000, hookTimeout: 30_000 } : {}),
     // A test that only fails under a loaded CI runner would otherwise block a

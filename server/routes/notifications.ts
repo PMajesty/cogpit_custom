@@ -37,6 +37,7 @@ const NEEDED_TO_SEE: Record<NotificationKind, SessionAccessLevel> = {
   turnComplete: "interact",
   userReady: "interact",
   permission: "interact",
+  attention: "interact",
   system: "view",
   access: "view",
 }

@@ -132,7 +132,8 @@ async function main(): Promise<void> {
   if (await writeIcns(svg)) console.log(`  ${rel(DESKTOP_ICNS)} — 16→1024`)
 
   const icoSizes = [16, 24, 32, 48, 64, 128, 256]
-  const frames = await Promise.all(icoSizes.map(async (size) => ({ size, png: await render(svg, size) })))
+  const taskbarMark = svg.replace(/<rect id="bg"[^>]*\/>/, '')
+  const frames = await Promise.all(icoSizes.map(async (size) => ({ size, png: await render(taskbarMark, size) })))
   writeFileSync(DESKTOP_ICO, buildIco(frames))
   console.log(`  ${rel(DESKTOP_ICO)} — ${icoSizes.join(', ')}`)
 

@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 
 const mocks = vi.hoisted(() => ({
   sendMessage: vi.fn(),
+  pendingInteraction: null as unknown,
   fetchSkillMentions: vi.fn(),
   source: null as { dirName: string; fileName: string; rawText: string } | null,
 }))
@@ -13,7 +14,7 @@ vi.mock("@/contexts/SessionContext", async () => (await import("@/__tests__/sess
     sessionSource: mocks.source,
     isLive: false,
     actions: { handleEditConfig: vi.fn(), handleOpenQuoteSource: vi.fn(async () => true) },
-    pendingInteraction: null,
+    pendingInteraction: mocks.pendingInteraction,
     permissionRequests: [],
     permissionResponding: new Set(),
     respondPermission: vi.fn(),
@@ -49,7 +50,7 @@ function mount(props: Parameters<typeof ChatInput>[0] = {}) {
 }
 
 beforeEach(() => {
-  localStorage.clear(); resetUnsentRecoveriesForTest(); mocks.source = null
+  localStorage.clear(); resetUnsentRecoveriesForTest(); mocks.source = null; mocks.pendingInteraction = null
   mocks.sendMessage.mockReset().mockResolvedValue(true)
   showSession({ sessionId: crypto.randomUUID() })
 })
@@ -69,6 +70,7 @@ describe("ChatInput context", () => {
   })
 
   it("shows added context as chips and sends the readable message with the capture's image", async () => {
+    mocks.pendingInteraction = { type: "question", asyncQuestion: true, toolUseId: "q", questions: [{ question: "Why?" }] }
     const { ref } = mount()
     act(() => {
       expect(ref.current!.addContext(excerpt)).toBeNull()

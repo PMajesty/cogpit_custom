@@ -1,5 +1,8 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from "vitest"
+import { mkdtempSync, rmSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 import type { LaunchableExecutable } from "../../agents/executables"
 import type { AgentKind } from "../../../shared/session/types"
 
@@ -11,7 +14,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("../../agents/executables", () => ({ findLaunchableExecutable: mocks.findLaunchableExecutable }))
 vi.mock("../../lib/cliProcess", () => ({ probeCliVersion: mocks.probeCliVersion, runCli: mocks.runCli }))
 
-import { checkAgents } from "../../agents/agentCheck"
+import { checkAgents, checkProviderSignIn } from "../../agents/agentCheck"
 import { agentReadiness } from "../../../shared/contracts/agentCheck"
 import { descriptorFor, installableDescriptors } from "../../../shared/session/agent-descriptors"
 
@@ -70,7 +73,7 @@ describe("checkAgents", () => {
 
     expect(claude).toMatchObject({ version: "1.2.3", signedIn: false })
     expect(claude.signIn).toEqual({ executable: "/usr/local/bin/claude", args: ["auth", "login"], command: "claude auth login" })
-    expect(mocks.runCli).toHaveBeenCalledWith("/usr/local/bin/claude", ["auth", "status", "--json"], 5_000)
+    expect(mocks.runCli).toHaveBeenCalledWith("/usr/local/bin/claude", ["auth", "status", "--json"], 5_000, {})
   })
 
   it("returns only the sign-in verdict, never the account the status report names", async () => {
@@ -150,6 +153,18 @@ describe("checkAgents", () => {
     await expect(check("copilot")).resolves.toMatchObject({ signedIn: "unknown", signIn: { command: "copilot login" } })
     await expect(check("copilot", { env: { GH_TOKEN: "gho_x" }, platform: "darwin" })).resolves.toMatchObject({ signedIn: true })
   })
+})
+
+it("probes a named profile with its own executable and isolated home", async () => {
+  const homeDir = mkdtempSync(join(tmpdir(), "cogpit-account-check-"))
+  const executable = join(homeDir, "codex")
+  machine({}, { [executable]: { code: 0, stdout: "Logged in using ChatGPT" } })
+  try {
+    await expect(checkProviderSignIn({ id: "work", agent: "codex", label: "Work", executable, homeDir, createdAt: 0 })).resolves.toBe(true)
+    expect(mocks.runCli).toHaveBeenLastCalledWith(executable, ["login", "status"], 5_000, expect.objectContaining({ CODEX_HOME: homeDir }))
+  } finally {
+    rmSync(homeDir, { recursive: true, force: true })
+  }
 })
 
 describe("sharedAgentCheck", () => {

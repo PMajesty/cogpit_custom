@@ -16,6 +16,7 @@ interface Props {
   cwd: string | null
   terminal: boolean
   canResume: boolean
+  onTransfer?: () => void
 }
 
 function runText(run: NonNullable<RecoveryStatus["run"]>): string {
@@ -28,7 +29,7 @@ function runText(run: NonNullable<RecoveryStatus["run"]>): string {
 }
 
 /** Server state survives tab closure and restarts; no client timer dispatches work. */
-export function AllowanceRecovery({ sessionId, block, canResume, className, ...banner }: Props) {
+export function AllowanceRecovery({ sessionId, block, canResume, className, onTransfer, ...banner }: Props) {
   const [snapshot, setSnapshot] = useState<{ sessionId: string; data: RecoveryStatus } | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -138,6 +139,7 @@ export function AllowanceRecovery({ sessionId, block, canResume, className, ...b
               <Button size="sm" variant="outline" disabled={busy} onClick={() => { void action("cancel") }}>Cancel scheduled resume</Button>
             </div>
           )}
+          {onTransfer && !active && <Button size="sm" variant="outline" onClick={onTransfer}>Continue via another connection…</Button>}
           {error && <span role="alert">{error}</span>}
         </div>
       </RateLimitBanner>

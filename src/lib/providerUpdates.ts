@@ -26,8 +26,8 @@ export function pendingProviderUpdates(
   )
 }
 
-export async function fetchProviderUpdates(signal?: AbortSignal): Promise<ProviderUpdateInfo[]> {
-  const response = await authFetch("/api/provider-updates", { signal })
+export async function fetchProviderUpdates(signal?: AbortSignal, refresh = false): Promise<ProviderUpdateInfo[]> {
+  const response = await authFetch(refresh ? "/api/provider-updates?refresh=1" : "/api/provider-updates", { signal })
   if (!response.ok) throw new Error(`Provider update check failed (${response.status})`)
   const data = (await response.json()) as Partial<ProviderUpdatesResponse>
   return data.providers ?? []
@@ -35,8 +35,9 @@ export async function fetchProviderUpdates(signal?: AbortSignal): Promise<Provid
 
 export async function runProviderUpdate(
   provider: ProviderUpdateId,
+  version?: string,
 ): Promise<ProviderUpdateRunResult> {
-  const response = await jsonFetch("/api/provider-updates/run", { provider })
+  const response = await jsonFetch("/api/provider-updates/run", { provider, version })
   const data = (await response.json()) as Partial<ProviderUpdateRunResult> & { error?: string }
   if (!data.status) throw new Error(data.error ?? `Update failed (${response.status})`)
   return data as ProviderUpdateRunResult

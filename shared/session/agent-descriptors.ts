@@ -28,6 +28,9 @@ export const NATIVE_NAVIGATION_ENV = "COGPIT_CODEX_SIDEBAR"
  * point: a fourth CLI adds one row here instead of a new arm in 40 conditionals.
  */
 export interface AgentCapabilities {
+  readonly nativeAccountSwitch?: true
+  /** The plan permission mode enforces a read-only shell sandbox. */
+  readonly readOnlyReview?: true
   readonly modelHandoff?: boolean
   /** Launch a session in a worktree managed by its CLI. */
   readonly worktrees: boolean
@@ -271,6 +274,10 @@ export interface AgentProcessMatch {
  * Cogpit's own dependencies happen to ship a copy of.
  */
 export interface AgentCli {
+  /** Service used by the built-in CLI sign-in, when there is one. */
+  readonly loginProvider?: string
+  /** Official published release notes for this CLI. */
+  readonly releaseNotes?: { repository: string; tagPrefix: string }
   /** npm package publishing this CLI. */
   readonly packageName: string
   readonly homebrew: AgentHomebrewFormula | null
@@ -689,6 +696,7 @@ const claude: AgentDescriptor = {
   },
   serviceTier: null,
   cli: {
+    loginProvider: "Anthropic",
     packageName: "@anthropic-ai/claude-code",
     homebrew: { name: "claude-code", cask: false },
     wingetId: null,
@@ -868,7 +876,8 @@ const codex: AgentDescriptor = {
   launchArgs: {
     permissions: (permissions) => {
       const mode = permissions?.mode || "default"
-      if (mode === "bypassPermissions") return ["--dangerously-bypass-approvals-and-sandbox"]
+      if (mode === "bypassPermissions") return ["--sandbox", "danger-full-access", "-c", 'approval_policy="on-request"', "-c", 'approvals_reviewer="auto_review"']
+      if (mode === "neverAskFullAccess") return ["--dangerously-bypass-approvals-and-sandbox"]
       if (mode === "auto") return ["--approve-for-me"]
       // `codex exec` is non-interactive, so it cannot present an approval
       // prompt. Keep execution inside a sandbox and return denied operations to
@@ -895,7 +904,9 @@ const codex: AgentDescriptor = {
   },
   serviceTier: CODEX_SERVICE_TIER,
   cli: {
+    loginProvider: "OpenAI",
     packageName: "@openai/codex",
+    releaseNotes: { repository: "openai/codex", tagPrefix: "rust-v" },
     homebrew: { name: "codex", cask: false },
     wingetId: null,
     versionArgs: ["--version"],
@@ -961,6 +972,8 @@ const codex: AgentDescriptor = {
     modelHandoff: true,
     skillMentions: true,
     sharing: true,
+    nativeAccountSwitch: true,
+    readOnlyReview: true,
     goals: "thread-api",
     undo: true,
     redo: true,
@@ -986,7 +999,7 @@ const codex: AgentDescriptor = {
     nativeFork: false,
     // Codex derives its own thread name.
     namedSessions: false,
-    skipQuestions: false,
+    skipQuestions: true,
   },
 }
 
@@ -1036,6 +1049,7 @@ const copilot: AgentDescriptor = {
   },
   serviceTier: null,
   cli: {
+    loginProvider: "GitHub",
     packageName: "@github/copilot",
     homebrew: { name: "copilot-cli", cask: true },
     wingetId: "GitHub.Copilot",

@@ -9,6 +9,7 @@ import type {
   ModelOption,
   PermissionsConfig,
 } from "../../shared/session/agent-descriptors"
+import type { UsageResetRequest, UsageResetResult } from "./codexUsageReset"
 import type { UsageCostRecord } from "./usageScanners"
 
 /**
@@ -46,12 +47,15 @@ export interface AgentTurnSettings {
   fastMode?: boolean
   /** Exact provider tier; an empty string explicitly selects standard speed. */
   serviceTier?: string
+  curiousMode?: boolean
   ultracode?: boolean
   mcpConfig?: string | null
 }
 
 export interface StartSessionRequest extends AgentTurnSettings {
   parentSessionId?: string
+  /** A one-shot diff review, without host or external tools. Set by the host, never from a public start body. */
+  snapshotReview?: boolean
   /** Project dirName the session is being created under. */
   dirName: string
   /** Absolute working directory the agent runs in. */
@@ -229,8 +233,12 @@ export interface RuntimeActivity {
 export const NO_ACTIVITY: RuntimeActivity = Object.freeze({ live: false, running: false, agentsRunning: false })
 
 export interface AgentRuntime {
+  restoreConfig?(path: string): Promise<import("../../shared/session/agentFailures").InvalidAgentConfig & { backupPath: string }>
+  /** Direct operations for runtimes exposing a native thread API. */
+  threadControl?: import("./codexAppServerProtocol").ThreadControl
   modelHandoff?: {
     status(sessionId: string): import("../../shared/contracts/modelHandoff").ModelHandoffStatus
+    refresh?(sessionId: string): Promise<import("../../shared/contracts/modelHandoff").ModelHandoffStatus>
     prepare?(sessionId: string): Promise<boolean>
     configure(sessionId: string, enabled: boolean): Promise<void>
     prefer?(sessionId: string, fields: readonly ("model" | "effort" | "fastMode" | "serviceTier")[]): Promise<void>
@@ -242,6 +250,8 @@ export interface AgentRuntime {
     prompt: string
   }
   isBusy?(): boolean
+  /** Recheck a replaced CLI at the next idle use of a persistent connection. */
+  cliUpdated?(): void
   readonly instanceId?: string
   readonly kind: AgentKind
   readonly descriptor: AgentDescriptor
@@ -299,6 +309,7 @@ export interface AgentRuntime {
   ): Promise<AcceptedAnswer | null>
   /** Account, usage and capability snapshot, in this agent's own wire shape. */
   describeRuntime(force?: boolean): Promise<unknown>
+  consumeUsageReset?(request: UsageResetRequest): Promise<UsageResetResult>
   /**
    * Models the CLI offers right now, or null when it cannot be asked (missing,
    * offline, erroring) so the caller keeps whatever list it last had.

@@ -48,7 +48,7 @@ vi.mock("../../helpers", () => ({
   searchSessionMessages: vi.fn(),
   readdir: vi.fn(),
   readFile: vi.fn(),
-  stat: vi.fn(),
+  stat: vi.fn(async () => ({ size: 32 })),
   open: vi.fn(),
   join: (...parts: string[]) => parts.join("/"),
 }))
@@ -115,9 +115,12 @@ vi.mock("../../agents", async () => {
 })
 
 vi.mock("../../agents/runtimes", () => ({
-  runtimeFor: () => ({
-    activity: (sessionId: string) => ({ live: false, running: mocks.runtimeRunning(sessionId) === true }),
-  }),
+  allRuntimes: () => ["default", "studio"].map(instanceId => ({
+    kind: "codex",
+    instanceId,
+    listActive: () => [],
+    activity: (sessionId: string) => ({ live: false, running: mocks.runtimeRunning(sessionId, instanceId) === true }),
+  })),
 }))
 
 vi.mock("../../agents/agentsRunning", () => ({ sessionAgentsRunning: mocks.agentsRunning }))
@@ -851,6 +854,24 @@ describe("project routes", () => {
           isActive: true,
         }),
       ])
+    })
+
+    it("uses the owning account's turn state and still lists retired accounts", async () => {
+      const handler = getRouteHandler(handlers, "/api/active-sessions")
+      const { req, res, next } = createMockReqRes("GET", "/")
+      const native = codexDirName("/repo")
+      mocks.listTopLevelSessions.codex.mockResolvedValue(["studio", "retired"].map(id => ({
+        dirName: `instance__${id}__${native}`, fileName: "rollout.jsonl",
+        filePath: `/tmp/codex-sessions/${id}/rollout.jsonl`, mtimeMs: Date.now(), size: 400,
+        sessionId: `i-${id}__dHVybg`, projectPath: "/repo",
+      })))
+      mockedGetSessionMeta.mockResolvedValue(makeSessionMeta({ cwd: "/repo" }))
+      mocks.runtimeRunning.mockImplementation((id, account) => id === "i-studio__dHVybg" && account === "studio")
+      await handler(req, res, next)
+      expect(JSON.parse(res._getData())).toEqual(expect.arrayContaining([
+        expect.objectContaining({ sessionId: "i-studio__dHVybg", isActive: true }),
+        expect.objectContaining({ sessionId: "i-retired__dHVybg", isActive: false }),
+      ]))
     })
 
     it("does not consult the runtime for an agent whose transcript is authoritative", async () => {

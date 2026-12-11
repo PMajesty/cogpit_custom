@@ -14,9 +14,9 @@ export function SpeedPicker({ value, options, onChange, isNewSession }: {
   const label = options.find(option => option.value === value)?.label ?? "Standard"
   return (
     <Popover open={open} onOpenChange={setOpen} modal={false}>
-      <PopoverTrigger render={<PickerChip aria-label={`Response speed: ${label}`} title="Change response speed" />}>
+      <PopoverTrigger render={<PickerChip data-composer-condense="" aria-label={`Response speed: ${label}`} title={`Response speed: ${label}`} />}>
         <Zap className={value ? "fill-current" : undefined} />
-        {label}
+        <span className="composer-setting-label">{label}</span>
       </PopoverTrigger>
       <PickerPanel side={pickerSideFor(isNewSession)} align="end" className="w-72 p-1.5" aria-label="Response speed">
         <PickerSectionLabel>Response speed</PickerSectionLabel>

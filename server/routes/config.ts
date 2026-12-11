@@ -154,6 +154,7 @@ async function saveClientSettings(
     // The API cannot set the edition or the projects root (file/env only) but must not drop them.
     edition: currentConfig?.edition ?? configuredEdition(getConfiguredEditionValue()),
     projectsRoot: currentConfig?.projectsRoot,
+    preferApprovalHook: currentConfig?.preferApprovalHook,
     networkPassword: finalPassword,
     ...storedSettings(parsed),
   }
@@ -365,6 +366,7 @@ export function registerConfigRoutes(use: UseFn) {
         agentExecutable: config.agentExecutable ?? DEFAULT_EXECUTABLE_CHOICE,
         projectsRoot: getProjectsRoot(),
         freshInstall: installState().freshInstall,
+        preferApprovalHook: config.preferApprovalHook === true,
       } : null)
       return
     }

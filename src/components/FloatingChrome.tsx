@@ -22,7 +22,8 @@ import { useSessionNames } from "@/hooks/useSessionNames"
 import { useStopSession } from "@/hooks/useStopSession"
 import { useCan } from "@/hooks/useCapability"
 import { parseSubAgentPath } from "@/lib/format"
-import { agentKindForDirName, capabilitiesFor, getResumeCommand } from "@/lib/agents"
+import { withResumeTerminal } from "@/lib/agents/sessionTerminal"
+import { agentKindForDirName, capabilitiesFor } from "@/lib/agents"
 import { cn } from "@/lib/utils"
 import { extractPullRequests, mergePullRequests, type SessionPullRequest } from "../../shared/session/prLinks"
 
@@ -115,7 +116,7 @@ export const FloatingChrome = memo(function FloatingChrome({
 
   function handleCopyResumeCmd(): void {
     if (sessionId === null) return
-    copyCmd(getResumeCommand(agentKind, sessionId, sessionCwd))
+    withResumeTerminal(agentKind, sessionId, sessionSource?.dirName, sessionCwd, terminal => copyCmd(terminal.command))
   }
 
   return (
@@ -134,7 +135,7 @@ export const FloatingChrome = memo(function FloatingChrome({
       <div className="electron-drag window-inset-end pointer-events-none absolute inset-x-0 top-0 z-30 flex h-10 items-center gap-2 px-2.5">
         <div
           className={cn(
-            "pointer-events-auto flex min-w-0 max-w-[60%] shrink-0 items-center gap-1",
+            "pointer-events-auto flex min-w-0 max-w-[85%] shrink items-center gap-1",
             !sidebarRendered && "window-inset-start",
           )}
         >
@@ -197,7 +198,7 @@ export const FloatingChrome = memo(function FloatingChrome({
 
         <div
           ref={promptSlotRef}
-          className="pointer-events-none flex min-w-0 flex-1 justify-end overflow-hidden [&>button]:pointer-events-auto"
+          className="caption-prompt-slot pointer-events-none flex min-w-0 flex-1 justify-end overflow-hidden"
         />
 
         <div className="pointer-events-auto flex shrink-0 items-center gap-1 empty:hidden">

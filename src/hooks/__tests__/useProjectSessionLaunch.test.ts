@@ -2,6 +2,7 @@ import { act, renderHook, waitFor } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { defaultPermissions } from "@/lib/permissions"
 import { descriptorFor, type AgentKind } from "@/lib/agents"
+import { instanceDirName } from "../../../shared/session/instances"
 
 const encodeCodexDirName = (cwd: string) => descriptorFor("codex").dirName.encode(cwd)
 import type { SessionAction } from "@/hooks/useSessionState"
@@ -37,6 +38,7 @@ const baseOptions = {
 describe("useProjectSessionLaunch", () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    localStorage.clear()
     __resetProjectsStoreForTest()
   })
 
@@ -77,6 +79,52 @@ describe("useProjectSessionLaunch", () => {
       dirName: "-repo",
       cwd: "/repo",
       isMobile: false,
+    })
+  })
+
+  it("keeps the first-turn goal and sends on the selected account", async () => {
+    const dirName = encodeCodexDirName("/repo")
+    const scoped = instanceDirName("work", dirName)
+    mockAuthFetch.mockResolvedValue(new Response("[]", { status: 200 }))
+    const { result } = renderHook(() => useProjectSessionLaunch(baseOptions))
+    await act(async () => result.current.handleStartNewSession(dirName, "/repo"))
+    act(() => result.current.setInitialGoal("Inspect the repository"))
+    act(() => result.current.pendingAccountChange?.("work"))
+    expect(result.current.initialGoal).toBe("Inspect the repository")
+    expect(dispatch).toHaveBeenLastCalledWith({ type: "SET_PENDING_DIR_NAME", dirName: scoped })
+
+    mockAuthFetch.mockResolvedValue(new Response(JSON.stringify({ error: "Fixture stopped before launch" }), { status: 400 }))
+    await act(async () => result.current.createAndSend("First turn"))
+    const call = mockAuthFetch.mock.calls.find(([url]) => url === "/api/create-and-send")
+    expect(JSON.parse(String(call?.[1]?.body))).toMatchObject({ dirName: scoped, message: "First turn" })
+  })
+
+  it("does not reuse a draft connection for another project after remounting", async () => {
+    mockAuthFetch.mockImplementation(async () => Response.json([]))
+    const first = renderHook(() => useProjectSessionLaunch(baseOptions))
+    await act(async () => first.result.current.handleStartNewSession(encodeCodexDirName("/repo"), "/repo"))
+    act(() => first.result.current.pendingAccountChange?.("work"))
+    first.unmount()
+
+    const { result } = renderHook(() => useProjectSessionLaunch(baseOptions))
+    await act(async () => result.current.handleStartNewSession("-next", "/next"))
+    expect(dispatch).toHaveBeenLastCalledWith({
+      type: "INIT_PENDING_SESSION", dirName: "-next", cwd: "/next", isMobile: false,
+    })
+    act(() => result.current.pendingAgentKindChange?.("codex"))
+    const dirName = encodeCodexDirName("/next")
+    const namedProject = instanceDirName("work", dirName)
+    expect(dispatch).toHaveBeenLastCalledWith({
+      type: "INIT_PENDING_SESSION", dirName, cwd: "/next", isMobile: false,
+    })
+    await act(async () => result.current.handleStartNewSession(dirName, "/next"))
+    expect(dispatch).toHaveBeenLastCalledWith({
+      type: "INIT_PENDING_SESSION", dirName, cwd: "/next", isMobile: false,
+    })
+    act(() => result.current.pendingAccountChange?.("default"))
+    await act(async () => result.current.handleStartNewSession(namedProject, "/next"))
+    expect(dispatch).toHaveBeenLastCalledWith({
+      type: "INIT_PENDING_SESSION", dirName: namedProject, cwd: "/next", isMobile: false,
     })
   })
 

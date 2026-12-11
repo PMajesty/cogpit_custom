@@ -1,8 +1,8 @@
 import { stat } from "node:fs/promises"
-import { parseSession } from "../../shared/session/parser"
+import { storeForPath } from "../agents"
 import { sharedAgentCheck } from "../agents/agentCheck"
 import { allRuntimes } from "../agents/runtimes"
-import { readTranscriptText } from "../agents/transcriptFile"
+import { readBackgroundSession } from "../agents/backgroundSession"
 import { findJsonlPath } from "../sessionPaths"
 import type { TelemetryEvents } from "./events"
 import type { ReadSessionTurns } from "./turns"
@@ -13,7 +13,7 @@ export const readSessionTurns: ReadSessionTurns = async (sessionId, knownMtimeMs
   if (!filePath) return null
   const info = await stat(filePath).catch(() => null)
   if (!info || info.mtimeMs === knownMtimeMs) return null
-  const parsed = parseSession(await readTranscriptText(filePath), { skipStats: true })
+  const parsed = await readBackgroundSession(filePath, info.size, storeForPath(filePath)?.kind)
   return {
     agent: parsed.agentKind ?? "unknown",
     mtimeMs: info.mtimeMs,

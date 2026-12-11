@@ -65,7 +65,7 @@ export function activate(context: ClientIntegrationContext): DraftsIntegration {
   function synchronize(composer: ComposerHandle, snapshot: ComposerSnapshot, hydrate: boolean) {
     const store = storeFor(snapshot)
     const saved = store.getSnapshot().record.draft
-    if (hydrate && isDraftEmpty(snapshot.draft) && !isDraftEmpty(saved) && !snapshot.busy) {
+    if (hydrate && !snapshot.hasLocalDraft && isDraftEmpty(snapshot.draft) && !isDraftEmpty(saved) && !snapshot.busy) {
       if (composer.replace(saved, snapshot.token)) return
     }
     store.saveDraft(snapshot.draft)

@@ -191,6 +191,7 @@ export function SessionCardList({
       <SessionCard
         tooltip={tooltip}
         compact={compact}
+        waitingForInput={compact && memberStatusOf(session).state === "needs-you"}
         pinned={isPinned?.(session)}
         onTogglePin={onTogglePin}
         {...rowProps(session)}
@@ -239,7 +240,7 @@ export function SessionCardList({
                 observe={observeCard}
                 defer={activeSessionKey !== key
                   && !session.archived && !session.isActive && !procBySession.has(session.sessionId)
-                  && session.agentStatus !== "deferred" && !session.crew && !crewOf.has(session.sessionId) && !teammates
+                  && memberStatusOf(session).state !== "needs-you" && session.agentStatus !== "deferred" && !session.crew && !crewOf.has(session.sessionId) && !teammates
                   && !session.matchedPullRequestNumber && !session.pullRequests?.length}
                 session={session}
                 customName={sessionNames[session.sessionId]}

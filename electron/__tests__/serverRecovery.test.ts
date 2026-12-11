@@ -7,15 +7,17 @@ const mocks = vi.hoisted(() => ({
   fork: vi.fn(), on: vi.fn(), record: vi.fn(),
 }))
 vi.mock("electron", () => ({
-  app: { setAppUserModelId() {}, whenReady: mocks.ready, on: mocks.on, quit: mocks.quit, relaunch: mocks.relaunch, getPath: () => "" },
-  BrowserWindow: class { on() {} isDestroyed() { return false } loadURL = mocks.windowLoad },
-  Menu: { setApplicationMenu() {}, buildFromTemplate() {} }, ipcMain: { handle() {} },
+  app: { setAppUserModelId() {}, setToastActivatorCLSID() {}, requestSingleInstanceLock: () => true, whenReady: mocks.ready, once: vi.fn(), on: mocks.on, quit: mocks.quit, relaunch: mocks.relaunch, getPath: () => "" },
+  BrowserWindow: class { on() {} setAppDetails() {} isDestroyed() { return false } loadURL = mocks.windowLoad },
+  Menu: { setApplicationMenu() {}, buildFromTemplate() {} }, ipcMain: { handle() {}, on() {} },
   dialog: { showMessageBox: mocks.show }, utilityProcess: { fork: mocks.fork },
 }))
-vi.mock("../notifications", () => ({ ATTENTION_WINDOW_EVENTS: [], handleWorkerNotification() {}, startAttentionReporting: () => () => {} }))
+vi.mock("../notifications", () => ({ ATTENTION_WINDOW_EVENTS: [], handleWorkerNotification() {}, registerWindowsToastClicks: () => () => {}, startAttentionReporting: () => () => {} }))
+vi.mock("../windowsToastRelay", () => ({ watchToastClicks: () => () => {} }))
 vi.mock("../shellPath", () => ({ loginShellPath: async () => null }))
 vi.mock("../startupLog", () => ({ recordServerEvent: mocks.record, openStartupLog: () => ({ close() {}, write() {} }) }))
 vi.mock("../navigationPolicy", () => ({ installNavigationPolicy() {} }))
+vi.mock("../windowFrame", () => ({ trackWindowTopEdge() {} }))
 vi.mock("../updater", () => ({ initUpdater() {} }))
 
 beforeEach(() => { vi.resetModules(); vi.clearAllMocks(); mocks.ready.mockResolvedValue(undefined) })

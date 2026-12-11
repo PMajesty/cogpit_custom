@@ -1,4 +1,7 @@
-import { useState } from "react"
+import { compactThread } from "@/lib/agents/compactThread"
+import { Button } from "@/components/ui/button"
+import { ProviderSelection } from "./ProviderSelection"
+import { useContext, useState } from "react"
 import { Layers } from "lucide-react"
 import { formatTokenCount } from "@/lib/format"
 import { Popover, PopoverTrigger } from "@/components/ui/popover"
@@ -20,14 +23,28 @@ function formatLimit(tokens: number): string {
 
 export function ContextWindowControl({ value, onChange, isNewSession = false }: ContextWindowControlProps) {
   const [open, setOpen] = useState(false)
+  const { compactSessionId } = useContext(ProviderSelection)
+  const [compacting, setCompacting] = useState(false)
+  const [error, setError] = useState("")
+  async function compact() {
+    if (compacting || !compactSessionId) return
+    setCompacting(true)
+    setError("")
+    try {
+      await compactThread(compactSessionId)
+      setOpen(false)
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not compact context")
+    } finally { setCompacting(false) }
+  }
   const label = value === null ? "Default" : formatLimit(value)
   const options = value !== null && !PRESET_TOKENS.includes(value) ? [...PRESET_TOKENS, value] : PRESET_TOKENS
 
   return (
     <Popover open={open} onOpenChange={setOpen} modal={false}>
-      <PopoverTrigger render={<PickerChip aria-label={`Context window: ${label}`} title="Change context window for the next turn" />}>
+      <PopoverTrigger render={<PickerChip data-composer-condense="" aria-label={`Context window: ${label}`} title={`Context window: ${label} (next turn)`} />}>
         <Layers />
-        Context · {label}
+        <span className="composer-setting-label"><span className="composer-context-prefix">Context · </span>{label}</span>
       </PopoverTrigger>
       <PickerPanel side={pickerSideFor(isNewSession)} align="end" className="w-72 p-1.5" aria-label="Context window">
         <PickerSectionLabel>Context window</PickerSectionLabel>
@@ -36,6 +53,12 @@ export function ContextWindowControl({ value, onChange, isNewSession = false }: 
           {options.map(tokens => <PickerOption key={tokens} value={String(tokens)} title={formatLimit(tokens)} />)}
         </PickerList>
         <p className="px-2 py-1 text-xs text-muted-foreground">Applies next turn, within the model's supported limits. Larger windows can increase usage.</p>
+        {compactSessionId && <div className="border-t px-1 pt-1.5">
+          <Button type="button" variant="ghost" size="sm" onClick={compact} disabled={compacting}>
+            {compacting ? "Starting…" : "Compact context now"}
+          </Button>
+          {error && <p role="alert" className="px-2 py-1 text-xs text-destructive">{error}</p>}
+        </div>}
       </PickerPanel>
     </Popover>
   )

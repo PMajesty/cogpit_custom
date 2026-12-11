@@ -6,6 +6,8 @@ import { isRecord } from "../../shared/objects"
 import * as streamBus from "../lib/streamBus"
 import { installCogpitSkill } from "./skills"
 import { registerPluginSkills } from "../plugins/skillContext"
+import { codexThreadFailure } from "./codexThreadControl"
+import { AgentRuntimeError } from "./runtimeTypes"
 
 const kind = process.env.COGPIT_WORKER_AGENT as AgentKind
 const dataRoot = process.env.COGPIT_WORKER_DATA_ROOT
@@ -19,7 +21,19 @@ const runtime = runtimeFor(kind)
 const startups = new Map<number, AbortController>()
 const readiness = new Map<number, { resolve: () => void; reject: (error: Error) => void }>()
 const answers = new Map<string, () => void>()
-const methods = new Set(["start", "send", "interrupt", "stop", "stopAll", "deleteSession", "respondToApproval", "respondToAllApprovals", "respondToPlan", "answerQuestion", "describeRuntime", "listModels", "liveUsageRecords", "fork", "shutdown", "snapshot", "commitAnswer", "goalIsOpen", "listSkills"])
+const methods = new Set(["start", "send", "interrupt", "stop", "stopAll", "deleteSession", "respondToApproval", "respondToAllApprovals", "respondToPlan", "answerQuestion", "describeRuntime", "listModels", "consumeUsageReset", "liveUsageRecords", "fork", "shutdown", "snapshot", "commitAnswer", "goalIsOpen", "listSkills", "restoreConfig"])
+const threadMethods = {
+  "thread.releaseAccountThread": "releaseAccountThread",
+  "thread.openAccountThread": "openAccountThread",
+  "thread.setCuriousMode": "setCuriousMode",
+  "thread.compact": "compact",
+  "thread.getGoal": "getGoal",
+  "thread.setGoal": "setGoal",
+  "thread.clearGoal": "clearGoal",
+  "thread.steerTurn": "steerTurn",
+  "thread.interruptTurn": "interruptTurn",
+} as const
+const handoffMethods = new Set(["status", "prepare", "configure", "prefer", "continue", "restore", "supersede", "cancelPending", "resume"])
 function send(message: unknown) { if (process.connected) process.send?.(message) }
 let skillRequestId = 0
 const skillRequests = new Map<number, { resolve: (value: string) => void; timer: ReturnType<typeof setTimeout> }>()
@@ -33,7 +47,7 @@ const unregisterSkills = registerPluginSkills(cwd => new Promise(resolve => {
 }))
 function snapshot() {
   const ids = runtime.listActive().map((s) => s.sessionId)
-  return { active: runtime.listActive(), activity: Object.fromEntries(ids.map((id) => [id, runtime.activity(id)])), approvals: runtime.listPendingApprovals(), questions: runtime.listPendingQuestions(), plans: runtime.listPendingPlans?.() ?? [] }
+  return { active: runtime.listActive(), activity: Object.fromEntries(ids.map((id) => [id, runtime.activity(id)])), approvals: runtime.listPendingApprovals(), questions: runtime.listPendingQuestions(), plans: runtime.listPendingPlans?.() ?? [], handoffs: Object.fromEntries([...watched].map(id => [id, runtime.modelHandoff?.status(id)]).filter(([, status]) => status)) }
 }
 const watched = new Set<string>()
 const streamSubscriptions = new Map<string, () => void>()
@@ -49,6 +63,10 @@ function publishSnapshot() {
 const poll = setInterval(publishSnapshot, 300)
 poll.unref()
 process.on("message", (message: unknown) => {
+  if (isRecord(message) && message.type === "cli-updated") {
+    runtime.cliUpdated?.()
+    return
+  }
   if (isRecord(message) && typeof message.id === "number" && message.type === "startup-abort") {
     startups.get(message.id)?.abort(new Error("Session startup cancelled"))
     readiness.get(message.id)?.reject(new Error("Session startup cancelled"))
@@ -67,9 +85,36 @@ process.on("message", (message: unknown) => {
     if (request) { clearTimeout(request.timer); skillRequests.delete(message.requestId); request.resolve(typeof message.instructions === "string" && Buffer.byteLength(message.instructions) <= 131072 ? message.instructions : "") }
     return
   }
-  if (!isRecord(message) || typeof message.id !== "number" || typeof message.method !== "string" || !methods.has(message.method) || !Array.isArray(message.args)) return
+  if (!isRecord(message) || typeof message.id !== "number" || typeof message.method !== "string" || !Array.isArray(message.args)) return
   const { id, method, args } = message
+  const threadMethod = Object.hasOwn(threadMethods, method) ? threadMethods[method as keyof typeof threadMethods] : undefined
+  const handoffMethod = method.startsWith("handoff.") ? method.slice(8) : undefined
+  if (!threadMethod && !(handoffMethod && handoffMethods.has(handoffMethod)) && !methods.has(method)) return
   void (async () => {
+    if (handoffMethod) {
+      const control = runtime.modelHandoff
+      if (!control) throw new AgentRuntimeError(501, "HANDOFF_UNAVAILABLE", "This agent does not expose automatic model handoff")
+      const operation = control[handoffMethod as keyof typeof control]
+      if (typeof operation !== "function") throw new AgentRuntimeError(501, "HANDOFF_UNAVAILABLE", "Handoff operation unavailable")
+      if (handoffMethod !== "status" && typeof args[0] === "string") watch(args[0])
+      const value = await Reflect.apply(operation, control, args)
+      publishSnapshot()
+      return value
+    }
+    if (threadMethod) {
+      const control = runtime.threadControl
+      if (!control) throw new AgentRuntimeError(501, "THREAD_CONTROL_UNAVAILABLE", "This agent does not expose native thread controls")
+      if (threadMethod !== "getGoal" && typeof args[0] === "string") watch(args[0])
+      try {
+        const operation = control[threadMethod]
+        if (!operation) throw new AgentRuntimeError(501, "THREAD_CONTROL_UNAVAILABLE", "Thread operation unavailable")
+        return await Reflect.apply(operation, control, args)
+      } catch (error) {
+        const failure = codexThreadFailure(error)
+        if (!failure || !(error instanceof Error)) throw error
+        throw new AgentRuntimeError(failure.status, failure.code, error.message, failure.details)
+      }
+    }
     if (method === "snapshot") return snapshot()
     if (method === "commitAnswer") { answers.get(JSON.stringify(args))?.(); answers.delete(JSON.stringify(args)); return true }
     if (method === "liveUsageRecords") { args[0] = new Map((args[0] as Array<[string, Array<[string, unknown]>]>).map(([id, models]) => [id, new Map(models)])); args[1] = Array.isArray(args[1]) ? new Set(args[1]) : undefined }
@@ -84,7 +129,7 @@ process.on("message", (message: unknown) => {
       })
       else args[0].beforeFirstTurn = undefined
     }
-    if (typeof args[0] === "string" && method !== "goalIsOpen" && method !== "listSkills") watch(args[0])
+    if (typeof args[0] === "string" && method !== "goalIsOpen" && method !== "listSkills" && method !== "restoreConfig") watch(args[0])
     const operation = runtime[method as keyof typeof runtime]
     if (typeof operation !== "function") throw new Error("Unsupported runtime operation")
     const result: unknown = await Reflect.apply(operation, runtime, args)
@@ -109,7 +154,7 @@ process.on("message", (message: unknown) => {
       return { ...result, completion: undefined, hasCompletion: Boolean(completion) }
     }
     return result
-  })().finally(() => { startups.delete(id); readiness.delete(id) }).then((value) => send({ id, value }), (error: unknown) => send({ id, error: error instanceof Error ? error.message : "Instance operation failed", status: isRecord(error) ? error.status : undefined, code: isRecord(error) ? error.code : undefined }))
+  })().finally(() => { startups.delete(id); readiness.delete(id) }).then((value) => send({ id, value }), (error: unknown) => send({ id, error: error instanceof Error ? error.message : "Instance operation failed", status: isRecord(error) ? error.status : undefined, code: isRecord(error) ? error.code : undefined, details: isRecord(error) ? error.details : undefined }))
 })
 async function close() { clearInterval(poll); unregisterSkills(); for (const request of skillRequests.values()) { clearTimeout(request.timer); request.resolve("") }; skillRequests.clear(); await runtime.shutdown(); process.disconnect?.() }
 process.on("disconnect", () => { void close().finally(() => process.exit(0)) })

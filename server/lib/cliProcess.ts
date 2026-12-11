@@ -31,13 +31,15 @@ export function runCli(
   executable: string,
   args: readonly string[],
   timeoutMs: number,
+  env?: NodeJS.ProcessEnv,
 ): Promise<CliRunResult> {
   return new Promise((resolve) => {
-    const resolved = resolveAgentCommand(executable, [...args])
+    const resolved = resolveAgentCommand(executable, [...args], { env })
     const child = spawn(resolved.command, resolved.args, {
       stdio: ["ignore", "pipe", "pipe"],
       windowsHide: true,
       ...resolved.spawnOptions,
+      env,
     })
     let stdout = ""
     let stderr = ""

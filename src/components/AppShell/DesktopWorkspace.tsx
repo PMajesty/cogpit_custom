@@ -25,10 +25,13 @@ import { useIsRemoteDevice } from "@/contexts/DevicePaneContext"
 import { isBuiltInEditorEnabled, openProject, revealInFolder } from "@/lib/fileOpener"
 import { dirNameToPath } from "@/lib/format"
 import { shortcutLabel } from "@/lib/keybindings"
+import { agentKindForDirName } from "@/lib/agents"
+import type { UsageAccountSelection } from "@/lib/agents/providerAccounts"
 import { cn } from "@/lib/utils"
 import { BUILT_IN_WORKSPACE_PANEL_IDS } from "@/plugins/builtInPanelIds"
 import type { ProjectPromptContext, WorkspacePanelContext } from "@/plugin-api"
 import type { ComposerAttachment, ComposerContextItem } from "../../../shared/session/composerContext"
+import { splitInstanceDirName } from "../../../shared/session/instances"
 import { useRuntimePlugins } from "@/plugins/useRuntimePlugins"
 import { RuntimePluginContributions } from "@/plugins/RuntimePluginContributions"
 import { useRuntimeWorkspacePanels } from "@/plugins/runtimeWorkspacePanels"
@@ -101,7 +104,13 @@ function DesktopMainView({
   view,
   extensionView,
   floatingChrome,
-}: DesktopViewProps & { view: DesktopMainView; extensionView: EditionMainView | null; floatingChrome: ReactNode }) {
+  onUsageAccountChange,
+}: DesktopViewProps & {
+  view: DesktopMainView
+  extensionView: EditionMainView | null
+  floatingChrome: ReactNode
+  onUsageAccountChange: (account: UsageAccountSelection | null) => void
+}) {
   const can = useCan()
   const { state, config } = useAppContext()
   const { sessionSource } = useSessionControls()
@@ -131,7 +140,7 @@ function DesktopMainView({
   if (view === "mission") {
     return (
       <div className="flex min-h-0 flex-1 flex-col">
-        <MissionControlView navigation={navigation} />
+        <MissionControlView navigation={navigation} onUsageAccountChange={onUsageAccountChange} />
       </div>
     )
   }
@@ -237,7 +246,7 @@ function DesktopMainView({
     )
   }
 
-  return <MissionControlView navigation={navigation} showProjectHistory />
+  return <MissionControlView navigation={navigation} showProjectHistory onUsageAccountChange={onUsageAccountChange} />
 }
 
 export function DesktopWorkspace({
@@ -254,6 +263,8 @@ export function DesktopWorkspace({
   const [pluginsOpen, setPluginsOpen] = useState(() => new URLSearchParams(window.location.search).get("pluginSafeMode") === "1")
   const [pluginSettingsId, setPluginSettingsId] = useState<string>()
   const [promptSlot, setPromptSlot] = useState<HTMLElement | null>(null)
+  const [homePanelId, setHomePanelId] = useState<string | null>(null)
+  const [homeUsageAccount, setHomeUsageAccount] = useState<UsageAccountSelection | null>(null)
   const openPluginSettings = useCallback((pluginId: string) => { setPluginSettingsId(pluginId); setPluginsOpen(true) }, [])
   const runtimePlugins = useRuntimePlugins(can("configWrite"))
   const workspacePanels = useRuntimeWorkspacePanels({ ...runtimePlugins, projectPath: project.currentCwd ?? null, openSettings: openPluginSettings })
@@ -308,7 +319,7 @@ export function DesktopWorkspace({
     visitedCrews.current.add(openCrew.rootId)
     openWorkspacePanel(BUILT_IN_WORKSPACE_PANEL_IDS.crew)
   }, [isHome, openCrew, openWorkspacePanel])
-  const sidebarRendered = navigation.panels.showSidebar && state.mainView !== "config" && !isHome
+  const sidebarRendered = navigation.panels.showSidebar && state.mainView !== "config"
 
   const panelContext: WorkspacePanelContext = {
     sessionId,
@@ -328,9 +339,14 @@ export function DesktopWorkspace({
     crew: openCrew,
   }
   const visiblePanels = availableWorkspacePanels(workspacePanels, panelContext)
-  const activePanel = state.mainView === "sessions" && !isHome
-    ? resolvePluginPanelPreference(navigation.panels.activeWorkspacePanel, visiblePanels)
-    : null
+  // Before the first chat there is no session workspace to return to. Open
+  // global panels alongside Home without disturbing the next chat's layout.
+  const standaloneHome = isHome && !sessionId && !state.pendingDirName
+  const activePanel = standaloneHome
+    ? resolvePluginPanelPreference(homePanelId, visiblePanels)
+    : state.mainView === "sessions" && !isHome
+      ? resolvePluginPanelPreference(navigation.panels.activeWorkspacePanel, visiblePanels)
+      : null
   const worktreeDirName = sessionSource?.dirName
     ?? state.pendingDirName
     ?? state.dashboardProject
@@ -338,7 +354,8 @@ export function DesktopWorkspace({
 
   function toggleWorkspacePanel(panelId: string): void {
     if (project.showPreview) project.onCloseRightWorkspace()
-    navigation.panels.toggleWorkspacePanel(panelId)
+    if (standaloneHome) setHomePanelId(current => current === panelId ? null : panelId)
+    else navigation.panels.toggleWorkspacePanel(panelId)
   }
 
   function revealViewPanel(): void {
@@ -379,7 +396,7 @@ export function DesktopWorkspace({
     <ViewPanelProvider shown={activePanel?.id === BUILT_IN_WORKSPACE_PANEL_IDS.library} onReveal={revealViewPanel}>
     <StatusPanelProvider openSessionId={sessionId} onReveal={revealStatusPanel}>
     <div data-workspace-sidebar={sidebarRendered || undefined} className="relative flex min-h-0 flex-1 overflow-hidden">
-      <div aria-hidden className="drag-strip absolute inset-x-0 top-0 z-50 h-1" />
+      <div aria-hidden className="workspace-caption" />
       {sidebarRendered && (
         <div className="view-transition-sidebar w-(--workspace-sidebar-width) shrink-0 border-r bg-sidebar text-sidebar-foreground">
           <PrimarySessionBrowser navigation={navigation} headerActions={hideSidebar} />
@@ -405,7 +422,7 @@ export function DesktopWorkspace({
           worktreeDirName,
           openWorktreeSession,
         }}
-        onClosePanel={navigation.panels.closeWorkspacePanel}
+        onClosePanel={standaloneHome ? () => setHomePanelId(null) : navigation.panels.closeWorkspacePanel}
         onTogglePanel={toggleWorkspacePanel}
         actions={[
           {
@@ -418,6 +435,10 @@ export function DesktopWorkspace({
         ]}
         railFooter={(
           <AppDock
+            usageAccount={view === "mission" || view === "dashboard" ? homeUsageAccount : view === "pending" && state.pendingDirName ? {
+              agentKind: agentKindForDirName(state.pendingDirName),
+              instanceId: splitInstanceDirName(state.pendingDirName).instanceId,
+            } : undefined}
             killing={chrome.killing}
             onKillAll={chrome.onKillAll}
             onOpenSettings={config.openConfigDialog}
@@ -442,6 +463,7 @@ export function DesktopWorkspace({
               view={view}
               extensionView={extensionView}
               floatingChrome={floatingChrome}
+              onUsageAccountChange={setHomeUsageAccount}
             />
           </StickyPromptSlot.Provider>
         </main>

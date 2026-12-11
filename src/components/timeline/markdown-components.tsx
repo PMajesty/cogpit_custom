@@ -1,4 +1,7 @@
 import { memo, type ReactNode } from "react"
+import type { Root } from "mdast"
+import { isRemoteDeviceActive } from "@/lib/device"
+import { Compass, Ellipsis } from "lucide-react"
 import ReactMarkdown, { type Components, type Options } from "react-markdown"
 import remarkGfm from "remark-gfm"
 import { remarkFileCitations } from "@/lib/agents/fileCitationMarkdown"
@@ -22,6 +25,16 @@ interface LocalFileTarget {
   path: string
   line?: number
   column?: number
+}
+
+function FileActions({ path }: { path: string }) {
+  const allowed = useCapability("hostFiles")
+  if (!allowed || !window.cogpitFiles || isRemoteDeviceActive()) return null
+  return <button type="button" aria-label={`Действия с файлом ${path}`} aria-haspopup="menu"
+    title="Действия с файлом" onClick={() => window.cogpitFiles?.showActions(path)}
+    className="mx-1 inline-flex size-6 items-center justify-center rounded border border-border align-middle text-muted-foreground hover:bg-muted hover:text-foreground">
+    <Ellipsis className="size-4" aria-hidden="true" />
+  </button>
 }
 
 /** Parse an absolute filesystem link, including optional :line:column or #LxCy. */
@@ -81,7 +94,7 @@ function ExternalLink({
   }
 
   return (
-    <a
+    <><a
       href={href}
       onClick={handleClick}
       className="text-primary underline decoration-primary/30 hover:decoration-primary/60 cursor-pointer transition-colors"
@@ -89,7 +102,7 @@ function ExternalLink({
       {...props}
     >
       {children}
-    </a>
+    </a>{fileTarget && <FileActions path={fileTarget.path} />}</>
   )
 }
 
@@ -111,7 +124,9 @@ export function preprocessMediaPaths(text: string): string {
 
 /** Markdown has one media syntax; the extension decides whether it plays or displays. */
 function MarkdownMedia({ src, alt }: { src?: string; alt?: string }): React.ReactElement {
-  return hasVideoExtension(src) ? <LocalVideo src={src} alt={alt} /> : <LocalImage src={src} alt={alt} />
+  const path = localFilePath(src)
+  const media = hasVideoExtension(src) ? <LocalVideo src={src} alt={alt} /> : <LocalImage src={src} alt={alt} />
+  return <>{media}{path && <FileActions path={path} />}</>
 }
 
 function MarkdownParagraph({ children }: { children?: ReactNode }) {
@@ -119,6 +134,13 @@ function MarkdownParagraph({ children }: { children?: ReactNode }) {
 }
 
 export const markdownComponents: Components = {
+  aside({ children }) {
+    return <aside role="note" className="my-2 rounded-sm border-s-2 border-violet-500/45 bg-violet-500/5 px-2.5 py-1.5 leading-relaxed">
+      <span className="me-2 inline-flex items-baseline gap-1 text-xs font-medium text-violet-700 dark:text-violet-300">
+        <Compass aria-hidden="true" className="size-3 self-center" />Curious
+      </span>{children}
+    </aside>
+  },
   // ── Code ───────────────────────────────────────────────────────────────────
   code: MarkdownCodeBlock,
 
@@ -287,14 +309,34 @@ export const markdownComponents: Components = {
 
 export const markdownPlugins: NonNullable<Options["remarkPlugins"]> = [remarkGfm, remarkFileCitations, remarkLocalPaths]
 
+function remarkCuriousDecisions() {
+  return (tree: Root) => {
+    for (const paragraph of tree.children) {
+      if (paragraph.type !== "paragraph") continue
+      const [first, second] = paragraph.children
+      if (first?.type === "text" && first.value.startsWith("[!CURIOUS] ")) {
+        first.value = first.value.slice("[!CURIOUS] ".length)
+      } else if (first?.type === "emphasis" && first.children.length === 1 &&
+        first.children[0].type === "text" && first.children[0].value === "Curious" &&
+        second?.type === "text" && second.value.startsWith(" · ")) {
+        paragraph.children.shift()
+        second.value = second.value.slice(3)
+      } else continue
+      paragraph.data = { ...paragraph.data, hName: "aside" }
+    }
+  }
+}
+
+const assistantPlugins = [...markdownPlugins, remarkCuriousDecisions]
+
 // Single-line prose starting with a letter cannot introduce a block. Keep Markdown delimiters out.
 const prose = /^\p{L}[\p{L}\p{M}\p{N} ,.!?:;()'"’“”«»…–—-]*$/u
 
 export const MessageMarkdown = memo(function MessageMarkdown({
-  children, components = markdownComponents,
-}: { children: string; components?: Components }) {
+  children, components = markdownComponents, assistant = false,
+}: { children: string; components?: Components; assistant?: boolean }) {
   if (components.p === MarkdownParagraph && prose.test(children) && !/www\./i.test(children)) {
     return <MarkdownParagraph>{children.trimEnd()}</MarkdownParagraph>
   }
-  return <ReactMarkdown components={components} remarkPlugins={markdownPlugins}>{children}</ReactMarkdown>
+  return <ReactMarkdown components={components} remarkPlugins={assistant ? assistantPlugins : markdownPlugins}>{children}</ReactMarkdown>
 })

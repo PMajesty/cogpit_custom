@@ -71,7 +71,10 @@ function getHighlighter(): Promise<HighlighterCore> {
         ...DEFAULT_LANG_IDS.map(id => LANG_IMPORT_MAP[id]().then(m => m.default)),
       ])
       const hl = await createHighlighterCore({
-        themes: [themeDark, themeLight],
+        themes: [
+          { ...themeDark, colorReplacements: { "#79b8ff": "#84b2e0", "#9ecbff": "#b6dafe" } },
+          { ...themeLight, colorReplacements: { "#005cc5": "#285d92", "#032f62": "#163452" } },
+        ],
         langs: defaultLangs as LanguageInput[],
         engine: createJavaScriptRegexEngine({ regexConstructor }),
       })

@@ -1,5 +1,6 @@
 import { codexAppServer, type CodexAppServer } from "../agents/codexAppServer"
-import type { ConsumeAccountRateLimitResetCreditParams, ConsumeAccountRateLimitResetCreditResponse } from "../agents/generated/codex-protocol"
+import { consumeUsageReset } from "../agents/codexUsageReset"
+import { runtimeFor } from "../agents/runtimes"
 import { sendJson, type UseFn } from "../http"
 import { readJsonObject, sendRouteError } from "./codex-threads/request"
 import { hostAdminRoute } from "./hostAdminRoute"
@@ -11,22 +12,21 @@ export function registerCodexUsageResetRoutes(use: UseFn, client: Pick<CodexAppS
       return sendJson(res, 405, { error: "Method not allowed" })
     }
     try {
-      const { idempotencyKey, accountId, creditId } = await readJsonObject(req)
-      if (typeof idempotencyKey !== "string" || !/^[a-z0-9_-]{8,128}$/i.test(idempotencyKey)
+      const { idempotencyKey, accountId, creditId, instanceId = "default" } = await readJsonObject(req)
+      if (typeof instanceId !== "string" || !/^[a-z0-9-]{1,128}$/i.test(instanceId)
+        || typeof idempotencyKey !== "string" || !/^[a-z0-9_-]{8,128}$/i.test(idempotencyKey)
         || (accountId !== null && (typeof accountId !== "string" || !accountId || accountId.length > 256))
         || (creditId !== undefined && (typeof creditId !== "string" || !creditId || creditId.length > 256))) {
         return sendJson(res, 400, { error: "Invalid usage reset request" })
       }
 
-      const current = await client.call<{ accountId?: string | null }>("account/rateLimits/read")
-      if ((current.accountId ?? null) !== accountId) {
-        return sendJson(res, 409, { error: "Account changed. Check the balance and try again." })
-      }
-      const params: ConsumeAccountRateLimitResetCreditParams = {
-        idempotencyKey,
-        ...(typeof creditId === "string" ? { creditId } : {}),
-      }
-      const result = await client.call<ConsumeAccountRateLimitResetCreditResponse>("account/rateLimitResetCredit/consume", params)
+      const request = { accountId, idempotencyKey, ...(typeof creditId === "string" ? { creditId } : {}) }
+      const redeem = instanceId === "default"
+        ? (input: typeof request) => consumeUsageReset(client, input)
+        : runtimeFor("codex", instanceId).consumeUsageReset
+      if (!redeem) return sendJson(res, 501, { error: "Usage resets are unavailable for this account." })
+      const result = await redeem(request)
+      if (result === null) return sendJson(res, 409, { error: "Account changed. Check the balance and try again." })
       return sendJson(res, 200, result)
     } catch (error) {
       return sendRouteError(res, error)

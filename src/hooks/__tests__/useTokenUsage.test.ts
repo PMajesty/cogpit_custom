@@ -299,4 +299,24 @@ describe("useTokenUsage", () => {
     expect(result.current.usage?.agentKind).toBe("codex")
     expect(result.current.usage?.fiveHour?.utilization).toBe(12)
   })
+
+  it("switches between profiles without showing the previous account's allowance", async () => {
+    const work = deferred<Response>()
+    const codexQuota = (usedPercent: number) => jsonResponse({
+      available: true,
+      rateLimits: { rateLimits: { primary: { usedPercent, windowDurationMins: 300 } } },
+    })
+    mockedAuthFetch.mockImplementation((path) => path === "/api/codex/runtime?instanceId=work"
+      ? work.promise
+      : Promise.resolve(codexQuota(96)))
+    const { result, rerender } = renderHook(({ instance }) => useTokenUsage("codex", instance), {
+      initialProps: { instance: "default" },
+    })
+    await vi.waitFor(() => expect(result.current.usage?.fiveHour?.utilization).toBe(96))
+    rerender({ instance: "work" })
+    expect(result.current.usage).toBeNull()
+    expect(mockedAuthFetch).toHaveBeenLastCalledWith("/api/codex/runtime?instanceId=work", expect.anything())
+    await act(async () => { work.resolve(codexQuota(12)) })
+    expect(result.current.usage?.fiveHour?.utilization).toBe(12)
+  })
 })

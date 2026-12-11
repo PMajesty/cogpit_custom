@@ -6,7 +6,8 @@ import { descriptorForDirName } from "../../../shared/session/agent-descriptors"
 import { teamLeadFor, type TeamConfigCache } from "../../agents/lineage"
 import { listedSessionId } from "../../agents/listedSession"
 import { sessionAgentsRunning } from "../../agents/agentsRunning"
-import { runtimeFor } from "../../agents/runtimes"
+import { allRuntimes, type AgentRuntime } from "../../agents/runtimes"
+import { splitInstanceDirName } from "../../../shared/session/instances"
 import type { TopLevelSessionInfo } from "../../agents/types"
 import { catalogRow } from "../../sessionCatalog"
 import { peekSessionPullRequests, type SessionPrSearchSnapshot } from "../../lib/sessionPrSearchIndex"
@@ -26,6 +27,8 @@ export interface ActiveSessionQuery {
   teamConfigs: TeamConfigCache
   /** Aborted once nobody waits for the list any more. */
   signal?: AbortSignal
+  /** Resolve the account registry once per inventory build. Retired accounts still have history. */
+  runtimes?: readonly AgentRuntime[]
   /** Collects the rows read that await their agents. */
   awaitingAgents?: AwaitingRow[]
 }
@@ -96,8 +99,13 @@ export async function readActiveSessionRow(c: TopLevelSessionInfo, query: Active
       : "none"
     const descriptor = descriptorForDirName(c.dirName)
     // The runtime's own turn state, for an agent whose transcript lags it.
-    const isRuntimeActive = descriptor.capabilities.turnLiveness === "runtime"
-      && runtimeFor(descriptor.kind).activity(sessionId).running
+    let isRuntimeActive = false
+    if (descriptor.capabilities.turnLiveness === "runtime") {
+      const { instanceId } = splitInstanceDirName(c.dirName)
+      const runtimes = query.runtimes ??= allRuntimes()
+      const owner = runtimes.find(runtime => runtime.kind === descriptor.kind && (runtime.instanceId ?? "default") === instanceId)
+      isRuntimeActive = owner?.activity(sessionId).running ?? false
+    }
     // Checked outside the mtime-keyed meta cache: the parent transcript stays
     // untouched while its agents work, which is exactly what it cannot see.
     const hasRunningAgents = statusInfo.status === "awaiting_agents"
@@ -112,6 +120,7 @@ export async function readActiveSessionRow(c: TopLevelSessionInfo, query: Active
       projectShortName: shortName,
       fileName: c.fileName,
       sessionId,
+      ...(descriptor.capabilities.nativeAccountSwitch && meta.sessionId && meta.sessionId !== sessionId && { threadSessionId: meta.sessionId }),
       slug: meta.slug,
       name: meta.name,
       aiTitle: meta.aiTitle,

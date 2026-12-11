@@ -6,6 +6,8 @@ import { showSession } from "@/__tests__/sessionContextMock"
 
 const mocks = vi.hoisted(() => ({
   sendMessage: vi.fn(),
+  interrupt: vi.fn(),
+  connected: false,
   restoreImages: vi.fn(),
   clearImages: vi.fn(),
   images: [] as Array<{ id: string; data: string; mediaType: string }>,
@@ -19,6 +21,7 @@ vi.mock("@/contexts/SessionContext", async () => (await import("@/__tests__/sess
   useSessionContextOptional: () => null,
   useSessionChatContextOptional: () => null,
   useSessionContext: () => ({
+    sessionSource: { agentKind: "codex" },
     isLive: false,
     actions: { handleEditConfig: vi.fn() },
     pendingInteraction: null,
@@ -32,7 +35,7 @@ vi.mock("@/contexts/SessionContext", async () => (await import("@/__tests__/sess
     promptSuggestion: null,
   }),
   useSessionChatContext: () => ({
-    chat: { status: "idle", error: null, isConnected: false, sendMessage: mocks.sendMessage, interrupt: vi.fn() },
+    chat: { status: "idle", error: null, isConnected: mocks.connected, sendMessage: mocks.sendMessage, interrupt: mocks.interrupt },
   }),
 }))
 vi.mock("@/hooks/useCapability", () => ({ useCapability: () => true }))
@@ -77,6 +80,8 @@ import { ChatInput } from "../index"
 
 beforeEach(() => {
   showSession({ sessionId: "session-one" })
+  mocks.connected = false
+  mocks.interrupt.mockReset()
   mocks.sendMessage.mockReset().mockResolvedValue(true)
   mocks.dictation = { title: "Dictate", state: { status: "idle" }, start: vi.fn(), finish: vi.fn(), cancel: vi.fn(), retry: vi.fn(), level: () => 0 }
 })
@@ -110,6 +115,18 @@ describe("ChatInput dictation", () => {
     fireEvent.keyDown(message(), { key: "Escape" })
     expect(mocks.dictation.cancel).toHaveBeenCalledOnce()
     expect(mocks.sendMessage).not.toHaveBeenCalled()
+  })
+  it("keeps the active turn running when Escape cancels transcription or is pressed again", () => {
+    mocks.connected = true
+    render(<ChatInput />)
+    dictationState({ status: "transcribing" })
+    fireEvent.keyDown(message(), { key: "Escape" })
+    expect(mocks.dictation.cancel).toHaveBeenCalledOnce()
+    dictationState({ status: "idle" })
+    fireEvent.keyDown(message(), { key: "Escape" })
+    expect(mocks.interrupt).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole("button", { name: "Stop active turn" }))
+    expect(mocks.interrupt).toHaveBeenCalledOnce()
   })
   it("holds typed text while a take is transcribing, then sends normally after a failure", () => {
     render(<ChatInput />)

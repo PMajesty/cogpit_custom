@@ -11,7 +11,7 @@ import type { Middleware, UseFn } from "../../helpers"
  * each path reaches its own runtime and that failure looks the same everywhere.
  */
 
-const { runtimes } = vi.hoisted(() => ({
+const { runtimes, namedRuntime, mayActHostWide } = vi.hoisted(() => ({
   runtimes: {
     acp: { describeRuntime: vi.fn() },
     antigravity: { describeRuntime: vi.fn() },
@@ -19,13 +19,23 @@ const { runtimes } = vi.hoisted(() => ({
     codex: { describeRuntime: vi.fn() },
     copilot: { describeRuntime: vi.fn() },
   } as Record<string, { describeRuntime: ReturnType<typeof vi.fn> }>,
+  namedRuntime: { describeRuntime: vi.fn() },
+  mayActHostWide: vi.fn(() => true),
 }))
+
+vi.mock("../../edition", async (original) => ({ ...await original<typeof import("../../edition")>(), mayActHostWide }))
 
 vi.mock("../../agents/runtimes", async () => {
   const { descriptorFor, AGENT_KINDS } = await vi.importActual<
     typeof import("../../../shared/session/agent-descriptors")
   >("../../../shared/session/agent-descriptors")
+  const { AgentRuntimeError } = await import("../../agents/runtimeTypes")
   return {
+    AgentRuntimeError,
+    runtimeFor: (kind: string, instanceId: string) => {
+      if (kind === "codex" && instanceId === "work") return namedRuntime
+      throw new AgentRuntimeError(404, "INSTANCE_NOT_FOUND", "Provider instance not found")
+    },
     allRuntimes: () => AGENT_KINDS.map((kind) => ({
       kind,
       descriptor: descriptorFor(kind),
@@ -69,6 +79,8 @@ async function invoke(handler: Middleware, url = "/", method = "GET") {
 }
 
 beforeEach(() => {
+  mayActHostWide.mockReturnValue(true)
+  namedRuntime.describeRuntime.mockReset()
   for (const runtime of Object.values(runtimes)) runtime.describeRuntime.mockReset()
 })
 
@@ -101,6 +113,18 @@ describe("agent runtime routes", () => {
     runtimes.claude.describeRuntime.mockResolvedValue({ available: true })
     await invoke(register().get("/api/claude/runtime")!, "/?refresh=1")
     expect(runtimes.claude.describeRuntime).toHaveBeenCalledWith(true)
+  })
+
+  it("uses the requested account and never falls back to default quota", async () => {
+    namedRuntime.describeRuntime.mockResolvedValue({ available: true, rateLimits: { profile: true } })
+    const handler = register().get("/api/codex/runtime")!
+    const response = await invoke(handler, "/?instanceId=work")
+    expect(response.json()).toEqual({ available: true, rateLimits: { profile: true } })
+    expect((await invoke(handler, "/?instanceId=missing")).statusCode).toBe(404)
+    mayActHostWide.mockReturnValue(false)
+    expect((await invoke(handler, "/?instanceId=work")).statusCode).toBe(403)
+    expect(namedRuntime.describeRuntime).toHaveBeenCalledOnce()
+    expect(runtimes.codex.describeRuntime).not.toHaveBeenCalled()
   })
 
   it("reports a runtime that cannot describe itself as a 502", async () => {

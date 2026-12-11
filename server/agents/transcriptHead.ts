@@ -1,5 +1,4 @@
-import { readFile, stat } from "node:fs/promises"
-import { isCompressedTranscript, readTranscriptBuffer, readTranscriptStart } from "./transcriptFile"
+import { isCompressedTranscript, readTranscriptText, readTranscriptStart, statTranscript } from "./transcriptFile"
 import type { TranscriptHead } from "./types"
 
 /** Bytes read from the head of a transcript, for metadata and for identity. */
@@ -26,14 +25,11 @@ export async function readHeadLines(filePath: string, byteLimit: number): Promis
  * first `HEAD_BYTES` (cut at a line boundary) when it is not.
  */
 export async function readTranscriptHead(filePath: string): Promise<TranscriptHead> {
-  // Only the whole of a compressed transcript is cheaper to have than its size.
-  if (isCompressedTranscript(filePath)) {
-    const content = await readTranscriptBuffer(filePath)
-    return { lines: content.toString("utf-8").split("\n").filter(Boolean), isPartialRead: false, size: content.length }
-  }
-  const fileStat = await stat(filePath)
-  if (fileStat.size <= WHOLE_FILE_LIMIT) {
-    const content = await readFile(filePath, "utf-8")
+  const fileStat = await statTranscript(filePath)
+  // Keep old small archives cheap. Large files share the paged metadata path.
+  const limit = isCompressedTranscript(filePath) ? 1024 * 1024 : WHOLE_FILE_LIMIT
+  if (fileStat.size <= limit) {
+    const content = await readTranscriptText(filePath)
     return { lines: content.split("\n").filter(Boolean), isPartialRead: false, size: fileStat.size }
   }
 
@@ -43,6 +39,6 @@ export async function readTranscriptHead(filePath: string): Promise<TranscriptHe
 /** Every line of the transcript, re-reading only when `head` stopped short. */
 export async function readWholeTranscript(filePath: string, head: TranscriptHead): Promise<string[]> {
   if (!head.isPartialRead) return head.lines
-  const content = await readFile(filePath, "utf-8")
+  const content = await readTranscriptText(filePath)
   return content.split("\n").filter(Boolean)
 }

@@ -104,3 +104,28 @@ describe("transcript files", () => {
     })()).rejects.toMatchObject({ code: "ENOENT" })
   })
 })
+
+it("pages a large archive across concurrent readers, eviction and replacement", async () => {
+  const root = await mkdtemp(join(tmpdir(), "cogpit-archive-range-"))
+  try {
+    const path = join(root, "history.jsonl.zst")
+    const content = Buffer.from('{"id":1}\n'.repeat(160000) + "last\n")
+    await writeFile(path, zstdCompressSync(content))
+    const [a, b, head] = await Promise.all([openTranscript(path), openTranscript(path), readTranscriptHead(path)])
+    try {
+      expect(head.isPartialRead).toBe(true)
+      expect(head.size).toBe(content.length)
+      for (let n = 0; n < 6; n++) {
+        const other = join(root, n + ".zst")
+        await writeFile(other, zstdCompressSync(Buffer.from("other")))
+        await (await openTranscript(other)).close()
+      }
+      await a.close()
+      await writeFile(path, zstdCompressSync(Buffer.from("new version")))
+      expect(await readTranscriptText(path)).toBe("new version")
+      const buffer = Buffer.alloc(5)
+      expect((await b.read(buffer, 0, 5, content.length - 5)).bytesRead).toBe(5)
+      expect(buffer.toString()).toBe("last\n")
+    } finally { await a.close(); await b.close() }
+  } finally { await rm(root, { recursive: true, force: true }) }
+})

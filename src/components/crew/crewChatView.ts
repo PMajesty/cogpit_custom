@@ -212,11 +212,11 @@ export function stripLeadingMentions(text: string, mentions: readonly string[], 
 
 export type CrewChatRole = "lead" | "user" | "agent"
 
-/** Low-chroma hues, clear of the status greens, ambers and reds, ordered so neighbours differ most. */
-const HUES = [255, 330, 185, 290, 210, 350, 232, 310]
+/** The four blue slots share the logo hue and differ in lightness. */
+const TONES = ["#88b2dc", "oklch(0.64 0.14 330)", "#6894c0", "oklch(0.64 0.14 290)",
+  "#a4c8ec", "oklch(0.64 0.14 350)", "#527eaa", "oklch(0.64 0.14 310)"]
 
-function tint(hue: number): CSSProperties {
-  const color = `oklch(0.64 0.14 ${hue})`
+function tint(color: string): CSSProperties {
   return { color: `color-mix(in oklch, ${color} 78%, var(--foreground))`, backgroundColor: `color-mix(in oklch, ${color} 16%, transparent)` }
 }
 
@@ -226,7 +226,7 @@ function tint(hue: number): CSSProperties {
  * never share one.
  */
 export function crewChatTints(members: readonly Pick<CrewChatMember, "sessionId">[], rootId: string): Map<string, CSSProperties> {
-  return new Map(members.filter((member) => member.sessionId !== rootId).map((member, index) => [member.sessionId, tint(HUES[index % HUES.length]!)]))
+  return new Map(members.filter((member) => member.sessionId !== rootId).map((member, index) => [member.sessionId, tint(TONES[index % TONES.length]!)]))
 }
 
 /** A member's colour, or for an author no longer in the crew one picked from its id. */
@@ -235,7 +235,7 @@ export function crewMemberTint(sessionId: string, tints: ReadonlyMap<string, CSS
   if (known) return known
   let hash = 2166136261
   for (let index = 0; index < sessionId.length; index++) hash = Math.imul(hash ^ sessionId.charCodeAt(index), 16777619)
-  return tint(HUES[(hash >>> 0) % HUES.length]!)
+  return tint(TONES[(hash >>> 0) % TONES.length]!)
 }
 
 export interface CrewChatRun {

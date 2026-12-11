@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from "react"
 import { sessionMessagePreview } from "@/lib/agents/messagePresentation"
+import { handleSearchKeyDown } from "@/components/session-search/searchKeyboard"
 import { useHoverPrefetch } from "@/components/LiveSessions/useHoverPrefetch"
 import { openAgentCheck } from "@/components/AgentCheck/AgentCheckHost"
 import { ChevronDown, ChevronLeft, ChevronRight, FolderOpen, Pencil, Search, X } from "lucide-react"
@@ -10,7 +11,7 @@ import { Empty, EmptyHeader, EmptyDescription } from "@/components/ui/empty"
 import { memberStatus, type CrewPendingInput, type MemberState } from "@/components/LiveSessions/crew"
 import { crewSessionTitle } from "@/components/LiveSessions/crew"
 import { STATUS_DOT } from "@/components/LiveSessions/statusDot"
-import { sessionGroupKey, sessionTitle } from "@/components/LiveSessions/sessionListView"
+import { sessionGroupKey, sessionHeadline } from "@/components/LiveSessions/sessionListView"
 import type { ActiveSessionInfo } from "@/components/LiveSessions/types"
 import { usePendingHumanInput } from "@/contexts/PendingHumanInputContext"
 import { useSessionInventory } from "@/contexts/SessionInventoryContext"
@@ -21,7 +22,6 @@ import { useProjectNames } from "@/hooks/useProjectNames"
 import { useSessionNames } from "@/hooks/useSessionNames"
 import { agentKindForDirName, projectDirNameFor } from "@/lib/agents"
 import { formatRelativeTime, parseWorktreePath, projectName } from "@/lib/format"
-import { shortcutLabel } from "@/lib/keybindings"
 import { revealSessionById } from "@/lib/revealSession"
 import { cn } from "@/lib/utils"
 import { agentSummary, dismissGetStarted, EXAMPLE_TASKS, getStartedDismissed, showsGetStarted } from "./firstRun"
@@ -64,16 +64,16 @@ function suggestedProject(latest: ActiveSessionInfo, projectNames: Record<string
 
 /** Typing in a field or holding a modifier is never a page shortcut. */
 function isShortcutTarget(event: globalThis.KeyboardEvent): boolean {
-  const editing = event.target instanceof HTMLElement && event.target.closest("input,textarea,select,[contenteditable=true]")
-  return !event.metaKey && !event.ctrlKey && !event.altKey && !editing
+  const busy = event.target instanceof HTMLElement && event.target.closest("input,textarea,select,[contenteditable],[role=dialog],[role=listbox],[role=menu]")
+  return !event.defaultPrevented && !event.metaKey && !event.ctrlKey && !event.altKey && !busy
 }
 
 /**
  * The first screen: where the next piece of work starts; what is blocked on
  * the user, across every session and crew, answerable one request at a time;
  * and the sessions the user started, each with its crew, searchable across
- * all of them. The composer and search stay put; only the lists scroll, and
- * the queue takes a column only while something is waiting.
+ * all of them. A single scroll surface keeps the composer, requests and
+ * history reachable even with a short window or an on-screen keyboard.
  */
 export function MissionHome({ onOpenSession, onPrefetchSession, onBrowseProjects, start, freshInstall = false }: MissionHomeProps) {
   const inventory = useSessionInventory()
@@ -83,8 +83,9 @@ export function MissionHome({ onOpenSession, onPrefetchSession, onBrowseProjects
   const permissionsOf = useListedPermissions()
   const [query, setQuery] = useState("")
   const searchRef = useRef<HTMLInputElement>(null)
-  const nativeSidebar = useNativeSidebarSnapshot()
-  const sessions = useMemo(() => nativeSidebar ? nativeSidebarSessions(inventory.sessions, nativeSidebar, false, true) : inventory.sessions.filter((session) => !session.archived), [inventory.sessions, nativeSidebar])
+  const sidebarData = useNativeSidebarSnapshot()
+  const nativeSidebar = sidebarData?.projectsEnabled === false ? null : sidebarData
+  const sessions = useMemo(() => sidebarData ? nativeSidebarSessions(inventory.sessions, sidebarData, false, true) : inventory.sessions.filter((session) => !session.archived), [inventory.sessions, sidebarData])
   const byId = useMemo(() => new Map(sessions.map((session) => [session.sessionId, session])), [sessions])
   const pending = useMemo<CrewPendingInput>(() => ({
     awaitingPermission: input.awaitingPermission,
@@ -98,7 +99,10 @@ export function MissionHome({ onOpenSession, onPrefetchSession, onBrowseProjects
     return permissionsOf(session?.access).canInteract
   }
   const queue = homeQueue(input, sessions, canAnswer)
-  const nameOf = (sessionId: string) => crewSessionTitle(sessionId, byId, names)
+  const nameOf = (sessionId: string) => {
+    const row = byId.get(sessionId)
+    return row && !row.crew ? sessionHeadline(row, names[sessionId]) : crewSessionTitle(sessionId, byId, names)
+  }
   const projectFor = useMemo(() => nativeSidebar && nativeProjectLookup(nativeSidebar), [nativeSidebar])
   const projectLabel = (session: ActiveSessionInfo) => projectFor ? projectFor(session)?.label ?? "Chats" : projectNames[session.dirName] ?? sessionGroupKey(session)
   const rows = homeSessionRows(sessions, statusOf)
@@ -123,7 +127,8 @@ export function MissionHome({ onOpenSession, onPrefetchSession, onBrowseProjects
     else void revealSessionById(sessionId)
   }
   // Agents of the sessions listed here; the machine's other agent processes are not the user's work in Cogpit.
-  const running = inventory.processes.filter((process) => process.sessionId && byId.has(process.sessionId)).length
+  const processSessions = new Set(inventory.processes.map(process => process.sessionId))
+  const running = [...byId.values()].filter(session => session.isActive || processSessions.has(session.sessionId)).length
   const [guideDismissed, setGuideDismissed] = useState(getStartedDismissed)
   const listPending = sessions.length === 0 && (inventory.loading || nativeSidebar === undefined)
   const guideShown = Boolean(start) && !listPending
@@ -131,9 +136,10 @@ export function MissionHome({ onOpenSession, onPrefetchSession, onBrowseProjects
 
   useEffect(() => {
     const onKeyDown = (event: globalThis.KeyboardEvent) => {
-      if (event.key === "/" && isShortcutTarget(event)) {
+      const search = searchRef.current
+      if (event.key === "/" && isShortcutTarget(event) && search && !search.closest("[inert]")) {
         event.preventDefault()
-        searchRef.current?.focus()
+        search.focus()
       }
     }
     window.addEventListener("keydown", onKeyDown)
@@ -141,14 +147,19 @@ export function MissionHome({ onOpenSession, onPrefetchSession, onBrowseProjects
   }, [])
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      <div className="mx-auto flex w-full max-w-6xl shrink-0 flex-col gap-8 px-6 pt-16 lg:px-10">
-        <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+    <div className="@container/home mobile-scroll h-full min-h-0 min-w-0 overflow-y-auto overscroll-contain">
+      <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 px-4 pt-5 sm:gap-6 sm:px-7 md:pt-14 lg:px-10">
+        <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
           <div className="flex min-w-0 flex-col gap-1">
-            <h1 className="text-xl font-semibold tracking-tight">Mission Control</h1>
-            <p className="text-sm text-muted-foreground">Start a task here, and answer anything your agents are waiting on.</p>
+            <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Mission Control</h1>
           </div>
-          {running > 0 && <p className="text-xs text-muted-foreground">{running} {running === 1 ? "agent" : "agents"} running</p>}
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            {running > 0 && <span className="flex items-center gap-1.5 rounded-full border border-success/25 bg-success/10 px-2.5 py-1 text-success">
+              <span className="size-1.5 rounded-full bg-current" aria-hidden="true" />
+              {running} {running === 1 ? "agent" : "agents"} running
+            </span>}
+            {!listPending && queue.length === 0 && <span className="text-muted-foreground">Nothing is waiting on you.</span>}
+          </div>
         </div>
         {start && (
           <HomeComposer
@@ -160,25 +171,12 @@ export function MissionHome({ onOpenSession, onPrefetchSession, onBrowseProjects
             examples={guideShown ? EXAMPLE_TASKS : undefined}
           />
         )}
-        <p className="-mt-4 hidden text-right text-[11px] text-muted-foreground/70 sm:block">
-          Press <kbd className="font-sans">{shortcutLabel("keyboardShortcuts")}</kbd> for shortcuts · <kbd className="font-sans">{shortcutLabel("commandPalette")}</kbd> for commands
-        </p>
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto lg:overflow-hidden">
-        <div
-          className={cn(
-            "mx-auto flex w-full max-w-6xl flex-col gap-8 px-6 pb-10 pt-10 lg:h-full lg:px-10",
-            queue.length > 0 && "lg:grid lg:grid-cols-[minmax(0,380px)_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)]",
-          )}
-        >
-          {queue.length > 0 ? (
-            <NeedsYouQueue queue={queue} input={input} byId={byId} nameOf={nameOf} onOpen={open} canAnswer={canAnswer} />
-          ) : (
-            <p className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
-              <span className="size-1.5 rounded-full bg-success/40" aria-hidden="true" />
-              Nothing is waiting on you.
-            </p>
-          )}
+      <div className={cn(
+        "mx-auto flex w-full max-w-6xl flex-col items-stretch gap-6 px-4 pt-6 pb-8 sm:px-7 sm:pt-8 lg:px-10",
+        queue.length > 0 && "@min-[54rem]/home:grid @min-[54rem]/home:grid-cols-[minmax(0,19rem)_minmax(0,1fr)] @min-[54rem]/home:items-start",
+      )}>
+          {queue.length > 0 && <NeedsYouQueue queue={queue} input={input} byId={byId} nameOf={nameOf} onOpen={open} canAnswer={canAnswer} />}
           <YourSessions
             loading={listPending}
             sessions={yours}
@@ -193,7 +191,6 @@ export function MissionHome({ onOpenSession, onPrefetchSession, onBrowseProjects
             onRename={rename}
             onBrowseProjects={onBrowseProjects}
           />
-        </div>
       </div>
     </div>
   )
@@ -223,10 +220,11 @@ function FirstRunGuide({ controls, onDismiss }: { controls: HomeGuideControls; o
 
 function SectionHeading({ title, count, children }: { title: string; count?: number; children?: React.ReactNode }) {
   return (
-    <div className="mb-3 flex flex-wrap items-center gap-2">
-      <h2 className="text-sm font-medium">{title}</h2>
-      {count !== undefined && <span className="text-xs tabular-nums text-muted-foreground">{count}</span>}
-      <span className="flex-1" />
+    <div className="mb-3 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-2">
+      <div className="flex flex-1 items-center gap-2">
+        <h2 className="text-base font-semibold">{title}</h2>
+        {count !== undefined && <span className="rounded-full bg-muted px-1.5 py-0.5 text-xs tabular-nums text-muted-foreground">{count}</span>}
+      </div>
       {children}
     </div>
   )
@@ -288,7 +286,7 @@ function NeedsYouQueue({
   }
 
   return (
-    <section aria-label="Needs you" tabIndex={0} onKeyDown={onKeyDown} className="min-w-0 rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring lg:min-h-0 lg:overflow-y-auto">
+    <section aria-label="Needs you" tabIndex={0} onKeyDown={onKeyDown} className="min-w-0 rounded-xl border bg-card p-3 outline-none focus-visible:ring-2 focus-visible:ring-ring">
       <SectionHeading title="Needs you" count={queue.length}>
         {queue.length > 1 && (
           <span className="flex items-center gap-1 text-xs tabular-nums text-muted-foreground">
@@ -386,9 +384,9 @@ function YourSessions({
     searchRef.current?.focus()
   }
   return (
-    <section aria-label="Your sessions" aria-busy={loading} className="flex min-w-0 flex-col lg:min-h-0 lg:flex-1">
+    <section aria-label="Your sessions" aria-busy={loading} onKeyDown={searching ? handleSearchKeyDown : undefined} className="flex min-w-0 flex-col">
       <SectionHeading title="Your sessions" count={loading ? undefined : searching ? sessions.length : total}>
-        <div className="relative w-full max-w-64">
+        <div className="relative order-last w-full sm:order-none sm:w-56">
           <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
           <Input
             ref={searchRef}
@@ -398,24 +396,24 @@ function YourSessions({
             value={query}
             onChange={(event) => onQueryChange(event.target.value)}
             onKeyDown={(event) => { if (event.key === "Escape") { event.preventDefault(); clear(); searchRef.current?.blur() } }}
-            className="h-7 pl-8 pr-7 text-xs [&::-webkit-search-cancel-button]:hidden"
+            className="h-9 pl-8 pr-8 text-base sm:text-sm [&::-webkit-search-cancel-button]:hidden"
           />
           {searching ? (
-            <button type="button" aria-label="Clear search" onClick={clear} className="absolute right-1.5 top-1/2 flex size-4 -translate-y-1/2 items-center justify-center rounded-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
+            <button type="button" aria-label="Clear search" onClick={clear} className="absolute right-1 top-1/2 flex size-7 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
               <X className="size-3" />
             </button>
           ) : (
-            <kbd className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 font-mono text-[10px] text-muted-foreground/70" aria-hidden="true">/</kbd>
+            <kbd className="pointer-events-none absolute right-2 top-1/2 hidden -translate-y-1/2 rounded border bg-muted px-1.5 font-mono text-[11px] text-muted-foreground sm:inline" aria-hidden="true">/</kbd>
           )}
         </div>
         {onBrowseProjects && (
-          <Button variant="ghost" size="xs" className="text-muted-foreground" onClick={onBrowseProjects}>
+          <Button variant="outline" size="sm" onClick={onBrowseProjects}>
             <FolderOpen data-icon="inline-start" />
             All projects
           </Button>
         )}
       </SectionHeading>
-      {loading ? null : sessions.length === 0 ? (
+      {loading ? <p role="status" className="rounded-xl border px-3 py-5 text-sm text-muted-foreground">Loading chats…</p> : sessions.length === 0 ? (
         <Empty>
           <EmptyHeader>
             <EmptyDescription>
@@ -424,7 +422,7 @@ function YourSessions({
           </EmptyHeader>
         </Empty>
       ) : (
-        <ul className="flex flex-col lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
+        <ul className="flex flex-col rounded-xl border bg-card p-1">
           {sessions.map((entry) => (
             <SessionRow key={entry.session.sessionId} entry={entry} nameOf={nameOf} projectLabel={projectLabel} onOpen={onOpen} onPrefetchSession={onPrefetchSession} onRename={onRename} />
           ))}
@@ -454,8 +452,10 @@ function SessionRow({
   const { session } = entry
   const { onHoverStart, onHoverEnd } = useHoverPrefetch(onPrefetchSession && (() => onPrefetchSession(session.dirName, session.fileName)))
   const title = nameOf(session.sessionId) ?? "Untitled session"
-  const ownTitle = sessionTitle(session)
+  const ownTitle = sessionHeadline(session)
   const dot = rowDot(entry)
+  const preview = sessionMessagePreview(session.lastUserMessage, nameOf)
+  const showPreview = preview && preview !== title && !(/(…|\.\.\.)$/.test(title) && preview.startsWith(title.replace(/(…|\.\.\.)$/, "")))
   const commit = () => {
     if (draft === null) return
     const next = draft.trim()
@@ -464,8 +464,9 @@ function SessionRow({
     onRename(session.sessionId, next === ownTitle ? "" : next)
   }
   const details = (
-    <>
-      <span className="flex items-center gap-3 text-xs text-muted-foreground">
+    <span className="flex min-w-0 flex-col gap-1">
+      <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+        <span className="max-w-full truncate">{projectLabel(session)}</span>
         {entry.counts ? (
           <>
             {entry.counts.working > 0 && <span><span className="font-medium text-foreground tabular-nums">{entry.counts.working}</span> working</span>}
@@ -473,29 +474,31 @@ function SessionRow({
             <span><span className="font-medium text-foreground tabular-nums">{entry.counts.size}</span> in crew</span>
           </>
         ) : (
-          session.isActive && <span>working</span>
+          entry.state === "working" ? <span className="font-medium text-success">Working</span>
+            : entry.state === "needs-you" ? <span className="font-medium text-warning">Needs you</span> : null
         )}
       </span>
-      <span className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
+      {(entry.landed || showPreview) && <span className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
         {entry.landed && (
           <Badge variant="outline" className="shrink-0">#{entry.landed.number}</Badge>
         )}
         <span className="truncate">
-          {entry.landed ? `${entry.landed.title ?? "Pull request"} · ${nameOf(entry.landed.by.sessionId) ?? ""}` : sessionMessagePreview(session.lastUserMessage, nameOf)}
+          {entry.landed ? `${entry.landed.title ?? "Pull request"} · ${nameOf(entry.landed.by.sessionId) ?? ""}` : preview}
         </span>
-      </span>
-      <span className="text-[11px] tabular-nums text-muted-foreground/80">
-        {entry.counts ? `crew active ${formatRelativeTime(entry.activityAt)}` : formatRelativeTime(entry.activityAt)}
-      </span>
-    </>
+      </span>}
+    </span>
   )
-  const rowClass = "grid w-full grid-cols-1 items-center gap-x-4 gap-y-1 rounded-lg py-3 pl-3 pr-10 text-left xl:grid-cols-[minmax(0,1fr)_auto]"
+  const time = <span className="col-start-2 row-start-1 self-start text-[11px] tabular-nums text-muted-foreground">
+    {entry.counts && <span className="sr-only">Crew active </span>}{formatRelativeTime(entry.activityAt)}
+  </span>
+  const rowClass = "grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 rounded-lg py-3 pr-10 pl-3 text-left"
 
   return (
     <li className="group/row relative border-t border-border/70 first:border-t-0">
       {draft === null ? (
         <button
           type="button"
+          data-session-search-item
           onClick={() => onOpen(session.sessionId)}
           onMouseEnter={onHoverStart}
           onMouseLeave={onHoverEnd}
@@ -505,9 +508,9 @@ function SessionRow({
         >
           <span className="flex min-w-0 items-center gap-2.5">
             {dot && <span className={cn("size-1.5 shrink-0 rounded-full", dot)} aria-hidden="true" />}
-            <span className="truncate text-[13.5px] font-medium">{title}</span>
-            <span className="hidden min-w-0 truncate text-xs text-muted-foreground sm:inline">{projectLabel(session)}</span>
+            <span className="truncate text-sm font-medium" title={title}>{title}</span>
           </span>
+          {time}
           {details}
         </button>
       ) : (
@@ -528,8 +531,8 @@ function SessionRow({
               }}
               className="h-7 max-w-md text-[13.5px] font-medium"
             />
-            <span className="hidden min-w-0 truncate text-xs text-muted-foreground sm:inline">{projectLabel(session)}</span>
           </span>
+          {time}
           {details}
         </div>
       )}
@@ -541,7 +544,7 @@ function SessionRow({
           aria-label={`Rename ${title}`}
           title="Rename"
           onClick={() => setDraft(title)}
-          className="absolute right-2 top-2.5 text-muted-foreground opacity-0 transition-opacity group-hover/row:opacity-100 focus-visible:opacity-100"
+          className="absolute top-2.5 right-2 text-muted-foreground transition-opacity sm:opacity-0 sm:group-hover/row:opacity-100 focus-visible:opacity-100"
         >
           <Pencil data-icon="icon" />
         </Button>

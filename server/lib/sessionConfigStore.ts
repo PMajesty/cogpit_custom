@@ -1,7 +1,9 @@
-import { mkdir, readFile } from "node:fs/promises"
+import { mkdir, readFile, readdir } from "node:fs/promises"
 import { join } from "node:path"
 import { writeOwnerOnlyJson } from "../atomicJsonFile"
 import { dirs } from "../dirs"
+import lockfile from "proper-lockfile"
+import { instanceSessionId, splitInstanceSessionId } from "../../shared/session/instances"
 
 /**
  * Per-session UI configuration (model, effort, permission mode, MCP selection
@@ -14,11 +16,34 @@ export type SessionConfig = Record<string, unknown>
 
 /** The key a session's own config is kept under. */
 export function sessionConfigKey(sessionId: string): string {
-  return `${sessionId}.jsonl`
+  const account = process.env.COGPIT_AGENT_WORKER === "1" ? process.env.COGPIT_AGENT_INSTANCE_ID : undefined
+  return `${account ? instanceSessionId(account, splitInstanceSessionId(sessionId).nativeId) : sessionId}.jsonl`
+}
+
+function configDirectory(): string {
+  return process.env.COGPIT_AGENT_WORKER === "1" && process.env.COGPIT_ORCHESTRATION_ROOT
+    ? join(process.env.COGPIT_ORCHESTRATION_ROOT, "session-config") : dirs.SESSION_CONFIG_DIR
 }
 
 function configFilePath(key: string): string {
-  return join(dirs.SESSION_CONFIG_DIR, `${key}.json`)
+  return join(configDirectory(), `${key}.json`)
+}
+
+/** Recover sidebar indicators from the same settings the chat reads after restart. */
+export async function listCuriousSessions(): Promise<string[]> {
+  let names: string[]
+  try { names = await readdir(configDirectory()) } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return []
+    throw error
+  }
+  const keys = names.filter(name => name.endsWith(".jsonl.json")).map(name => name.slice(0, -5))
+  const enabled: string[] = []
+  for (let i = 0; i < keys.length; i += 32) {
+    await Promise.all(keys.slice(i, i + 32).map(async key => {
+      if ((await readSessionConfig(key)).curiousMode === true) enabled.push(key.slice(0, -6))
+    }))
+  }
+  return enabled
 }
 
 export async function readSessionConfig(key: string): Promise<SessionConfig> {
@@ -61,18 +86,23 @@ function sameValue(a: unknown, b: unknown): boolean {
  */
 export function updateSessionConfig(key: string, change: (stored: SessionConfig) => SessionConfig): Promise<SessionConfigUpdate> {
   return inTurn(key, async () => {
-    const before = await readSessionConfig(key)
-    const config: SessionConfig = { ...before, ...change(before) }
-    for (const [field, value] of Object.entries(config)) {
-      if (value === null) delete config[field]
-    }
-    const fields = new Set([...Object.keys(before), ...Object.keys(config)])
-    const changed = [...fields].filter((field) => !sameValue(before[field], config[field]))
-    if (changed.length > 0) {
-      await mkdir(dirs.SESSION_CONFIG_DIR, { recursive: true })
-      await writeOwnerOnlyJson(configFilePath(key), config)
-    }
-    return { before, config, changed }
+    await mkdir(configDirectory(), { recursive: true })
+    // The UI server and account workers share a scoped key. A process-local
+    // queue alone cannot prevent one from overwriting the other's fields.
+    const release = await lockfile.lock(configFilePath(key), { realpath: false, retries: { retries: 50, minTimeout: 10, maxTimeout: 100 }, stale: 10000 })
+    try {
+      const before = await readSessionConfig(key)
+      const config: SessionConfig = { ...before, ...change(before) }
+      for (const [field, value] of Object.entries(config)) {
+        if (value === null) delete config[field]
+      }
+      const fields = new Set([...Object.keys(before), ...Object.keys(config)])
+      const changed = [...fields].filter((field) => !sameValue(before[field], config[field]))
+      if (changed.length > 0) {
+        await writeOwnerOnlyJson(configFilePath(key), config)
+      }
+      return { before, config, changed }
+    } finally { await release() }
   })
 }
 

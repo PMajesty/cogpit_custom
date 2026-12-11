@@ -85,6 +85,9 @@ export interface TextBlock {
 }
 
 export interface ThinkingBlock {
+  /** Text explicitly exposed as a provider summary, not raw reasoning. */
+  providerSummary?: true
+  providerItemId?: string
   type: "thinking"
   thinking: string
   signature: string
@@ -579,7 +582,7 @@ export interface SubAgentMessage {
 /** Ordered content block within a turn – preserves chronological order */
 export type TurnContentBlock =
   | { kind: "thinking"; blocks: ThinkingBlock[]; timestamp?: string }
-  | { kind: "text"; text: string[]; timestamp?: string }
+  | { kind: "text"; text: string[]; timestamp?: string; commentary?: true }
   | { kind: "tool_calls"; toolCalls: ToolCall[]; timestamp?: string }
   | { kind: "queued_prompt"; content: string; images?: ImageBlock[]; timestamp?: string }
   /**
@@ -711,6 +714,7 @@ export interface Turn {
   contentBlocks: TurnContentBlock[]
   // Flat arrays kept for search, stats, and backward compat
   thinking: ThinkingBlock[]
+  providerReasoningRecorded?: true
   assistantText: string[]
   toolCalls: ToolCall[]
   subAgentActivity: SubAgentMessage[]

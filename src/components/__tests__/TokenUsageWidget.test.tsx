@@ -43,6 +43,30 @@ describe("TokenUsageIndicator", () => {
     vi.restoreAllMocks()
   })
 
+  it.each([
+    { used: 100, label: "0%", circles: 1, dash: null },
+    { used: 64.5, label: "36%", circles: 2, dash: "35.5 100" },
+    { used: 0, label: "100%", circles: 2, dash: null },
+  ])("draws the remaining quota without a seam at either limit ($label)", async ({ used, label, circles, dash }) => {
+    claudeRuntime({ five_hour: { utilization: used, resets_at: null } })
+    render(<TokenUsageIndicator agentKind="claude" />)
+    const button = await screen.findByRole("button", { name: `Usage for Claude Code · Anthropic, ${label} remaining` })
+    expect(button.querySelector("svg")).toHaveAttribute("aria-hidden", "true")
+    const strokes = button.querySelectorAll("svg circle")
+    expect(strokes).toHaveLength(circles)
+    expect(strokes[strokes.length - 1].getAttribute("stroke-dasharray")).toBe(dash)
+  })
+
+  it("explains unavailable QCode quota without offering to switch the chat", async () => {
+    vi.mocked(authFetch).mockImplementation(async (url) => url === "/api/provider-instances"
+      ? Response.json({ instances: [{ id: "work", agent: "codex", label: "Work", provider: "qcode" }] })
+      : Response.json({ available: false }))
+    render(<TokenUsageIndicator agentKind="codex" instanceId="work" />)
+    await openUsage(await screen.findByRole("button", { name: "Usage for Codex · QCode / Work" }))
+    expect(await screen.findByText(/Team quota is not reported/)).toBeVisible()
+    expect(screen.queryByRole("group", { name: "Switch account" })).not.toBeInTheDocument()
+  })
+
   it("shows remaining credits for an account without plan windows", async () => {
     claudeRuntime({
       five_hour: null,
@@ -106,10 +130,11 @@ describe("TokenUsageIndicator", () => {
     expect(panel).toHaveTextContent("Academic Researchers Plus")
   })
 
-  it("uses a banked reset only after confirmation and refreshes the balance and ring", async () => {
+  it.each(["default", "work"])("uses a banked reset for %s only after confirmation and refreshes the balance and ring", async instanceId => {
     let count = 1
     const requests: string[] = []
     vi.mocked(authFetch).mockImplementation(async (url, init) => {
+      if (url === "/api/provider-instances") return Response.json({ instances: [{ id: "work", agent: "codex", label: "Work" }] })
       if (url === "/api/codex/usage/reset") {
         requests.push(String(init?.body))
         count = 0
@@ -127,8 +152,8 @@ describe("TokenUsageIndicator", () => {
         },
       })
     })
-    render(<TokenUsageIndicator agentKind="codex" />)
-    const panel = await openUsage(await screen.findByRole("button", { name: "Usage, 18% remaining" }))
+    render(<TokenUsageIndicator agentKind="codex" instanceId={instanceId} />)
+    const panel = await openUsage(await screen.findByRole("button", { name: /Usage.*18% remaining/ }))
     expect(panel).toHaveTextContent("Banked resets1")
     const user = userEvent.setup()
     const useReset = screen.getByRole("button", { name: "Use reset" })
@@ -136,10 +161,10 @@ describe("TokenUsageIndicator", () => {
     await user.click(useReset)
     expect(requests).toEqual([])
     await user.click(screen.getByRole("button", { name: "Use one reset" }))
-    expect(await screen.findByRole("button", { name: "Usage, 100% remaining" })).toBeVisible()
+    expect(await screen.findByRole("button", { name: /Usage.*100% remaining/ })).toBeVisible()
     expect(panel).toHaveTextContent("Banked resets0")
     expect(requests.map(request => JSON.parse(request))).toEqual([
-      { accountId: "test-account", creditId: "test-credit", idempotencyKey: expect.any(String) },
+      { ...(instanceId === "work" && { instanceId }), accountId: "test-account", creditId: "test-credit", idempotencyKey: expect.any(String) },
     ])
     expect(screen.queryByRole("button", { name: "Use reset" })).not.toBeInTheDocument()
   })
@@ -164,7 +189,7 @@ describe("TokenUsageIndicator", () => {
       })
     })
     render(<TokenUsageIndicator agentKind="codex" />)
-    await openUsage(await screen.findByRole("button", { name: "Usage, 40% remaining" }))
+    await openUsage(await screen.findByRole("button", { name: "Usage for Codex · OpenAI, 40% remaining" }))
     const user = userEvent.setup()
     const useReset = screen.getByRole("button", { name: "Use reset" })
     await waitFor(() => expect(useReset).toBeEnabled())

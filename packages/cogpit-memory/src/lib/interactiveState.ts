@@ -3,6 +3,7 @@
  * Interactive prompt detection — plan approval and user question states.
  */
 
+import { questionDeadline } from "./asyncAnswers"
 import type { ParsedSession, Turn } from "./types"
 
 // ── Types ────────────────────────────────────────────────────────────────────
@@ -21,6 +22,8 @@ export interface PlanApprovalState {
 export interface UserQuestionState {
   type: "question"
   toolUseId: string
+  asyncQuestion?: true
+  expiresAt?: number
   questions: Array<{
     question: string
     header?: string
@@ -83,7 +86,7 @@ function detectAsyncQuestion(turn: Turn): UserQuestionState | null {
       | UserQuestionState["questions"]
       | undefined
     if (questions && questions.length > 0) {
-      return { type: "question", toolUseId: toolCall.id, questions }
+      return { type: "question", toolUseId: toolCall.id, asyncQuestion: true, expiresAt: questionDeadline(toolCall.timestamp), questions }
     }
   }
   return null

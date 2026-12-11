@@ -89,20 +89,24 @@ export function createCodexStore(homeDir = process.env.CODEX_HOME || join(homedi
     return (await walkStore(catalogSource, SESSIONS_DIR)).files
   }
 
-  async function findSessionFile(sessionId: string): Promise<string | null> {
+  async function candidatesForId(sessionId: string): Promise<SessionFileInfo[]> {
     // The rollout name prefixes the id with a timestamp, so there is no path to
     // compute up front. Only a whole id may match: a fragment of one would pick
     // whichever rollout the walk met first.
-    if (!isSessionUuid(sessionId)) return null
+    if (!isSessionUuid(sessionId)) return []
     const id = sessionId.toLowerCase()
     // Stat only plausible matches; a single link should not stat every chat in the account.
     const { files } = await walkStore({
       ...catalogSource,
       listDir: (root, dir, depth) => listDir(root, dir, depth, id),
     }, SESSIONS_DIR)
-    const candidates = files.filter(file => file.fileName.match(/[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}/gi)?.some(value => value.toLowerCase() === id))
+    return files.filter(file => file.fileName.match(/[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}/gi)?.some(value => value.toLowerCase() === id))
       .sort((a, b) => b.mtimeMs - a.mtimeMs)
-    for (const file of candidates) {
+  }
+
+  async function findSessionFile(sessionId: string): Promise<string | null> {
+    const id = sessionId.toLowerCase()
+    for (const file of await candidatesForId(id)) {
       if (descriptor.sessionFile.sessionId(file.fileName)?.toLowerCase() === id) return file.filePath
       // Continuations retain the native thread id in their header; real forks do not.
       if ((await readCodexSessionIdentity(file.filePath))?.sessionId.toLowerCase() === id) return file.filePath
@@ -143,6 +147,14 @@ export function createCodexStore(homeDir = process.env.CODEX_HOME || join(homedi
     },
 
     findSessionFile,
+    async listThreadRollouts(nativeId) {
+      const files = await candidatesForId(nativeId)
+      const segments: string[] = []
+      for (const file of files) {
+        if ((await readCodexSessionIdentity(file.filePath))?.sessionId === nativeId) segments.push(file.filePath)
+      }
+      return segments
+    },
 
     transcriptRoot: (filePath) => transcriptRootWithin(SESSIONS_DIR, filePath, descriptor.sessionFile),
 

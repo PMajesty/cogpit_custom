@@ -1,11 +1,14 @@
 import { mayActHostWide, markDecided } from "../edition"
 import { orchestrationStore } from "../orchestration/storage"
-import { createProviderInstance } from "../agents/instanceConfigurations"
-import { providerSetupCommand } from "../agents/signIn"
+import { configuredModelProvider, createProviderInstance } from "../agents/instanceConfigurations"
+import { codexAccountResume, providerSetupCommand } from "../agents/signIn"
+import { checkProviderSignIn } from "../agents/agentCheck"
 import { runtimeFor } from "../agents/runtimes"
 import { removeInstanceRuntime } from "../agents/instanceRuntimes"
 import { sendAgentError } from "./agentErrors"
 import { AGENT_KINDS, type AgentKind } from "../../shared/session/agent-descriptors"
+import { instanceSessionId } from "../../shared/session/instances"
+import { switchedAccountBinding } from "../agents/accountSwitchHistory"
 import { accountSwitcherFor } from "../agents/accounts"
 import { sendJson, withJsonBody, type UseFn } from "../http"
 
@@ -22,7 +25,19 @@ export function registerAgentAccountRoutes(use: UseFn) {
     if (req.method === "GET") {
       markDecided(req)
       const administer = mayActHostWide(req)
-      const instances = orchestrationStore().instances().map((instance) => administer ? { ...instance, setupCommand: providerSetupCommand(instance) } : { id: instance.id, agent: instance.agent, label: instance.label, retired: instance.retired })
+      const checkSignIn = administer && new URL(req.url || "/", "http://localhost").searchParams.get("checkSignIn") === "1"
+      const instances = await Promise.all(orchestrationStore().instances().map(async (instance) => {
+        const { provider, teamHost } = await configuredModelProvider(instance)
+        if (!administer) return { provider, teamHost, id: instance.id, agent: instance.agent, label: instance.label, retired: instance.retired }
+        return {
+          ...instance,
+          provider,
+          teamHost,
+          setupCommand: provider ? undefined : providerSetupCommand(instance),
+          ...(checkSignIn && !provider && !instance.retired && { signedIn: await checkProviderSignIn(instance).catch(() => "unknown" as const) }),
+        }
+      }))
+      if (checkSignIn) res.setHeader("Cache-Control", "no-store")
       return sendJson(res, 200, { instances, administer })
     }
     if (req.method !== "POST") return next()
@@ -33,6 +48,14 @@ export function registerAgentAccountRoutes(use: UseFn) {
         if (body.action === "create") return sendJson(res, 201, { instance: await createProviderInstance(body) })
         const instance = orchestrationStore().instances().find((value) => value.id === body.instanceId)
         if (!instance) return sendJson(res, 404, { error: "Provider instance not found" })
+        if (body.action === "resumeCommand") {
+          if (typeof body.sessionId === "string" && instance.agent === "codex") {
+            const current = switchedAccountBinding("codex", instanceSessionId(instance.id, body.sessionId))
+            if (current && current.instanceId !== instance.id) return sendJson(res, 409, { error: "This chat has switched accounts. Reopen it to get the current terminal command." })
+          }
+          const resume = codexAccountResume(instance, body.sessionId, body.cwd)
+          return resume ? sendJson(res, 200, resume) : sendJson(res, 400, { error: "Choose an available Codex account and thread." })
+        }
         if (body.action === "restore") { orchestrationStore().putInstance({ ...instance, retired: false }); return sendJson(res, 200, { success: true }) }
         const runtime = runtimeFor(instance.agent, instance.id)
         if (body.action === "runtime") return sendJson(res, 200, { runtime: await runtime.describeRuntime(true), models: await runtime.listModels() })

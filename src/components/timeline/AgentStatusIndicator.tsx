@@ -10,6 +10,7 @@ import { useAgentProgress } from "@/contexts/StreamingOverlayContext"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import type { SessionStatus, SessionStatusInfo } from "../../../shared/session/sessionStatus"
 import type { BackgroundAgent } from "../../../shared/session/types"
+import { Button } from "@/components/ui/button"
 import { AgentFailureNotice } from "@/components/AgentSetupHelp"
 import { agentKindForDirName } from "@/lib/agents"
 import { signInTargetFor } from "@/lib/agents/signIn"
@@ -233,7 +234,7 @@ function CompletedAgentStatus({
   )
 }
 
-export const AgentStatusIndicator = memo(function AgentStatusIndicator() {
+export const AgentStatusIndicator = memo(function AgentStatusIndicator({ onTransfer }: { onTransfer?: () => void }) {
   const { session, sessionSource, isLive, runtimeRunning, sseState, isCompacting, pendingInteraction } = useSessionContext()
 
   // Suppress stale "completed" when isLive transitions false→true (new turn starting).
@@ -337,7 +338,10 @@ export const AgentStatusIndicator = memo(function AgentStatusIndicator() {
 
   if (failure) {
     const dirName = sessionSource?.dirName
-    return <AgentFailureNotice target={signInTargetFor(agentKindForDirName(dirName), dirName)} failure={failure} />
+    return <>
+      <AgentFailureNotice target={signInTargetFor(agentKindForDirName(dirName), dirName)} failure={failure} />
+      {failure.reason === "not_signed_in" && onTransfer && <Button type="button" variant="outline" size="xs" className="ml-4" onClick={onTransfer}>Continue via another connection…</Button>}
+    </>
   }
 
   if (!agentStatus) return null

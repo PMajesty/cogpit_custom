@@ -72,6 +72,7 @@ export interface SessionMeta {
   parentSessionId: string | null
   /** Canonical collaboration path of the agent owning this transcript, where the CLI records one. */
   agentPath?: string
+  attentionMessages?: { id: string; at: number; body: string }[]
   userCompletion?: UserFacingCompletion
 }
 
@@ -173,6 +174,8 @@ export interface AgentStore {
   /** Untrusted `{dirName, fileName}` to a safe absolute path, or null. */
   resolveSessionFile(dirName: string, fileName: string): Promise<string | null>
   /** Locate a session by id within this agent's storage. */
+  /** All history segments belonging to the exact native thread, excluding forks. */
+  listThreadRollouts?(nativeId: string): Promise<string[]>
   findSessionFile(sessionId: string): Promise<string | null>
   /**
    * The top-level session the file at `filePath` belongs to, read from where it

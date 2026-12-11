@@ -42,7 +42,7 @@ vi.mock("electron", () => ({
   },
 }))
 
-const { handleWorkerNotification, startAttentionReporting } = await import("../notifications")
+const { handleWorkerNotification, registerWindowsToastClicks, revealSession, startAttentionReporting, windowsToastXml } = await import("../notifications")
 
 const NAV = { dirName: "-Users-me-proj", sessionId: "abc-123" }
 const MESSAGE = { type: "notify" as const, title: "Claude Code — proj", body: "Done", nav: NAV }
@@ -55,6 +55,7 @@ function fakeWindow(overrides: Record<string, unknown> = {}) {
     isMinimized: () => false,
     restore: vi.fn(),
     show: vi.fn(),
+    moveTop: vi.fn(),
     focus: vi.fn(),
     flashFrame: vi.fn(),
     once: vi.fn(),
@@ -84,6 +85,60 @@ afterEach(() => {
 })
 
 describe("handleWorkerNotification", () => {
+  it("recovers a Windows toast click from its saved payload after a cold launch", async () => {
+    setPlatform("win32")
+    const { Notification } = await import("electron")
+    const post = vi.fn()
+    const win = fakeWindow({ isMinimized: () => true })
+    const xml = windowsToastXml({ ...MESSAGE, title: '<title & "name">', body: "A & B", nav: { dirName: "project & 1", sessionId: "a/b" }, historyId: "h-1" })
+    expect(xml).toContain("&lt;title &amp; &quot;name&quot;&gt;")
+    expect(xml).toContain("A &amp; B")
+    const args = /launch="([^"]+)"/.exec(xml)![1].replaceAll("&amp;", "&")
+    const activate = vi.fn()
+    Object.defineProperty(Notification, "handleActivation", { value: activate, configurable: true })
+    try {
+      const ready = registerWindowsToastClicks((nav, historyId) => {
+        void revealSession(nav, win as never)
+        post({ type: "notification-clicked", historyId })
+      })
+      expect(activate).not.toHaveBeenCalled()
+      ready()
+      activate.mock.calls[0][0]({ type: "click", arguments: args })
+      expect(win.restore).toHaveBeenCalledOnce()
+      expect(win.moveTop).toHaveBeenCalledOnce()
+      expect(win.focus).toHaveBeenCalledOnce()
+      expect(win.webContents.executeJavaScript).toHaveBeenCalledWith(expect.stringContaining("/project%20%26%201/a%2Fb"))
+      expect(post).toHaveBeenCalledWith({ type: "notification-clicked", historyId: "h-1" })
+    } finally { Reflect.deleteProperty(Notification, "handleActivation") }
+  })
+
+  it.each(["permission", "attention", "userReady", "turnComplete"] as const)("presents %s in the focused chat with Windows audio and a session link", kind => {
+    setPlatform("win32")
+    const viewing = fakeWindow({
+      isFocused: () => true,
+      webContents: { getURL: () => "http://localhost/-Users-me-proj/abc-123", executeJavaScript: vi.fn().mockResolvedValue(true) },
+    })
+    handleWorkerNotification({ ...MESSAGE, kind }, viewing as never)
+    expect(created[0].shown).toBe(true)
+    const xml = windowsToastXml({ ...MESSAGE, kind })
+    expect(xml).toContain("session=abc-123")
+    expect(xml).toContain('content="Open chat"')
+    expect(xml).toContain('<audio silent="true"/>')
+    expect(viewing.webContents.executeJavaScript).toHaveBeenCalledWith(expect.stringContaining(kind === "permission" || kind === "attention" ? "[659,880]" : "[587]"), true)
+    expect(viewing.focus).not.toHaveBeenCalled()
+  })
+
+  it("lets a muted agent flash the taskbar without playing audio or raising the window", () => {
+    setPlatform("win32")
+    const win = fakeWindow({ isMinimized: () => true })
+    handleWorkerNotification({ ...MESSAGE, kind: "attention" }, win as never, undefined, false)
+    handleWorkerNotification({ ...MESSAGE, kind: "permission" }, win as never, undefined, false)
+    expect(created).toHaveLength(2)
+    expect(win.webContents.executeJavaScript).not.toHaveBeenCalled()
+    expect(win.flashFrame).toHaveBeenCalledExactlyOnceWith(true)
+    expect(win.focus).not.toHaveBeenCalled()
+  })
+
   it("uses an in-app toast for a requested status update in the focused chat", () => {
     notificationSupported = false
     const viewing = fakeWindow({

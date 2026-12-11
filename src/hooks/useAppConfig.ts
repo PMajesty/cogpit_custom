@@ -35,6 +35,7 @@ interface ConfigSnapshot {
   claudeDir: string | null
   defaultAgentKind: AgentKind
   freshInstall: boolean
+  preferApprovalHook: boolean
   /** Route "open in editor" affordances to Cogpit's own file workspace. */
   useBuiltInEditor: boolean
   /** Start new sessions in Code Mode, in the terminal panel; null from a server that predates it. */
@@ -49,6 +50,7 @@ async function fetchConfig(signal?: AbortSignal): Promise<ConfigSnapshot> {
     claudeDir?: string
     mode?: string
     freshInstall?: boolean
+    preferApprovalHook?: boolean
     useBuiltInEditor?: boolean
     codeMode?: boolean
   } | null
@@ -57,6 +59,7 @@ async function fetchConfig(signal?: AbortSignal): Promise<ConfigSnapshot> {
     defaultAgentKind: parseAgentKind(data?.mode, DEFAULT_AGENT_KIND),
     // A server from before install tracking says nothing: an earlier install.
     freshInstall: data?.freshInstall === true,
+    preferApprovalHook: data?.preferApprovalHook === true,
     useBuiltInEditor: data?.useBuiltInEditor === true,
     codeMode: typeof data?.codeMode === "boolean" ? data.codeMode : null,
   }
@@ -68,6 +71,7 @@ export function useAppConfig(): AppConfig {
   const [claudeDir, setClaudeDir] = useState<string | null>(null)
   const [defaultAgentKind, setDefaultAgentKind] = useState<AgentKind>(DEFAULT_AGENT_KIND)
   const [freshInstall, setFreshInstall] = useState(false)
+  const [preferApprovalHook, setPreferApprovalHook] = useState(false)
   const [showConfigDialog, setShowConfigDialog] = useState(false)
   const [networkUrl, setNetworkUrl] = useState<string | null>(null)
   const [networkAccessDisabled, setNetworkAccessDisabled] = useState(false)
@@ -81,6 +85,7 @@ export function useAppConfig(): AppConfig {
     setClaudeDir(snapshot.claudeDir)
     setDefaultAgentKind(snapshot.defaultAgentKind)
     setFreshInstall(snapshot.freshInstall)
+    setPreferApprovalHook(snapshot.preferApprovalHook)
     setBuiltInEditorEnabled(snapshot.useBuiltInEditor)
     setCodeModeEnabled(deviceId, snapshot.codeMode)
   }, [deviceId])
@@ -161,6 +166,7 @@ export function useAppConfig(): AppConfig {
     claudeDir,
     defaultAgentKind,
     freshInstall,
+    preferApprovalHook,
     showConfigDialog,
     openConfigDialog,
     handleCloseConfigDialog,

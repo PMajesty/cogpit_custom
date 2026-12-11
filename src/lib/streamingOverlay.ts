@@ -14,7 +14,7 @@
 
 // ── Types (must mirror server/lib/streamBus.ts wire shapes) ──────────
 
-export type OverlayBlockType = "text" | "thinking" | "tool_use"
+export type OverlayBlockType = "text" | "thinking" | "reasoning_summary" | "tool_use"
 
 export interface OverlayBlock {
   index: number
@@ -42,7 +42,7 @@ export interface StreamDeltaEvent {
   blockType: OverlayBlockType
   toolName?: string
   delta: string
-  event?: "block_start" | "message_stop"
+  event?: "block_start" | "message_stop" | "replace"
 }
 
 export const EMPTY_OVERLAY: StreamingOverlay = []
@@ -107,6 +107,7 @@ export function applyDeltas(
       continue
     }
 
+    if (ev.event === "replace") msg.blocks = []
     let block = msg.blocks.find((b) => b.index === ev.blockIndex)
     if (!block) {
       block = {
@@ -117,7 +118,8 @@ export function applyDeltas(
       }
       msg.blocks.push(block)
     }
-    if (ev.delta) block.text += ev.delta
+    if (ev.event === "replace") block.text = ev.delta
+    else if (ev.delta) block.text += ev.delta
   }
 
   return next

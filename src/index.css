@@ -34,7 +34,7 @@
   }
 }
 
-/* ── Mobile: code block horizontal scroll containment ─── */
+/* в”Ђв”Ђ Mobile: code block horizontal scroll containment в”Ђв”Ђв”Ђ */
 @media (max-width: 767px) {
   pre, code {
     max-width: calc(100vw - 2rem);
@@ -48,6 +48,54 @@
 
 [data-panel-group]:has([data-resize-handle-active]) [data-panel] * {
   transition: none !important;
+}
+
+/* A file panel can halve the conversation width inside the same desktop window. */
+.desktop-composer {
+  container: session-composer / inline-size;
+}
+[data-density]:not([data-density="full"]) :is(.composer-context-prefix, [data-composer-condense] [data-icon="inline-end"]),
+:is([data-density="compact"], [data-density="icons"]) .composer-setting-label,
+[data-density="icons"] [data-composer-action] > span {
+  display: none;
+}
+:is([data-density="compact"], [data-density="icons"]) [data-composer-condense],
+[data-density="icons"] [data-composer-action] {
+  min-width: 1.75rem;
+  padding-inline: 0.375rem;
+}
+/* At the tightest size, reserve room for Send and let the model name truncate. */
+@container session-composer (min-width: 24rem) {
+  [data-density="icons"] {
+    flex-wrap: nowrap;
+  }
+  [data-density="icons"] > :first-child {
+    flex: 0 0 auto;
+    max-width: calc(100% - 8.25rem);
+  }
+  [data-density="icons"] > :last-child {
+    flex: 1 1 auto;
+    min-width: 8rem;
+    flex-wrap: nowrap;
+  }
+  [data-density="icons"] > :last-child > button:last-child {
+    min-width: 0;
+    flex-shrink: 1;
+    overflow: hidden;
+  }
+  [data-density="icons"] .composer-effort-label {
+    display: none;
+  }
+}
+@container session-composer (max-width: 30rem) {
+  [data-density="icons"] [role="combobox"] {
+    max-width: 5.25rem;
+  }
+}
+@container session-composer (max-width: 26rem) {
+  .composer-effort-label {
+    display: none;
+  }
 }
 
 /* Electron window drag regions. Chromium computes these geometrically, so a
@@ -76,7 +124,46 @@ html.electron .drag-strip {
   -webkit-app-region: drag;
 }
 
-/* Native window control insets — only in Electron where the title bar is
+/* A single native caption spans the gaps between panes as well as the panes
+   themselves. It sits behind the controls so their own hit targets win. */
+.workspace-caption {
+  display: none;
+}
+html.electron .workspace-caption {
+  display: block;
+  position: absolute;
+  inset: 0 0 auto;
+  height: 40px;
+  pointer-events: none;
+  -webkit-app-region: drag;
+}
+html.electron-win .workspace-caption {
+  width: env(titlebar-area-width, calc(100% - 138px));
+  height: var(--window-caption-height);
+}
+.caption-action::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+/* Pressing the icon must not make it the containing block of the wider
+   browser hit area between pointerdown and pointerup. */
+html:not(.electron) .caption-action:active {
+  scale: none;
+}
+html.electron .caption-action::before {
+  content: none;
+}
+.caption-prompt-slot {
+  container: caption-prompt / inline-size;
+}
+@container caption-prompt (max-width: 7rem) {
+  .caption-prompt-copy {
+    display: none;
+  }
+}
+
+/* Native window control insets вЂ” only in Electron where the title bar is
    hidden. src/theme-bootstrap.ts sets "electron"/"electron-win" on <html>
    from the user agent. */
 html.electron:not(.electron-win) .window-inset-start {
@@ -87,6 +174,16 @@ html.electron:not(.electron-win) .window-inset-start {
 html.electron-win {
   --window-caption-height: env(titlebar-area-height, 40px);
 }
+/* Windows can paint the two sides and bottom while leaving the custom
+   caption flush with the top of a restored window. */
+html[data-window-top-edge]::after {
+  content: "";
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 2147483647;
+  pointer-events: none;
+  border-top: 1px solid color-mix(in srgb, var(--foreground) 15%, var(--canvas));
+}
 html.electron-win [data-workspace-sidebar] {
   --workspace-sidebar-inset: var(--workspace-sidebar-width);
 }
@@ -96,17 +193,25 @@ html.electron-win .window-inset-end {
   max-width: calc(env(titlebar-area-width, calc(100vw - 138px)) - var(--workspace-sidebar-inset, 0px));
 }
 
-/* Start the rail and its divider below the native caption buttons. */
+/* Start the rail below the native caption buttons. */
 .window-caption-rail {
   background: linear-gradient(var(--canvas) var(--window-caption-height), var(--sidebar) var(--window-caption-height));
 }
-.window-caption-rail::before {
-  content: "";
-  position: absolute;
-  inset: var(--window-caption-height) auto 0 0;
-  width: 1px;
-  background: var(--sidebar-border);
-  pointer-events: none;
+.workspace-rail-scroll {
+  scrollbar-gutter: stable both-edges;
+}
+.workspace-rail-scroll::-webkit-scrollbar {
+  width: 4px;
+}
+.workspace-rail-tile {
+  width: 2.5rem;
+  height: 2.5rem;
+  padding: 0;
+}
+.workspace-rail-tile > svg,
+.workspace-rail-tile > span > svg:first-child {
+  width: 1.25rem;
+  height: 1.25rem;
 }
 
 /* Desktop scrollbar styling */
@@ -369,9 +474,4 @@ html[data-view-transition-kind="fade"]::view-transition-new(app-view) {
 .xterm .composition-view {
   background: var(--popover);
   color: var(--foreground);
-}
-
-.usage-ring {
-  background: conic-gradient(currentColor var(--usage-remaining), color-mix(in srgb, currentColor 20%, transparent) 0);
-  mask-image: radial-gradient(farthest-side, transparent calc(100% - 2px), black calc(100% - 1.5px));
 }

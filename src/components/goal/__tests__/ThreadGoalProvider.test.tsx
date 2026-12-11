@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { ThreadGoalProvider } from "@/components/goal/ThreadGoalProvider"
 import { GoalSection, GoalTrigger } from "@/components/goal"
 import { authFetch } from "@/lib/auth"
@@ -89,6 +89,47 @@ describe("ThreadGoalProvider", () => {
     // Only the compact trigger renders — no goal row.
     await screen.findByRole("button", { name: /Set goal/i })
     expect(screen.queryByRole("region", { name: /Codex goal/i })).not.toBeInTheDocument()
+  })
+
+  it("keeps an optional budget field valid when the server rejects the goal", async () => {
+    mockedFetch
+      .mockResolvedValueOnce(Response.json({ goal: null }))
+      .mockResolvedValueOnce(Response.json({ error: "Could not reach this account" }, { status: 503 }))
+    renderGoalUi()
+    fireEvent.click(await screen.findByRole("button", { name: "Set goal" }))
+    const field = screen.getByLabelText("Goal objective")
+    const budget = screen.getByLabelText("Token budget")
+    fireEvent.change(field, { target: { value: "Keep my objective" } })
+    fireEvent.change(budget, { target: { value: "1.5" } })
+    fireEvent.click(screen.getByRole("button", { name: "Save goal" }))
+    expect(await screen.findByRole("alert")).toHaveTextContent("positive whole number")
+    expect(budget).toHaveAttribute("aria-invalid", "true")
+    expect(mockedFetch).toHaveBeenCalledTimes(1)
+    fireEvent.change(budget, { target: { value: "" } })
+    fireEvent.click(screen.getByRole("button", { name: "Save goal" }))
+    expect(await screen.findByRole("alert")).toHaveTextContent("Could not reach this account")
+    expect(field).toHaveValue("Keep my objective")
+    expect(budget).toHaveAttribute("aria-invalid", "false")
+  })
+
+  it("does not let a stale read hide a newly saved goal, and reports a clear failure", async () => {
+    let finishRead!: (value: Response) => void
+    const goal = { threadId: "thread-1", objective: "Keep the latest goal", status: "active", tokenBudget: null, tokensUsed: 0, timeUsedSeconds: 0 }
+    mockedFetch
+      .mockImplementationOnce(() => new Promise(resolve => { finishRead = resolve }))
+      .mockResolvedValueOnce(Response.json({ goal }))
+      .mockResolvedValueOnce(Response.json({ error: "Could not clear this goal" }, { status: 502 }))
+    renderGoalUi()
+    fireEvent.click(await screen.findByRole("button", { name: "Set goal" }))
+    fireEvent.change(screen.getByLabelText("Goal objective"), { target: { value: goal.objective } })
+    fireEvent.click(screen.getByRole("button", { name: "Save goal" }))
+    await screen.findByText(goal.objective)
+    await act(async () => finishRead(Response.json({ goal: null })))
+    fireEvent.click(screen.getByTitle("Show goal details"))
+    expect(screen.getByLabelText("Full goal")).toHaveTextContent(goal.objective)
+    fireEvent.click(screen.getByRole("button", { name: "Clear goal" }))
+    expect(await screen.findByRole("alert")).toHaveTextContent("Could not clear this goal")
+    expect(screen.getByText(goal.objective)).toBeInTheDocument()
   })
 
   it("hides itself when the installed runtime does not support goals", async () => {

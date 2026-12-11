@@ -102,6 +102,10 @@ export function classifyAttention(
       needs("plan")
       continue
     }
+    if (s.waitingForInput) {
+      needs("prompt")
+      continue
+    }
     if (s.agentStatus === "deferred") {
       needs("deferred")
       continue

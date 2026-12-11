@@ -114,6 +114,7 @@ describe("QueuedTurns", () => {
     const props = { sessionId: "s1", canManage: true, isMobile: false }
     const { rerender } = render(<QueuedTurns {...props} pendingMessages={[message]} pendingSendIds={["c1"]} />)
     const bubble = screen.getByText(message)
+    expect(bubble.closest(".bg-prompt-surface")).toHaveClass("ml-auto", "rounded-tr-md")
     expect(screen.getByText("Sending…")).toBeVisible()
 
     // A snapshot can arrive before the send promise clears the optimistic state.

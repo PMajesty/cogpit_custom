@@ -1,13 +1,20 @@
 import { createReadStream } from "node:fs"
 import { mkdtemp, readFile, rm, stat } from "node:fs/promises"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { join, resolve } from "node:path"
 import { checkCommandCaption } from "../../shared/commandCaption"
 import { getCodexExecCalls, isCodexExecCall } from "../../shared/session/codex-exec"
 import { getCommandText, getToolPresentation } from "../../shared/session/toolSummary"
 import { descriptorFor } from "../../shared/session/agent-descriptors"
 import { isRecord } from "../../shared/objects"
-import { isCompressedTranscript, transcriptReadStream } from "./transcriptFile"
+import { isCompressedTranscript, readTranscriptStart, transcriptReadStream, uncompressedTranscriptName } from "./transcriptFile"
+import { instanceSessionId } from "../../shared/session/instances"
+import { storeForPath } from "./index"
+import { getDataRoot } from "../config"
+import { providerInstanceEnvironment } from "./instanceRuntime"
+import { providerInstance } from "./instanceConfigurations"
+import { classifyAgentFailure } from "../../shared/session/agentFailures"
+import { RouteError } from "../lib/routeError"
 import { resolveAgentCommand } from "../lib/binaryResolver"
 import { runManagedCommand } from "../lib/managedCommand"
 
@@ -74,18 +81,76 @@ function recordActivity(row: Record<string, unknown>, bucket: Bucket) {
   if (row.type === "tool.execution_complete" && data.success === false) bucket.errors++
 }
 
-export async function recapEvidence(file: string, now: number, minutes: RecapMinutes = DEFAULT_RECAP_MINUTES) {
+// A paginated rollout inherits only the prefix identified by its native history_base.
+export async function recapHistory(file: string, mayRead?: (id: string) => Promise<boolean>, store = storeForPath(file)) {
+  const segments: { file: string; end?: number }[] = [{ file }]
+  if (store?.kind !== "codex" || !store.listThreadRollouts) return { segments, incomplete: false }
+  let candidates: string[] | undefined
+  const seen = new Set([resolve(file)])
+  for (;;) {
+    let limit = 64 * 1024
+    let bytes = await readTranscriptStart(file, limit)
+    while (bytes.length === limit && bytes.indexOf(10) < 0 && limit < READ_LIMIT) {
+      limit *= 4
+      bytes = await readTranscriptStart(file, Math.min(limit, READ_LIMIT))
+    }
+    const newline = bytes.indexOf(10)
+    let header: unknown
+    try { header = JSON.parse(bytes.subarray(0, newline < 0 ? bytes.length : newline).toString()) }
+    catch { return { segments, incomplete: bytes.length === READ_LIMIT && newline < 0 } }
+    if (!isRecord(header) || header.type !== "session_meta" || !isRecord(header.payload)) break
+    const base = header.payload.history_base
+    if (!base) break
+    if (!isRecord(base) || typeof header.payload.id !== "string" || typeof base.thread_id !== "string"
+      || typeof base.end_byte_offset !== "number" || !Number.isSafeInteger(base.end_byte_offset) || base.end_byte_offset < 0)
+      return { segments, incomplete: true }
+    if (!base.end_byte_offset) break
+    if (mayRead && !await mayRead(instanceSessionId(store.instanceId ?? "default", base.thread_id))) return { segments, incomplete: true }
+    candidates ??= await store.listThreadRollouts(header.payload.id)
+    const codec = descriptorFor("codex").sessionFile
+    const parents = candidates.filter(path => codec.sessionId(uncompressedTranscriptName(path)) === base.thread_id && !seen.has(resolve(path)))
+    if (parents.length !== 1) return { segments, incomplete: true }
+    file = parents[0]
+    seen.add(resolve(file))
+    segments.push({ file, end: base.end_byte_offset })
+  }
+  return { segments, incomplete: false }
+}
+
+export async function recapEvidence(file: string, now: number, minutes: RecapMinutes = DEFAULT_RECAP_MINUTES, history?: Awaited<ReturnType<typeof recapHistory>>) {
   const buckets = Array.from({ length: 12 }, (): Bucket => ({ updates: [], tools: Object.create(null), errors: 0 }))
   const duration = minutes * 60_000
   const cutoff = now - duration
-  const info = await stat(file)
+  const { segments, incomplete } = history ?? await recapHistory(file)
+  const ranges = []
+  let remaining = READ_LIMIT
   let partial = false
-  if (info.mtimeMs >= cutoff) {
-    const compressed = isCompressedTranscript(file)
-    const start = compressed ? 0 : Math.max(0, info.size - READ_LIMIT)
-    const stream = compressed ? transcriptReadStream(file) : createReadStream(file, { start, end: Math.max(0, info.size - 1) })
+  let truncated = false
+  for (const segment of segments) {
+    const info = await stat(segment.file)
+    if (info.mtimeMs < cutoff) continue
+    const compressed = isCompressedTranscript(segment.file)
+    if (!remaining) { partial = true; break }
+    let end = segment.end ?? info.size
+    if (compressed && segment.end === undefined) {
+      end = 0
+      for await (const chunk of transcriptReadStream(segment.file)) end += chunk.length
+    } else if (!compressed && end > info.size) {
+      end = info.size
+      truncated = true
+    }
+    if (end === 0) continue
+    const start = Math.max(0, end - remaining)
+    ranges.push({ ...segment, start, end, compressed })
+    remaining -= end - start
+    if (start > 0) { partial = true; break }
+  }
+  for (const { file, start, end, compressed } of ranges.reverse()) {
+    // Include the preceding byte so a complete line at the budget boundary survives.
+    const from = Math.max(0, start - 1)
+    const stream = compressed ? transcriptReadStream(file) : createReadStream(file, { start: from, end: end - 1 })
+    let offset = compressed ? 0 : from
     let skip = start > 0
-    partial = skip
     let tail = Buffer.alloc(0)
     function consume(line: Buffer) {
       let row: unknown
@@ -97,7 +162,10 @@ export async function recapEvidence(file: string, now: number, minutes: RecapMin
       recordActivity(row, buckets[Math.min(11, Math.floor((time - cutoff) * buckets.length / duration))]!)
     }
     for await (const raw of stream) {
-      const chunk = raw as Buffer
+      if (offset >= end) break
+      const bytes = raw as Buffer
+      const chunk = bytes.subarray(Math.max(0, from - offset), Math.max(0, end - offset))
+      offset += bytes.length
       let pos = 0
       while (pos < chunk.length) {
         const nl = chunk.indexOf(10, pos)
@@ -111,31 +179,50 @@ export async function recapEvidence(file: string, now: number, minutes: RecapMin
         pos = nl + 1
       }
     }
+    if (offset < end) truncated = true
     if (!skip && tail.length) consume(tail)
   }
   const activity = buckets.flatMap((b, index) => b.updates.length || Object.keys(b.tools).length || b.errors
     ? [{ minutesAgo: Math.ceil((buckets.length - index) * minutes / buckets.length), ...b }] : [])
-  return { activity, partial }
+  return { activity, partial: partial || incomplete || truncated }
 }
 
-export async function generateRecap(file: string, minutes: RecapMinutes = DEFAULT_RECAP_MINUTES) {
-  const { activity, partial } = await recapEvidence(file, Date.now(), minutes)
+export async function generateRecap(file: string, minutes: RecapMinutes = DEFAULT_RECAP_MINUTES, history?: Awaited<ReturnType<typeof recapHistory>>) {
+  const store = storeForPath(file)
+  const { activity, partial } = await recapEvidence(file, Date.now(), minutes, history)
   if (!activity.length) return { text: partial ? "No readable progress updates in the available portion." : `No recorded progress in the ${recapPeriods.find(period => period.minutes === minutes)!.description}.`, partial }
   const cwd = await mkdtemp(join(tmpdir(), "cogpit-recap-"))
   try {
     const output = join(cwd, "answer.txt")
-    const command = resolveAgentCommand(descriptorFor("codex").binName, [
-      "exec", "--ephemeral", "--ignore-user-config", "--skip-git-repo-check", "-s", "read-only", "-m", "gpt-6.2-sol",
+    // A named Codex chat uses its own credentials, including after an account switch.
+    const account = store?.kind === "codex" && store.instanceId && store.instanceId !== "default" ? providerInstance(store.instanceId) : undefined
+    const env = account ? providerInstanceEnvironment(account, process.env.COGPIT_ORCHESTRATION_ROOT || getDataRoot()) : process.env
+    const executable = env.COGPIT_PROVIDER_EXECUTABLE ?? descriptorFor("codex").binName
+    const command = resolveAgentCommand(executable, [
+      "exec", "--json", "--ephemeral", "--ignore-user-config", "--skip-git-repo-check", "-s", "read-only", "-m", "gpt-6.2-sol",
       "-c", 'forced_login_method="chatgpt"', "-c", 'model_reasoning_effort="medium"', "-c", 'service_tier="priority"',
       "-c", 'web_search="disabled"', ...["shell_tool", "unified_exec", "plugins", "apps", "multi_agent", "code_mode_host"].flatMap(f => ["--disable", f]),
       "--output-last-message", output, "-",
     ])
+    let diagnostic = ""
     const code = await runManagedCommand({ cwd, file: command.command, args: command.args, ...command.spawnOptions,
-      env: { OPENAI_API_KEY: undefined, CODEX_API_KEY: undefined },
+      inheritEnv: !account,
+      env: { ...(account && env), OPENAI_API_KEY: undefined, CODEX_API_KEY: undefined },
       input: RECAP_INSTRUCTIONS + "\n" + JSON.stringify(activity),
-      timeoutMs: 90_000, signal: new AbortController().signal, output: () => {},
+      timeoutMs: 90_000, signal: new AbortController().signal, output: chunk => { diagnostic = (diagnostic + chunk).slice(-16_384) },
+    }).catch(error => {
+      if (error?.code === "ENOENT") throw new RouteError(503, "RECAP_CLI_MISSING", "The Codex CLI for this account could not be found.")
+      if (error instanceof Error && error.message === "Command timed out")
+        throw new RouteError(504, "RECAP_TIMEOUT", "Codex took too long to generate the recap. Try again.")
+      throw error
     })
-    if (code !== 0) throw new Error("Recap unavailable")
+    if (code !== 0) {
+      const failure = classifyAgentFailure(diagnostic)
+      if (failure.reason === "not_signed_in") throw new RouteError(503, "RECAP_AUTH", "Sign in to the selected Codex account and try again.")
+      if (failure.httpStatus === 429 || /usage.limit|rate.limit|quota.exceeded/i.test(diagnostic))
+        throw new RouteError(429, "RECAP_LIMIT", "The selected Codex account has reached its usage limit. Switch accounts or try again later.")
+      throw new RouteError(503, "RECAP_FAILED", "Codex could not generate the recap. Try again.")
+    }
     const text = (await readFile(output, "utf8")).trim()
     if (!text) throw new Error("Empty recap")
     return { text, partial }

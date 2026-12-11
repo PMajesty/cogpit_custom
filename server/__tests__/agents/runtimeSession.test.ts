@@ -21,3 +21,10 @@ it("keeps the existing identity when the header is absent or unreadable", async 
   expect(await runtimeSessionId("/rollout.jsonl", "original")).toBe("original")
   expect(await runtimeSessionId("/rollout.jsonl", "original")).toBe("original")
 })
+
+it("keeps the named account store's qualified thread ID for Stop and live events", async () => {
+  const thread = instanceSessionId("second", "native-thread")
+  readIdentity.mockResolvedValue({ sessionId: thread })
+  expect(await runtimeSessionId("/rollout.jsonl", thread)).toBe(thread)
+  expect(await runtimeSessionId("/continuation.jsonl", instanceSessionId("second", "alias"))).toBe(thread)
+})

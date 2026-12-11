@@ -1,7 +1,14 @@
 # Cogpit sessions
 
+## Chat watchdogs
+
+Use `cogpit-session watchdog add 180 "Review development progress"` to send an instruction to this chat every 180 minutes. List its watchdogs with `cogpit-session watchdog list` and remove one with `cogpit-session watchdog remove ID`. The user can manage the same reminders with the clock button in the composer controls. A small clock beside a chat in the session list marks a scheduled watchdog. After downtime each watchdog catches up once and keeps its interval. A pending delivery waits for the chat and suppresses further reminders from that watchdog.
+
+
 ## Temporary model handoff
 
+Every signed-in Codex account has the same automatic handoff support; no
+account has privileged capabilities. Logins and native histories stay separate.
 For native Codex root chats controlled by Cogpit, the composer has a compact
 two-arrow handoff indicator beside the session controls. Open it for status,
 the on/off action and Continue with fallback. A deliberate
@@ -134,7 +141,7 @@ in to the CLI before a resend can work. After `model_unavailable`, a plain
 
 Keep your own status current with `board`. The user reads every agent's board
 in Cogpit's Status panel without opening its conversation, and the session list
-shows a one-line summary under each session that keeps one. Only you can change
+shows a one-line summary under each session that keeps one. In the conversation, open the summary beside the goal to see its sections. Only you can change
 your board; anyone may read it with `board get ID`.
 
 ```bash

@@ -12,13 +12,11 @@ export function registerModelHandoffRoutes(use: UseFn): void {
     if (req.method !== "GET" && req.method !== "POST") return next()
     if (!await authorizeSession(req, res, { sessionId: id }, req.method === "GET" ? "view" : "interact")) return
     try {
-      if (splitInstanceSessionId(id).instanceId !== "default") {
-        return sendJson(res, req.method === "GET" ? 200 : 409, { supported: false, enabled: false, phase: "pending", temporaryModel: "", message: "Automatic handoff supports the default account only." })
-      }
       const body = req.method === "POST" ? await readJsonBody(req) : null
       if (req.method === "POST" && (!body || typeof body !== "object" || Array.isArray(body))) return sendJson(res, 400, { error: "Expected a model handoff settings object." })
       const change = body as { enabled?: unknown; action?: unknown } | null
-      const runtime = allRuntimes().find((runtime) => runtime.modelHandoff?.status(id).preferredModel)
+      const { instanceId } = splitInstanceSessionId(id)
+      const runtime = allRuntimes().find((runtime) => (runtime.instanceId ?? "default") === instanceId && runtime.modelHandoff)
       const control = runtime?.modelHandoff
       if (!control) {
         if (typeof change?.enabled === "boolean") await setAutomaticHandoff(sessionConfigKey(id), change.enabled)
@@ -35,7 +33,13 @@ export function registerModelHandoffRoutes(use: UseFn): void {
         else if (change?.action === "restore") await control.restore(id)
         else return sendJson(res, 400, { error: "Specify enabled or action: continue." })
       }
-      return sendJson(res, 200, control.status(id))
+      const status = await (control.refresh?.(id) ?? control.status(id))
+      // Cold chats still expose their durable choice and recovery history.
+      const config = status.preferredModel ? null : await readSessionConfig(sessionConfigKey(id))
+      return sendJson(res, 200, config ? {
+        ...status, enabled: config.automaticHandoff !== false,
+        modelChanges: handoffModelChanges(config.modelHandoffReceipt as Partial<HandoffReceipt> | undefined),
+      } : status)
     } catch (error) {
       return sendJson(res, 500, { error: error instanceof Error ? error.message : String(error) })
     }

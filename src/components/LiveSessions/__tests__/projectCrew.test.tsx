@@ -23,6 +23,18 @@ it("keeps the owner's name and navigation when pinning puts the parent in anothe
   expect(onSelectSession).toHaveBeenCalledWith("test-root", "lead.jsonl")
 })
 
+it("folds all projects together and remembers the fold after remount", () => {
+  const projects = [data.projects[0], { path: "/design", label: "Design" }]
+  const props = { ...common, data: { ...data, projects }, sessions: [lead, { ...lead, sessionId: "design", fileName: "design.jsonl", cwd: "/design", customTitle: "Design review" }], onSelectSession: vi.fn() }
+  const view = render(<CodexProjectList {...props} />)
+  fireEvent.click(screen.getByRole("button", { name: "Collapse all projects" }))
+  expect(screen.queryByText("Design review")).not.toBeInTheDocument()
+  view.unmount()
+  render(<CodexProjectList {...props} />)
+  fireEvent.click(screen.getByRole("button", { name: "Expand all projects" }))
+  expect(screen.getByText("Design review")).toBeVisible()
+})
+
 it("uses live worker status in the parent's group and respects ungrouped navigation", () => {
   const props = { ...common, onSelectSession: vi.fn(), memberStatusOf: () => ({ state: "working" as const }) }
   const { rerender } = render(<CodexProjectList {...props} />)

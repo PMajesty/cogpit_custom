@@ -1,11 +1,11 @@
 import { useState } from "react"
-import { ChevronRight } from "lucide-react"
+import { ChevronRight, GitFork } from "lucide-react"
+import { CrewStateIcon } from "@/components/crew/CrewStateIcon"
 import { MemberStatusButton } from "@/components/board/StatusLink"
 import { cn } from "@/lib/utils"
 import { formatRelativeTime } from "@/lib/format"
 import { workingChip } from "./attentionGroups"
 import { memberName, reportCounts, type CrewCounts, type MemberNeed, type MemberStatus } from "./crew"
-import { STATUS_DOT } from "./statusDot"
 import type { ActiveSessionInfo } from "./types"
 
 /** Done members shown before the rest fold into a link. */
@@ -54,19 +54,20 @@ export function CrewFold({
   const summary = `Crew of ${counts.size}${counts.needsYou ? `, ${counts.needsYou} need you` : ""}${counts.working ? `, ${counts.working} working` : ""}`
 
   return (
-    <div data-crew-fold className="mx-3 mb-2 ml-[26px] border-t border-border/60 pt-1.5">
+    <div data-crew-fold className={cn("min-w-0 max-w-full", open && "w-full")}>
       <button
         type="button"
         onClick={onToggle}
         aria-expanded={open}
         aria-label={open ? `Hide crew: ${summary}` : `Show crew: ${summary}`}
-        className="flex w-full items-center gap-1.5 rounded-sm py-0.5 text-left text-[11px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+        title={summary}
+        className="inline-flex min-h-6 max-w-full items-center gap-1 rounded-md px-1 text-left text-xs text-muted-foreground outline-none hover:bg-sidebar-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
       >
-        <ChevronRight className={cn("size-3 shrink-0 transition-transform duration-150", open && "rotate-90")} aria-hidden="true" />
-        <span className="font-medium text-foreground">Crew</span>
-        <span className="tabular-nums">· {counts.size}</span>
-        {counts.needsYou > 0 && <span className="tabular-nums text-warning">· {counts.needsYou} need you</span>}
-        {counts.working > 0 && <span className="tabular-nums">· {counts.working} working</span>}
+        <GitFork className="size-3.5" aria-hidden="true" />
+        <span className="tabular-nums">{counts.size} {counts.size === 1 ? "agent" : "agents"}</span>
+        {counts.needsYou > 0 && <span title={`${counts.needsYou} need you`} className="inline-flex items-center gap-1 tabular-nums"><CrewStateIcon state="needs-you" />{counts.needsYou}</span>}
+        {counts.working > 0 && <span title={`${counts.working} working`} className="inline-flex items-center gap-1 tabular-nums"><CrewStateIcon state="working" />{counts.working}</span>}
+        <ChevronRight className={cn("size-3 shrink-0 motion-safe:transition-transform", open && "rotate-90")} aria-hidden="true" />
       </button>
       {fold && (
         <FoldList
@@ -104,7 +105,7 @@ function FoldList({
   const shown = showAllDone || done <= DONE_VISIBLE ? ordered : ordered.slice(0, ordered.length - (done - DONE_VISIBLE))
   const hiddenDone = ordered.length - shown.length
   return (
-    <ul className="mt-1 ml-1.5 flex flex-col gap-px border-l border-border/70 pl-1.5">
+    <ul className="ml-3 flex flex-col gap-px border-l border-sidebar-foreground/15 pl-1.5">
       {shown.map((value) => {
         const status = statusById.get(value.sessionId)!
         const reportCount = reports.get(value.sessionId) ?? 0
@@ -122,19 +123,19 @@ function FoldList({
               type="button"
               data-crew-member={value.sessionId}
               aria-current={isActive ? "true" : undefined}
-              aria-label={`${name}${reportsLabel}, ${activity}`}
+              aria-label={`${name}${reportsLabel}, ${status.state === "done" ? "finished, " : ""}${activity}`}
               onClick={() => onSelectSession(value.dirName, value.fileName)}
               className={cn(
-                "grid min-w-0 flex-1 grid-cols-[6px_minmax(0,1fr)] items-start gap-x-1.5 gap-y-0.5 rounded-md px-1.5 py-1.5 text-left text-xs outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring",
+                "grid min-w-0 flex-1 grid-cols-[14px_minmax(0,1fr)_auto] items-start gap-x-1.5 gap-y-0.5 rounded-md px-1.5 py-1 text-left text-xs outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring",
                 isActive && "bg-accent",
               )}
             >
-              <span className={cn("mt-1 size-1.5 rounded-full", memberDot(status))} aria-hidden="true" />
+              <CrewStateIcon state={status.state} className="mt-px" />
               <span className="min-w-0 line-clamp-2" title={name}>
                 {name}
                 {reportsLabel && <span className="text-muted-foreground/70">{reportsLabel}</span>}
               </span>
-              <span className={cn("col-start-2 text-[11px] tabular-nums", status.state === "needs-you" ? "text-warning" : "text-muted-foreground/80")}>
+              <span className={cn("text-[11px] tabular-nums", status.state === "done" ? "col-start-3" : "col-span-2 col-start-2", status.state === "needs-you" ? "text-warning" : "text-muted-foreground/80")}>
                 {activity}
               </span>
             </button>
@@ -176,12 +177,6 @@ function foldOrder(host: ActiveSessionInfo, members: readonly ActiveSessionInfo[
   const ordered = [...listed].sort((a, b) => STATE_ORDER[stateOf(a)] - STATE_ORDER[stateOf(b)])
   const done = ordered.reduce((count, value) => count + Number(stateOf(value) === "done"), 0)
   return { byId, statusById, reports: reportCounts(members), ordered, done }
-}
-
-function memberDot({ state }: MemberStatus): string {
-  if (state === "needs-you") return STATUS_DOT.attention
-  if (state === "working") return STATUS_DOT.working
-  return "bg-muted-foreground/50"
 }
 
 /** What a member's row says it is doing, with how long ago where that matters. */

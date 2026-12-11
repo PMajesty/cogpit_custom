@@ -24,7 +24,7 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "@/components/ui/sheet"
-import { friendlyModelName, useProviderOptions } from "./modelOptions"
+import { friendlyModelName } from "./modelOptions"
 import { getPermissionModeOptions, type PermissionModeOption } from "./permissionOptions"
 import type { CommonSettingsControlProps, SettingOption } from "./types"
 import type { McpServer } from "../../../../shared/contracts/projectTools"
@@ -102,7 +102,6 @@ interface MobileModelControlsProps {
   contextWindowTokens?: number | null
   onContextWindowTokensChange?: (tokens: number | null) => void
   agentKind: AgentKind
-  onAgentKindChange?: (agentKind: AgentKind) => void
   selectedModel: string
   onModelChange: (model: string) => void
   modelOptions: readonly SettingOption[]
@@ -125,7 +124,6 @@ function MobileModelControls({
   contextWindowTokens,
   onContextWindowTokensChange,
   agentKind,
-  onAgentKindChange,
   selectedModel,
   onModelChange,
   modelOptions,
@@ -143,7 +141,6 @@ function MobileModelControls({
   onPermissionModeChange,
   changeAndApply,
 }: MobileModelControlsProps) {
-  const providerOptions = useProviderOptions(agentKind)
   return (
     <section aria-labelledby="mobile-model-controls" className="flex flex-col gap-2">
       <div className="flex items-center justify-between gap-2">
@@ -155,16 +152,6 @@ function MobileModelControls({
         )}
       </div>
       <div className="grid grid-cols-2 gap-2">
-        {onAgentKindChange && (
-          <MobileSelectControl
-            label="Agent"
-            ariaLabel="Agent"
-            value={agentKind}
-            options={providerOptions.map((option) => ({ value: option.value, label: option.installed ? option.label : `${option.label} (not installed)` }))}
-            onChange={(value) => onAgentKindChange(value as AgentKind)}
-          />
-        )}
-
         <MobileSelectControl
           label="Model"
           ariaLabel="Model"
@@ -303,7 +290,7 @@ function MobileAdvancedControls({
         )}
 
         {showMcp && onToggleMcpServer && onRefreshMcpServers && onMcpAuth && (
-          <MobileControl label="Connections" wide>
+          <MobileControl label="Tool integrations" wide>
             <div className="flex flex-col gap-1">
               <Button
                 type="button"
@@ -354,13 +341,13 @@ interface MobileChatInputSettingsProps extends CommonSettingsControlProps {
   onOpenChange: (open: boolean) => void
   catalogOptions: readonly ModelOption[]
   mobileExtra?: ReactNode
+  connection?: ReactNode
 }
 
 export function MobileChatInputSettings({
   open,
   onOpenChange,
   agentKind,
-  onAgentKindChange,
   selectedModel,
   resolvedDefaultName,
   catalogOptions,
@@ -392,14 +379,15 @@ export function MobileChatInputSettings({
   mcpLoading,
   onMcpAuth,
   mobileExtra,
+  connection,
   changeAndApply,
 }: MobileChatInputSettingsProps) {
   const permissionOptions = getPermissionModeOptions(agentKind, autoModeAvailable)
-  const permissionLabel = permissionOptions.find((option) => option.value === permissionMode)?.label
+  const permission = permissionOptions.find((option) => option.value === permissionMode)
   const summary = [
     selectedModel ? friendlyModelName(selectedModel, catalogOptions) : resolvedDefaultName,
     effortOptions.find((option) => option.value === selectedEffort)?.label,
-    permissionLabel,
+    permission?.label,
   ].filter(Boolean).join(" · ")
 
   const changeMobilePermission = (nextMode: PermissionMode) => {
@@ -410,13 +398,14 @@ export function MobileChatInputSettings({
 
   return (
     <>
+      {connection}
       <Sheet open={open} onOpenChange={onOpenChange}>
         <SheetTrigger
           render={(
             <Button
               type="button"
               variant="ghost"
-              size="icon"
+              size={permission?.chipLabel ? "xs" : "icon"}
               className="ml-0.5 shrink-0 rounded-full text-muted-foreground"
               aria-label="Session controls"
               title="Session controls"
@@ -424,6 +413,7 @@ export function MobileChatInputSettings({
           )}
         >
           <Settings2 />
+          {permission?.chipLabel && <span>{permission.chipLabel}</span>}
         </SheetTrigger>
         <SheetContent
           side="bottom"
@@ -453,7 +443,6 @@ export function MobileChatInputSettings({
               contextWindowTokens={contextWindowTokens}
               onContextWindowTokensChange={onContextWindowTokensChange}
               agentKind={agentKind}
-              onAgentKindChange={onAgentKindChange}
               selectedModel={selectedModel}
               onModelChange={onModelChange}
               modelOptions={modelOptions}

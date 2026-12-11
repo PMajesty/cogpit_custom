@@ -12,6 +12,8 @@ import {
   parseCodexToolPatches,
 } from "../../../shared/session/codex"
 import { parseCodexSession as parseCanonicalCodexSession } from "../../../shared/session/codex"
+import { parseCodexIndexLines } from "../../../shared/session/codex"
+import { chunkSession } from "../../../shared/memory/chunker"
 import { prependTurns } from "@/lib/timelinePaging"
 
 it("keeps an interrupted turn idle across user goal updates until native work starts", () => {
@@ -22,6 +24,16 @@ it("keeps an interrupted turn idle across user goal updates until native work st
   ]
   expect(deriveCodexSessionStatus(events).status).toBe("idle")
   expect(deriveCodexSessionStatus([...events, events[0]!]).status).toBe("processing")
+})
+
+it("renders only the documented summary fields in historical reasoning items", () => {
+  const records = [sessionMeta(), turnContext(), ...[
+    { id: "rs_1", summary: ["Legacy part", { type: "summary_text", text: "Provider part" }, { type: "reasoning_text", text: "private" }], content: [{ text: "raw" }], encrypted_content: "opaque" },
+    { id: "rs_2", summary: [], encrypted_content: "opaque" },
+  ].map((payload) => JSON.stringify({ type: "response_item", payload: { type: "reasoning", ...payload } }))]
+  const [turn] = parseCodexSession(records.join("\n")).turns
+  expect(turn.providerReasoningRecorded).toBe(true)
+  expect(turn.thinking).toEqual([{ type: "thinking", thinking: "Legacy part\nProvider part", signature: "", providerSummary: true, providerItemId: "rs_1" }])
 })
 
 describe("Codex reader-facing completion metadata", () => {
@@ -36,6 +48,23 @@ describe("Codex reader-facing completion metadata", () => {
   })
   const complete = (text: string, details: Record<string, unknown> = {}) =>
     event("task_complete", { last_agent_message: text, ...details })
+
+  it("keeps adjacent commentary and final answers separate across a live append or reload", () => {
+    const records = [
+      sessionMeta(), turnContext(), user("Check the output"),
+      final("Checking.", "commentary"), user("Check the VM too"),
+      final("Reading the log.", "commentary"), final("The VM closed."),
+    ]
+    const blocks = parseCodexSession(records.join("\n")).turns[0].contentBlocks
+    expect(blocks).toMatchObject([
+      { kind: "text", text: ["Checking."], commentary: true },
+      { kind: "queued_prompt", content: "Check the VM too" },
+      { kind: "text", text: ["Reading the log."], commentary: true },
+      { kind: "text", text: ["The VM closed."] },
+    ])
+    const live = parseCodexSession(records.slice(0, -1).join("\n"))
+    expect(appendCodexSession(live, records.at(-1)!).turns[0].contentBlocks).toEqual(blocks)
+  })
 
   it("finds the final answer even after a peer steers a turn that the reader started", () => {
     const records = [
@@ -2336,4 +2365,23 @@ describe("createCodexPromptReader", () => {
   it("reads a prompt written only as an event", () => {
     expect(prompts([echo("hello"), reply, echo("again")])).toEqual(["hello", "again"])
   })
+})
+
+it("indexes chat text and usage from streamed records with large embedded tool images", async () => {
+  const lines = [
+    {type:"session_meta", payload:{id:"fixture",cwd:"/test"}},
+    {type:"turn_context", payload:{turn_id:"one",model:"m"}},
+    {type:"event_msg", payload:{type:"user_message",message:"Question"}},
+    {type:"response_item", payload:{type:"custom_tool_call",name:"tool",call_id:"x",input:"{}"}},
+    {type:"response_item", payload:{type:"custom_tool_call_output",call_id:"x",output:[
+      {type:"input_text",text:"success"},
+      {type:"input_image",image_url:"data:image/png;base64,"+"A".repeat(90000)},
+    ]}},
+    {type:"response_item", payload:{type:"message",role:"assistant",content:[{type:"output_text",text:"Answer"}]}},
+  ].map(item=>JSON.stringify(item))
+  const normal = parseCodexSession(lines.join("\n"), {skipStats:true})
+  const streamed = await parseCodexIndexLines((async function* () { yield* lines })())
+  expect(chunkSession(streamed)).toEqual(chunkSession(normal))
+  expect(streamed.turns.map(t=>t.tokenUsage)).toEqual(normal.turns.map(t=>t.tokenUsage))
+  expect(JSON.stringify(streamed)).not.toContain("A".repeat(256))
 })

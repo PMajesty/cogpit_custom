@@ -1,14 +1,19 @@
+import { configureDesktopStartup } from "./desktopStartup.ts"
 import { app, BrowserWindow, dialog, ipcMain, Menu, shell, utilityProcess } from "electron"
 import { execFileSync } from "node:child_process"
-import { readFileSync } from "node:fs"
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { initUpdater } from "./updater.ts"
 import { appMenuTemplate } from "./appMenu.ts"
 import { loadingPageUrl } from "./loadingPage.ts"
+import { postToastClick, watchToastClicks } from "./windowsToastRelay.ts"
+import { isRevealNotificationMessage } from "../shared/notifications"
 import { installNavigationPolicy } from "./navigationPolicy.ts"
 import {
   ATTENTION_WINDOW_EVENTS,
   handleWorkerNotification,
+  registerWindowsToastClicks,
+  revealSession,
   startAttentionReporting,
 } from "./notifications.ts"
 import { callRendererHook } from "./rendererHooks.ts"
@@ -16,14 +21,31 @@ import { startupFailureMessage, waitForServerReady } from "./serverStartup.ts"
 import { loginShellPath } from "./shellPath.ts"
 import { openStartupLog, recordServerEvent, type StartupLog } from "./startupLog.ts"
 import { bundledCoreBinary } from "./bundledCore.ts"
+import { trackWindowTopEdge } from "./windowFrame.ts"
+
+import { showFileActions } from "./fileActions.ts"
+
+ipcMain.on("file:show-actions", (event, path: unknown) => {
+  const win = mainWindow
+  if (!win || event.sender !== win.webContents || event.senderFrame !== win.webContents.mainFrame) return
+  if (!appOrigin || new URL(event.senderFrame.url).origin !== appOrigin) return
+  showFileActions(win, path)
+})
+
+configureDesktopStartup()
 
 // Windows routes toasts through this ID; it must match the electron-builder
 // appId or notifications are silently dropped.
-if (process.platform === "win32") app.setAppUserModelId("com.cogpit.app")
+if (process.platform === "win32") {
+  app.setAppUserModelId("com.cogpit.app")
+  // The Start menu shortcut and the COM server must agree across launches.
+  app.setToastActivatorCLSID("{6C4F107A-ADFC-4A03-B55A-F285C6FDFBC5}")
+}
 
 /** The production renderer build, served by the local server. */
 const STATIC_DIR = join(__dirname, "../renderer")
 
+let notificationSoundEnabled = true
 let mainWindow: BrowserWindow | null = null
 let serverProcess: Electron.UtilityProcess | null = null
 /** Known once the server is listening; until then windows show the loading page. */
@@ -78,12 +100,17 @@ function titleBarOptions(): Electron.BrowserWindowConstructorOptions {
 }
 
 function createWindow(): BrowserWindow {
+  const iconPath = process.platform === "win32"
+    ? (app.isPackaged ? join(process.resourcesPath, "cogpit-gear.ico") : join(__dirname, "../../build/icon.ico"))
+    : undefined
+  const icon = iconPath && existsSync(iconPath) ? iconPath : undefined
   const win = new BrowserWindow({
     width: 1400,
     height: 900,
     minWidth: 800,
     minHeight: 600,
     title: "Cogpit",
+    icon,
     ...titleBarOptions(),
     backgroundColor: "#171717",
     webPreferences: {
@@ -95,7 +122,9 @@ function createWindow(): BrowserWindow {
       backgroundThrottling: true,
     },
   })
+  if (icon) win.setAppDetails({ appId: "com.cogpit.app", appIconPath: icon })
   mainWindow = win
+  if (process.platform === "win32") trackWindowTopEdge(win)
 
   for (const event of ATTENTION_WINDOW_EVENTS) {
     // Electron declares one overload per event name, so a union needs narrowing.
@@ -162,8 +191,13 @@ function startServerWorker(userDataDir: string, isDev: boolean, log: StartupLog)
 
   // The worker cannot construct Notifications itself; it asks us to. Clicks
   // are reported back so notification history reflects them.
-  worker.on("message", (msg: unknown) =>
-    handleWorkerNotification(msg, mainWindow, (reply) => serverProcess?.postMessage(reply)))
+  worker.on("message", (msg: unknown) => {
+    if (isRevealNotificationMessage(msg)) {
+      void revealSession(msg.nav, mainWindow)
+    } else {
+      handleWorkerNotification(msg, mainWindow, (reply) => serverProcess?.postMessage(reply), notificationSoundEnabled)
+    }
+  })
 
   // ...and it cannot see window focus, so we tell it when to use the phone.
   reportAttention = startAttentionReporting(
@@ -206,13 +240,43 @@ function failStartup(err: unknown, logPath: string | null): void {
 }
 
 async function startApp(): Promise<void> {
+  const profile = app.getPath("userData")
+  if (process.platform === "win32" && !app.requestSingleInstanceLock()) {
+    if (process.argv.some(arg => /^[-/]Embedding$/i.test(arg))) {
+      // Windows can launch a separate COM host when the UI is elevated.
+      registerWindowsToastClicks((_nav, id) => {
+        postToastClick(profile, id)
+        app.quit()
+      })()
+    } else {
+      postToastClick(profile, null)
+      app.quit()
+    }
+    return
+  }
+  const muteFile = join(profile, "agent-notifications-muted")
+  notificationSoundEnabled = !existsSync(muteFile)
   Menu.setApplicationMenu(Menu.buildFromTemplate(appMenuTemplate(process.platform, {
+    notificationSound: {
+      enabled: notificationSoundEnabled,
+      setEnabled(enabled) {
+        notificationSoundEnabled = enabled
+        try {
+          if (enabled) rmSync(muteFile, { force: true })
+          else writeFileSync(muteFile, "")
+        } catch (err) { console.error("[main] Could not save notification sound preference:", err) }
+      },
+    },
     openExternal: (url) => void shell.openExternal(url),
     openKeyboardShortcuts,
   })))
 
   // Show the window straight away; the server can take seconds to start.
   createWindow()
+  const readyForToastClicks = registerWindowsToastClicks((nav, historyId) => {
+    void revealSession(nav, mainWindow ?? createWindow())
+    if (historyId) serverProcess?.postMessage({ type: "notification-clicked", historyId })
+  })
   // macOS: re-create window when dock icon clicked
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()
@@ -240,6 +304,14 @@ async function startApp(): Promise<void> {
   serverEvent(`ready pid=${serverProcess?.pid} port=${port}`)
   initUpdater()
   if (mainWindow) openApp(mainWindow, appOrigin)
+  readyForToastClicks()
+  if (process.platform === "win32") {
+    const stop = watchToastClicks(profile, historyId => {
+      if (historyId) serverProcess?.postMessage({ type: "open-notification", historyId })
+      else void revealSession({ dirName: null, sessionId: null }, mainWindow)
+    })
+    app.once("before-quit", stop)
+  }
 }
 
 // Anything else that throws during startup would otherwise leave the app

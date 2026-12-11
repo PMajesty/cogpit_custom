@@ -84,6 +84,7 @@ export type SessionAction =
   | { type: "SET_LOADING_MEMBER"; name: string | null }
   | { type: "SET_DASHBOARD_PROJECT"; dirName: string | null }
   | { type: "INIT_PENDING_SESSION"; dirName: string; cwd?: string; isMobile: boolean }
+  | { type: "SET_PENDING_DIR_NAME"; dirName: string }
   | { type: "FINALIZE_SESSION"; session: SessionView; source: SessionSource; isMobile: boolean }
   | { type: "OPEN_CONFIG"; filePath?: string }
   | { type: "CLOSE_CONFIG" }
@@ -176,6 +177,8 @@ export function liveWindowOf({ session, windowTurns }: SessionState): SessionVie
 
 function sessionReducer(state: SessionState, action: SessionAction): SessionState {
   switch (action.type) {
+    case "SET_PENDING_DIR_NAME":
+      return state.pendingDirName ? { ...state, pendingDirName: action.dirName } : state
     case "LOAD_SESSION":
     case "FINALIZE_SESSION":
     case "INIT_PENDING_SESSION": {

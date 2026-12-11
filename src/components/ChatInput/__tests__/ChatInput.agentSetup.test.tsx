@@ -134,12 +134,12 @@ describe("ChatInput agent setup", () => {
     expect(mocks.sendMessage).not.toHaveBeenCalled()
   })
 
-  it("answers the first question with the typed text for an agent that cannot take a chat reply", async () => {
-    mocks.pendingInteraction = { type: "question", toolUseId: "q-1", questions: [{ question: "Pick a color?", options: [] }] }
+  it("delivers a chat message once while several async questions are open", async () => {
+    mocks.pendingInteraction = { type: "question", toolUseId: "q-1", asyncQuestion: true, questions: [{ question: "Pick a color?", options: [] }, { question: "Which size?", options: [] }] }
     mocks.submitUserQuestionAnswers.mockResolvedValue({ ok: true, gone: false })
     render(<ChatInput agentKind="codex" />)
     send("Blue")
-    await waitFor(() => expect(mocks.submitUserQuestionAnswers).toHaveBeenCalledWith("s1", "q-1", { "Pick a color?": "Blue" }))
+    await waitFor(() => expect(mocks.submitUserQuestionAnswers).toHaveBeenCalledExactlyOnceWith("s1", "q-1", "Blue", "replied_in_chat"))
   })
 
   it("explains a missing agent before anything is sent", async () => {

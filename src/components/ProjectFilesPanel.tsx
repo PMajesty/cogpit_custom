@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { AlertTriangle, ArrowLeft, FileCode2, FolderTree, GitBranch, MessageSquarePlus, RefreshCw, Save, Search, X } from "lucide-react"
+import { AlertTriangle, ArrowLeft, FileCode2, FolderTree, PanelLeftClose, PanelLeftOpen, GitBranch, MessageSquarePlus, RefreshCw, Save, Search, X } from "lucide-react"
 import ReactMarkdown from "react-markdown"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -49,6 +49,7 @@ import type { BuiltInEditorRequest } from "@/lib/fileOpener"
 import { fileTypeIcon } from "@/lib/fileTypeColors"
 import { matchesKeybinding } from "@/lib/keybindings"
 import { cn } from "@/lib/utils"
+import { projectName } from "@/lib/format"
 import type { ProjectPromptContext } from "@/plugin-api"
 import { parseProjectFilesResponse } from "@/hooks/useProjectFileSuggestions"
 import type { GitStatusFile } from "../../shared/contracts/projectTools"
@@ -99,7 +100,7 @@ interface OpenTarget {
 
 type PendingDiscard =
   | { type: "file"; target: OpenTarget }
-  | { type: "close" }
+  | { type: "close" | "reload" }
 
 /** Porcelain status letters, keyed by the most significant of the two columns. */
 const GIT_STATUS_STYLES: Record<string, { label: string; className: string }> = {
@@ -177,9 +178,12 @@ export function ProjectFilesPanel({
   openRequest,
 }: ProjectFilesPanelProps) {
   const panelRef = useRef<HTMLElement>(null)
+  const reads = useRef({ file: 0, diff: 0 })
   const editorRef = useRef<HTMLTextAreaElement>(null)
   const pendingFocusRef = useRef<{ text: string; line?: number } | null>(null)
   const [query, setQuery] = useState("")
+  const [settledQuery, setSettledQuery] = useState<string | null>(null)
+  const [browserHidden, setBrowserHidden] = useState(false)
   const [files, setFiles] = useState<string[]>([])
   const [filesLoading, setFilesLoading] = useState(true)
   const [filesError, setFilesError] = useState<string | null>(null)
@@ -270,7 +274,10 @@ export function ProjectFilesPanel({
           setFilesError(error instanceof Error ? error.message : "Unable to list project files")
         }
       } finally {
-        if (!controller.signal.aborted) setFilesLoading(false)
+        if (!controller.signal.aborted) {
+          setSettledQuery(query)
+          setFilesLoading(false)
+        }
       }
     }, 120)
 
@@ -291,6 +298,17 @@ export function ProjectFilesPanel({
     setDiff(null)
     setDiffError(null)
     setPendingDiscard(null)
+    setBrowserHidden(false)
+    setSettledQuery(null)
+    setFileLoading(false)
+    setDiffLoading(false)
+    setSaving(false)
+    const versions = reads.current
+    return () => {
+      versions.file++
+      versions.diff++
+      pendingFocusRef.current = null
+    }
   }, [cwd])
 
   useEffect(() => {
@@ -332,6 +350,7 @@ export function ProjectFilesPanel({
   })
 
   const loadFile = useCallback(async (path: string, line?: number) => {
+    const request = ++reads.current.file
     setFileLoading(true)
     setFileError(null)
     setSavedNotice(false)
@@ -342,22 +361,25 @@ export function ProjectFilesPanel({
       )
       if (!response.ok) throw new Error(await responseError(response, "Unable to open file"))
       const data = await response.json() as ProjectFileData
+      if (request !== reads.current.file) return
       setContent(data.content)
       setSavedContent(data.content)
       setMtimeMs(data.mtimeMs)
       setSize(data.size)
       pendingFocusRef.current = { text: data.content, line }
     } catch (error) {
+      if (request !== reads.current.file) return
       setContent("")
       setSavedContent("")
       setMtimeMs(null)
       setFileError(error instanceof Error ? error.message : "Unable to open file")
     } finally {
-      setFileLoading(false)
+      if (request === reads.current.file) setFileLoading(false)
     }
   }, [cwd])
 
   const loadDiff = useCallback(async (path: string, originalPath?: string) => {
+    const request = ++reads.current.diff
     setDiffLoading(true)
     setDiffError(null)
     setDiff(null)
@@ -367,15 +389,28 @@ export function ProjectFilesPanel({
         `/api/git-diff?cwd=${encodeURIComponent(cwd)}&path=${encodeURIComponent(path)}${renamedFrom}`,
       )
       if (!response.ok) throw new Error(await responseError(response, "Unable to diff file"))
-      setDiff(await response.json() as GitFileDiff)
+      const next = await response.json() as GitFileDiff
+      if (request === reads.current.diff) setDiff(next)
     } catch (error) {
+      if (request !== reads.current.diff) return
       setDiffError(error instanceof Error ? error.message : "Unable to diff file")
     } finally {
-      setDiffLoading(false)
+      if (request === reads.current.diff) setDiffLoading(false)
     }
   }, [cwd])
 
   const openFile = useCallback(({ path, mode, line }: OpenTarget) => {
+    reads.current.file++
+    reads.current.diff++
+    pendingFocusRef.current = null
+    setFileLoading(false)
+    setDiffLoading(false)
+    setSaving(false)
+    setDiff(null)
+    setFileError(null)
+    setSavedContent("")
+    setContent("")
+    setMtimeMs(null)
     setSelectedPath(path)
     setMobileBrowse(false)
     if (mode === "edit") {
@@ -387,10 +422,6 @@ export function ProjectFilesPanel({
     setViewMode(mode)
     // The editor is loaded lazily on the first switch to edit, so clear whatever
     // the previously opened file left behind.
-    setContent("")
-    setSavedContent("")
-    setMtimeMs(null)
-    setFileError(null)
     setSavedNotice(false)
     setSelectedExcerpt(null)
     void loadDiff(path, changedFiles.get(path)?.originalPath)
@@ -456,6 +487,7 @@ export function ProjectFilesPanel({
 
   const saveFile = useCallback(async () => {
     if (!selectedPath || mtimeMs === null || !dirty || saving) return
+    const version = reads.current.file
     setSaving(true)
     setFileError(null)
     setSavedNotice(false)
@@ -467,6 +499,7 @@ export function ProjectFilesPanel({
       })
       if (!response.ok) throw new Error(await responseError(response, "Unable to save file"))
       const data = await response.json() as { mtimeMs: number; size: number }
+      if (reads.current.file !== version) return
       setSavedContent(content)
       setMtimeMs(data.mtimeMs)
       setSize(data.size)
@@ -474,9 +507,9 @@ export function ProjectFilesPanel({
       setDiff(null)
       void loadGitStatus()
     } catch (error) {
-      setFileError(error instanceof Error ? error.message : "Unable to save file")
+      if (reads.current.file === version) setFileError(error instanceof Error ? error.message : "Unable to save file")
     } finally {
-      setSaving(false)
+      if (reads.current.file === version) setSaving(false)
     }
   }, [content, cwd, dirty, loadGitStatus, mtimeMs, saving, selectedPath])
 
@@ -508,8 +541,14 @@ export function ProjectFilesPanel({
       openFile(action.target)
       return
     }
+    if (action.type === "reload") {
+      reloadSelected()
+      return
+    }
+    setContent(savedContent)
+    setSelectedExcerpt(null)
     onClose()
-  }, [onClose, openFile, pendingDiscard])
+  }, [onClose, openFile, pendingDiscard, reloadSelected, savedContent])
 
   const handleEditorKeyDown = useCallback((event: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.key !== "Tab") return
@@ -565,15 +604,14 @@ export function ProjectFilesPanel({
       .filter((path) => !normalizedQuery || path.toLowerCase().includes(normalizedQuery))
       .sort((a, b) => a.localeCompare(b))
   }, [fileScope, files, gitStatus?.files, query])
-  // The open file is always listed, even when the active filter or the capped
-  // first page of results would otherwise leave it out.
+  // Keep the open file handy in an unfiltered list. A search contains only matches.
   const displayedFiles = useMemo(
-    () => (selectedPath && !matchedFiles.includes(selectedPath)
+    () => (!query.trim() && selectedPath && !matchedFiles.includes(selectedPath)
       ? [selectedPath, ...matchedFiles]
       : matchedFiles),
-    [matchedFiles, selectedPath],
+    [matchedFiles, selectedPath, query],
   )
-  const listLoading = fileScope === "changes" ? gitLoading : filesLoading
+  const listLoading = fileScope === "changes" ? gitLoading : filesLoading || settledQuery !== query
   const listError = fileScope === "changes" ? gitError : filesError
   // Git status is only fetched on mount, refresh, and save — never while typing —
   // so it tracks an in-flight refresh without flickering on every keystroke.
@@ -585,12 +623,16 @@ export function ProjectFilesPanel({
       aria-label="Project files"
       className="relative flex size-full min-h-0 flex-col bg-canvas"
     >
-      <div className="flex h-10 shrink-0 items-center gap-2 px-3">
+      <div className="electron-drag flex h-10 shrink-0 items-center gap-2 px-3">
         <FolderTree data-icon="inline-start" aria-hidden="true" className="size-4 text-muted-foreground" />
         <h2 className="text-sm font-medium">Project files</h2>
         <span className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground" title={cwd}>
-          {cwd}
+          {projectName(cwd)}
         </span>
+        {selectedPath && <Button variant="ghost" size="icon-sm" className="hidden md:inline-flex" aria-label="File list"
+          aria-pressed={!browserHidden} title={browserHidden ? "Show file list" : "Hide file list"} onClick={() => setBrowserHidden(!browserHidden)}>
+          {browserHidden ? <PanelLeftOpen /> : <PanelLeftClose />}
+        </Button>}
         <Button variant="ghost" size="icon-sm" onClick={closePanel} aria-label="Close project files">
           <X data-icon="inline-start" />
         </Button>
@@ -616,7 +658,7 @@ export function ProjectFilesPanel({
       )}
 
       <div className="flex min-h-0 flex-1">
-        <section aria-label="File browser" className={cn("min-h-0 shrink-0 flex-col md:flex md:w-56", selectedPath && !mobileBrowse ? "hidden" : "flex w-full")}>
+        <section aria-label="File browser" className={cn("min-h-0 shrink-0 flex-col md:w-[clamp(8.5rem,32%,14rem)]", selectedPath && !mobileBrowse ? "hidden" : "flex w-full", selectedPath && browserHidden ? "md:hidden" : "md:flex")}>
           <div className="flex flex-col gap-2 p-2">
             <div className="flex items-center gap-1">
               <InputGroup className="min-w-0 flex-1">
@@ -627,7 +669,15 @@ export function ProjectFilesPanel({
                   aria-label="Search project files"
                   value={query}
                   onChange={(event) => setQuery(event.target.value)}
-                  placeholder="Filter files…"
+                  onKeyDown={(event) => {
+                    if (event.nativeEvent.isComposing || event.altKey || event.ctrlKey || event.metaKey) return
+                    if (event.key === "Escape" && query) { event.preventDefault(); setQuery(""); return }
+                    if (event.key === "Enter" && query.trim() && !listLoading && !listError && matchedFiles.length) {
+                      event.preventDefault()
+                      selectFile(matchedFiles[0])
+                    }
+                  }}
+                  placeholder="Filter…"
                   spellCheck={false}
                 />
               </InputGroup>
@@ -734,18 +784,19 @@ export function ProjectFilesPanel({
           </ScrollArea>
         </section>
 
-        <Separator orientation="vertical" className="hidden md:block" />
+        <Separator orientation="vertical" className={cn("hidden", !(selectedPath && browserHidden) && "md:block")} />
 
-        <section aria-label="File editor" className={cn("min-h-0 min-w-0 flex-1 flex-col md:flex", selectedPath && !mobileBrowse ? "flex" : "hidden")}>
+        <section aria-label="File editor" className={cn("@container/editor min-h-0 min-w-0 flex-1 flex-col md:flex", selectedPath && !mobileBrowse ? "flex" : "hidden")}>
           {selectedPath ? (
             <>
-              <div className="flex min-h-10 shrink-0 flex-wrap items-center gap-2 px-3 py-1 md:flex-nowrap">
+              <div className="flex min-h-10 shrink-0 flex-wrap items-center gap-1.5 px-2.5 py-2">
                 <Button variant="ghost" size="icon-lg" className="md:hidden" onClick={() => setMobileBrowse(true)} aria-label="Back to file browser">
                   <ArrowLeft data-icon="inline-start" />
                 </Button>
-                <div className="min-w-0 flex-1 basis-[calc(100%-3.25rem)] md:basis-auto">
-                  <p className="truncate text-xs font-medium" title={selectedPath}>{selectedName}</p>
-                  <p className="truncate font-mono text-xs text-muted-foreground">{selectedPath}</p>
+                <div className="flex min-w-0 flex-1 basis-[calc(100%-3.25rem)] items-baseline gap-2 md:basis-full">
+                  <p className="min-w-0 truncate text-sm font-medium" title={selectedPath}>{selectedName}</p>
+                  {selectedPath.includes("/") && <span className="min-w-0 truncate font-mono text-xs text-muted-foreground">{selectedPath.slice(0, selectedPath.lastIndexOf("/"))}</span>}
+                  {viewMode !== "diff" && mtimeMs !== null && <span className="ml-auto hidden shrink-0 text-xs tabular-nums text-muted-foreground md:inline">{displayBytes(size)}</span>}
                 </div>
                 {(selectedGitFile || viewMode === "diff" || selectedIsMarkdown) && (
                   <ToggleGroup
@@ -772,9 +823,6 @@ export function ProjectFilesPanel({
                 {viewMode === "diff" && diffCounts && <LineCounts add={diffCounts.add} del={diffCounts.del} />}
                 {viewMode !== "diff" && dirty && <Badge variant="outline">Unsaved</Badge>}
                 {viewMode !== "diff" && !dirty && savedNotice && <Badge variant="secondary">Saved</Badge>}
-                {viewMode !== "diff" && mtimeMs !== null && (
-                  <span className="hidden text-xs text-muted-foreground md:inline">{displayBytes(size)}</span>
-                )}
                 {onAddToPrompt && (
                   <Button
                     variant="outline"
@@ -792,14 +840,14 @@ export function ProjectFilesPanel({
                     title={selectedExcerpt ? "Add selected lines to prompt" : "Reference file in prompt"}
                   >
                     <MessageSquarePlus data-icon="inline-start" />
-                    {selectedExcerpt ? "Add selection" : "Reference"}
+                    <span className="hidden @min-[16rem]/editor:inline">{selectedExcerpt ? "Add selection" : "Reference"}</span>
                   </Button>
                 )}
                 <Button
                   variant="ghost"
                   size="icon-sm"
                   disabled={viewMode === "diff" ? diffLoading : fileLoading || saving}
-                  onClick={reloadSelected}
+                  onClick={() => dirty && viewMode !== "diff" ? setPendingDiscard({ type: "reload" }) : reloadSelected()}
                   aria-label={viewMode === "diff" ? "Reload diff" : "Reload file"}
                   title={viewMode === "diff" ? "Reload diff" : "Reload file"}
                 >
@@ -972,6 +1020,7 @@ export function ProjectFilesPanel({
             <AlertDialogDescription>
               {pendingDiscard?.type === "file"
                 ? `Your edits to ${selectedName ?? "this file"} will be lost when you open ${pendingDiscard.target.path}.`
+                : pendingDiscard?.type === "reload" ? `Reloading ${selectedName} will replace your edits with the version on disk.`
                 : `Your edits to ${selectedName ?? "this file"} will be lost when you close the file workspace.`}
             </AlertDialogDescription>
           </AlertDialogHeader>

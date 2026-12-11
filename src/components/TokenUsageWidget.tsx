@@ -1,9 +1,12 @@
-import { useRef, useState, type CSSProperties, type ReactNode } from "react"
+import { useRef, useState, type ReactNode } from "react"
+import { Gauge } from "lucide-react"
 import { useTokenUsage, type UsageData } from "@/hooks/useTokenUsage"
+import { useCapability } from "@/hooks/useCapability"
 import { agentShortName } from "@/lib/agents/presentation"
 import { cn } from "@/lib/utils"
 import { authFetch } from "@/lib/auth"
 import { quotaSourceFor } from "@/lib/agents/quota"
+import { connectionLabel, useProviderAccounts } from "@/lib/agents/providerAccounts"
 import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/popover"
 import { DEFAULT_AGENT_KIND, type AgentKind } from "@/lib/agents"
 import { formatTokenCount } from "@/lib/format"
@@ -62,10 +65,17 @@ function remaining(used: number): number {
 }
 
 function UsageRing({ text, used }: { text: string; used: number }) {
+  const percent = remaining(used)
   return (
-    <span className={cn("relative grid size-8 place-items-center tabular-nums", levelColor(used))}>
-      <span aria-hidden className="usage-ring absolute inset-0 rounded-full"
-        style={{ "--usage-remaining": remaining(used) + "%" } as CSSProperties} />
+    <span className={cn("relative grid size-[34px] place-items-center tabular-nums", levelColor(used))}>
+      <svg aria-hidden="true" focusable="false" className="absolute inset-0 size-full"
+        viewBox="0 0 34 34" fill="none" stroke="currentColor" strokeWidth="3" shapeRendering="geometricPrecision">
+        <circle cx="17" cy="17" r="14.75" strokeOpacity="0.2" />
+        {percent > 0 && (
+          <circle cx="17" cy="17" r="14.75" pathLength="100" transform="rotate(-90 17 17)"
+            strokeDasharray={percent < 100 ? `${percent} 100` : undefined} />
+        )}
+      </svg>
       <span>{text}</span>
     </span>
   )
@@ -96,7 +106,7 @@ function CreditsSection({ credits }: { credits: Credits }) {
   )
 }
 
-function UsagePanel({ usage, resets }: { usage: UsageData; resets: ReactNode }) {
+function UsagePanel({ usage, accountLabel, resets }: { usage: UsageData; accountLabel?: string; resets: ReactNode }) {
   const rows: { label: string; pct: number; resetsAt?: string }[] = []
 
   if (usage.fiveHour) rows.push({ label: usage.fiveHour.label ?? "5-hour", pct: usage.fiveHour.utilization, resetsAt: usage.fiveHour.resetsAt })
@@ -121,6 +131,7 @@ function UsagePanel({ usage, resets }: { usage: UsageData; resets: ReactNode }) 
           )}
         </span>
       </div>
+      {accountLabel && <div className="truncate text-xs text-muted-foreground" title={accountLabel}>Account · {accountLabel}</div>}
       {rows.map((r) => {
         const resetMs = r.resetsAt && usage.fetchedAt != null
           ? new Date(r.resetsAt).getTime() - usage.fetchedAt
@@ -162,29 +173,37 @@ function UsagePanel({ usage, resets }: { usage: UsageData; resets: ReactNode }) 
   )
 }
 
-export function TokenUsageIndicator({ agentKind = DEFAULT_AGENT_KIND }: { agentKind?: AgentKind }) {
-  const { usage, loading, available, refresh } = useTokenUsage(agentKind)
+export function TokenUsageIndicator({ agentKind = DEFAULT_AGENT_KIND, instanceId = "default" }: {
+  agentKind?: AgentKind
+  instanceId?: string
+}) {
+  const { usage, loading, available, refresh } = useTokenUsage(agentKind, instanceId)
+  const canViewUsage = useCapability("viewUsage")
+  const source = quotaSourceFor(agentKind)
+  const accounts = useProviderAccounts(canViewUsage && instanceId !== "default")?.listing?.instances
+  const account = accounts?.find(entry => entry.agent === agentKind && entry.id === instanceId)
+  const accountLabel = connectionLabel(agentKind, instanceId, account)
+  const [open, setOpen] = useState(false)
   const [confirming, setConfirming] = useState<string | null>(null)
   const [resetting, setResetting] = useState(false)
   const [notice, setNotice] = useState<{ scope: string; text: string } | null>(null)
-  const [lastResetAt, setLastResetAt] = useState<number | null>(null)
-  const pendingReset = useRef<{ scope: string; id: string } | null>(null)
+  const [lastReset, setLastReset] = useState<{ scope: string; at: number } | null>(null)
+  const pendingResets = useRef(new Map<string, string>())
   const inFlight = useRef(false)
 
-  if (!available || !usage) return null
-  const primary = headline(usage)
-  if (!primary) return null
+  const primary = available && usage ? headline(usage) : null
+  if (!canViewUsage || (!primary && instanceId === "default")) return null
 
-  const endpoint = quotaSourceFor(agentKind).resetEndpoint
-  const balance = usage.agentKind === agentKind ? usage.bankedResets : undefined
-  const scope = JSON.stringify([agentKind, balance?.accountId, balance?.creditId])
-  const awaitingBalance = lastResetAt !== null && (usage.fetchedAt ?? 0) <= lastResetAt
+  const endpoint = source.resetEndpoint
+  const balance = usage?.agentKind === agentKind ? usage.bankedResets : undefined
+  const scope = JSON.stringify([agentKind, instanceId, balance?.accountId, balance?.creditId])
+  const awaitingBalance = lastReset?.scope === scope && (usage?.fetchedAt ?? 0) <= lastReset.at
   const canUseReset = !loading && !resetting && !awaitingBalance && (balance?.available ?? 0) > 0
 
   async function redeemReset() {
     if (!endpoint || !balance || !canUseReset || confirming !== scope || inFlight.current) return
-    const id = pendingReset.current?.scope === scope ? pendingReset.current.id : crypto.randomUUID()
-    pendingReset.current = { scope, id }
+    const id = pendingResets.current.get(scope) ?? crypto.randomUUID()
+    pendingResets.current.set(scope, id)
     inFlight.current = true
     setResetting(true)
     setNotice(null)
@@ -192,7 +211,7 @@ export function TokenUsageIndicator({ agentKind = DEFAULT_AGENT_KIND }: { agentK
       const response = await authFetch(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ idempotencyKey: id, accountId: balance.accountId, creditId: balance.creditId }),
+        body: JSON.stringify({ ...(instanceId !== "default" && { instanceId }), idempotencyKey: id, accountId: balance.accountId, creditId: balance.creditId }),
       })
       const { outcome } = await response.json() as { outcome?: string }
       const accountChanged = response.status === 409
@@ -200,8 +219,8 @@ export function TokenUsageIndicator({ agentKind = DEFAULT_AGENT_KIND }: { agentK
         throw new Error("Reset confirmation unavailable")
       }
 
-      pendingReset.current = null
-      setLastResetAt(Date.now())
+      pendingResets.current.delete(scope)
+      setLastReset({ scope, at: Date.now() })
       setConfirming(null)
       const message = accountChanged ? "Account changed."
         : outcome === "nothingToReset" ? "Nothing to reset."
@@ -239,17 +258,24 @@ export function TokenUsageIndicator({ agentKind = DEFAULT_AGENT_KIND }: { agentK
   )
 
   return (
-    <Popover modal={false} onOpenChange={open => {
-      if (open) void refresh()
+    <Popover modal={false} open={open} onOpenChange={next => {
+      setOpen(next)
+      if (next) void refresh()
       else setConfirming(null)
     }}>
       <PopoverTrigger render={<Button type="button" variant="ghost" size="xs"
-        aria-label={primary.pct == null ? "Usage" : "Usage, " + primary.text + " remaining"}
-        className="h-9 w-9 rounded-md px-0 font-mono text-[10px]" />}>
-        {primary.pct == null ? primary.text : <UsageRing text={primary.text} used={primary.pct} />}
+        aria-label={`Usage for ${accountLabel}${primary?.pct == null ? "" : `, ${primary.text} remaining`}`}
+        title={`Usage for ${accountLabel}`}
+        className="size-10 rounded-md px-0 font-mono text-[10px]" />}>
+        {primary ? primary.pct == null ? primary.text : <UsageRing text={primary.text} used={primary.pct} /> : <Gauge data-icon="icon" />}
       </PopoverTrigger>
-      <PopoverContent side="left" align="end" className="p-3">
-        <UsagePanel usage={usage} resets={resetControls} />
+      <PopoverContent side="left" align="end" className="flex min-w-[200px] max-w-72 flex-col gap-2 overflow-auto p-3">
+        {primary && usage
+          ? <UsagePanel usage={usage} accountLabel={accountLabel} resets={resetControls} />
+          : <div className="space-y-1 text-xs"><p className="font-medium">{accountLabel}</p>
+              <p role="status" className="text-muted-foreground">{loading ? "Checking usage…"
+                : account?.provider === "qcode" ? "Team quota is not reported by this connection. Check the QCode dashboard."
+                : "This connection did not report usable quota data."}</p></div>}
       </PopoverContent>
     </Popover>
   )

@@ -1,4 +1,6 @@
+import { applyPendingPreference, restoreCompactedPreference } from "./curiousPreference"
 import { validateCodexRequest } from "./codexProtocolValidation"
+import { observeCodexSocketCloses } from "./codexSocketCloses"
 import { spawn as spawnChild } from "node:child_process"
 import { createInterface } from "node:readline"
 import type { Interface as ReadlineInterface } from "node:readline"
@@ -175,6 +177,9 @@ export class CodexAppServer {
 
   private readonly pendingRequests = new Map<JsonRpcId, PendingRequest>()
   private readonly notificationListeners = new Set<CodexNotificationListener>()
+  // Keep only the settings used to start the next turn. Rollout items can contain entire images.
+  private readonly resumedThreads = new Map<string, ThreadResponse>()
+  private readonly idleThreads = new Set<string>()
   private readonly activeTurnIds = new Map<string, string>()
   private readonly completedTurns = new Map<string, CodexTurnResult>()
   private readonly completionWaiters = new Map<string, Array<{ resolve: (result: CodexTurnResult) => void; reject: (error: Error) => void }>>()
@@ -197,6 +202,10 @@ export class CodexAppServer {
       options.readInstalledVersion ??
       (() => readInstalledCodexVersion(this.command))
     this.reportError = options.reportError ?? (() => undefined)
+  }
+
+  invalidateVersionCheck(): void {
+    this.lastVersionCheckAt = Number.NEGATIVE_INFINITY
   }
 
   start(): Promise<InitializeResult> {
@@ -229,11 +238,16 @@ export class CodexAppServer {
     if (now - this.lastVersionCheckAt < this.versionCheckIntervalMs) return null
     this.lastVersionCheckAt = now
 
+    const child = this.child
     const running = this.runningVersion
     const check = this.readInstalledVersion()
       .catch(() => null)
       .then((installed) => {
         if (installed === null || installed === running) return false
+        if (this.child !== child || this.activeTurnIds.size > 0 || this.pendingRequests.size > 0) {
+          this.invalidateVersionCheck()
+          return false
+        }
         console.warn(
           `Codex was upgraded from ${running} to ${installed}; restarting the app-server.`,
         )
@@ -258,12 +272,15 @@ export class CodexAppServer {
     if (this.startPromise) return this.startPromise
 
     let child: CodexAppServerProcess
+    let observeCloses: ReturnType<typeof observeCodexSocketCloses>
     try {
-      const cli = resolveAgentCommand(this.command, ["app-server", "--stdio"])
+      const cli = resolveAgentCommand(this.command, ["app-server", "--stdio", "-c", "thread_unload_delay_secs=0"])
+      const env = cogpitAgentEnv(process.env, NO_COGPIT_SESSION)
+      observeCloses = observeCodexSocketCloses(env)
       child = this.spawn(cli.command, cli.args, {
         stdio: ["pipe", "pipe", "pipe"],
         // One process serves every thread, so no single session owns it.
-        env: cogpitAgentEnv(process.env, NO_COGPIT_SESSION),
+        env,
         ...cli.spawnOptions,
       })
     } catch (error) {
@@ -276,7 +293,7 @@ export class CodexAppServer {
 
     this.child = child
     this.stderr = ""
-    this.bindProcess(child)
+    this.bindProcess(child, observeCloses)
 
     const starting = this.initialize(child)
     this.startPromise = starting
@@ -319,6 +336,10 @@ export class CodexAppServer {
     params?: unknown,
     options: { timeoutMs?: number } = {},
   ): Promise<T> {
+    if (method === "thread/unsubscribe" && isRecord(params) && typeof params.threadId === "string") {
+      this.resumedThreads.delete(params.threadId)
+      this.idleThreads.delete(params.threadId)
+    }
     try { validateCodexRequest(method, params) } catch (error) { return Promise.reject(error) }
     const connectedChild = this.child
     if (connectedChild && this.initializeResult) {
@@ -357,9 +378,24 @@ export class CodexAppServer {
       typeof threadOrParams === "string"
         ? { ...options, threadId: threadOrParams }
         : threadOrParams
-    const response = await this.call<ThreadResponse>("thread/resume", params)
-    this.rememberThread(response.thread)
-    return response
+    // A just-unsubscribed thread can disappear from loaded/list before its writer closes.
+    const deadline = Date.now() + 10_000
+    for (;;) {
+      try {
+        const response = await this.call<ThreadResponse>("thread/resume", params)
+        this.rememberThread(response.thread)
+        const { thread, model, reasoningEffort, serviceTier } = response
+        this.resumedThreads.set(thread.id, { thread: { id: thread.id, parentThreadId: thread.parentThreadId, cwd: thread.cwd }, model, reasoningEffort, serviceTier })
+        if (isRecord(thread.status) && thread.status.type === "idle") this.idleThreads.add(thread.id)
+        else this.idleThreads.delete(thread.id)
+        await applyPendingPreference(this, response.thread.id)
+        return response
+      } catch (error) {
+        if (!(error instanceof CodexAppServerRpcError) || error.code !== -32600
+          || !error.message.includes("retry thread/resume after the thread is closed") || Date.now() >= deadline) throw error
+        await new Promise(resolve => setTimeout(resolve, 100))
+      }
+    }
   }
 
   startTurn(params: TurnStartParams): Promise<TurnResponse>
@@ -453,6 +489,14 @@ export class CodexAppServer {
 
   clearGoal(threadId: string, origin?: ThreadGoalMutationOrigin): Promise<ThreadGoalClearResponse> {
     return this.call("thread/goal/clear", origin ? { threadId, origin } : { threadId })
+  }
+
+  async idleThreadForTurn(threadId: string, cwd: string): Promise<ThreadResponse | undefined> {
+    await this.start()
+    const thread = this.resumedThreads.get(threadId)
+    if (!thread || thread.thread.cwd !== cwd || !this.idleThreads.has(threadId)) return
+    await applyPendingPreference(this, threadId)
+    if (this.resumedThreads.get(threadId) === thread && this.idleThreads.has(threadId) && !this.getActiveTurnId(threadId)) return thread
   }
 
   getActiveTurnId(threadId: string): string | undefined {
@@ -652,7 +696,7 @@ export class CodexAppServer {
     }
   }
 
-  private bindProcess(child: CodexAppServerProcess): void {
+  private bindProcess(child: CodexAppServerProcess, observeCloses?: (chunk: string) => void): void {
     const reader = createInterface({ input: child.stdout })
     this.reader = reader
     reader.on("line", (line) => {
@@ -676,7 +720,9 @@ export class CodexAppServer {
     child.stderr.setEncoding("utf8")
     child.stderr.on("data", (chunk: string | Buffer) => {
       if (this.child !== child) return
-      this.stderr += chunk.toString()
+      const text = chunk.toString()
+      observeCloses?.(text)
+      this.stderr += text
       if (this.stderr.length > MAX_STDERR_LENGTH) {
         this.stderr = this.stderr.slice(-MAX_STDERR_LENGTH)
       }
@@ -697,7 +743,9 @@ export class CodexAppServer {
       const detail = signal
         ? `signal ${signal}`
         : `code ${code === null ? "unknown" : code}`
-      const stderr = this.stderr.trim()
+      const stderr = (observeCloses
+        ? this.stderr.replace(/Received close frame:[^\r\n]*/g, "WebSocket close received")
+        : this.stderr).trim()
       const exited = `Codex app-server exited with ${detail}`
       // Once it runs, the process serves every thread: its output is for the host, not for whichever thread was waiting.
       const serving = this.initializeResult !== null
@@ -891,6 +939,9 @@ export class CodexAppServer {
     const params = isRecord(notification.params) ? notification.params : null
     if (params) {
       const threadId = stringField(params, "threadId")
+      if (notification.method === "item/completed" && threadId && isRecord(params.item) && params.item.type === "contextCompaction") {
+        void restoreCompactedPreference(this, threadId).catch(error => console.warn("Could not restore Curious mode after compaction", error))
+      }
       if (notification.method === "thread/started") {
         const thread = params.thread
         if (isRecord(thread)) {
@@ -904,7 +955,20 @@ export class CodexAppServer {
             })
           }
         }
+      } else if (notification.method === "thread/status/changed" && threadId) {
+        if (isRecord(params.status) && params.status.type === "idle" && this.resumedThreads.has(threadId)) this.idleThreads.add(threadId)
+        else this.idleThreads.delete(threadId)
+      } else if (notification.method === "thread/settings/updated" && threadId) {
+        const current = this.resumedThreads.get(threadId)
+        const settings = params.threadSettings
+        if (current && isRecord(settings) && typeof settings.cwd === "string" && typeof settings.model === "string") {
+          this.resumedThreads.set(threadId, {
+            thread: { ...current.thread, cwd: settings.cwd },
+            model: settings.model, reasoningEffort: settings.effort, serviceTier: settings.serviceTier,
+          })
+        } else this.resumedThreads.delete(threadId)
       } else if (notification.method === "turn/started" && threadId) {
+        this.idleThreads.delete(threadId)
         const turn = params.turn
         if (isRecord(turn)) {
           const turnId = stringField(turn, "id")
@@ -932,6 +996,8 @@ export class CodexAppServer {
           this.elicitations.removeForTurn(threadId, turnId)
         }
       } else if (notification.method === "thread/closed" && threadId) {
+        this.resumedThreads.delete(threadId)
+        this.idleThreads.delete(threadId)
         this.activeTurnIds.delete(threadId)
         this.approvals.clearThread(threadId)
         this.elicitations.clearThread(threadId)
@@ -1136,6 +1202,8 @@ export class CodexAppServer {
   }
 
   private clearRuntimeState(): void {
+    this.resumedThreads.clear()
+    this.idleThreads.clear()
     this.activeTurnIds.clear()
     this.approvals.clear()
     this.elicitations.clear()

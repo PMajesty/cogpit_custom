@@ -39,6 +39,10 @@ describe("catalog rows", () => {
     expect(mocks.getSessionMeta).toHaveBeenCalledOnce()
     expect(peekCatalogRow(file)?.status.status).toBe("tool_use")
     expect(peekCatalogRow({ ...file, size: 11 })).toBeNull()
+    mocks.getSessionMeta.mockResolvedValue({ aiTitle: "Complete title", turnCount: 1, firstUserMessage: "Review", lastUserMessage: "Review" })
+    const grown = await catalogRow({ ...file, size: 11 })
+    expect(grown.meta.firstUserMessage).toBe("Review")
+    expect(mocks.getSessionMeta).toHaveBeenCalledTimes(2)
   })
 
   it("turns a write that changed the row into a visible change, and one that did not into nothing more", async () => {

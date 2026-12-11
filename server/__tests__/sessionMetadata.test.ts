@@ -581,6 +581,18 @@ describe("getSessionMeta worktree and agent-setting records", () => {
   })
 })
 
+it("retains accepted explicit attention messages for the desktop monitor", async () => {
+  const timestamp = "2026-12-01T10:00:00Z"
+  const rows = [
+    { type: "session_meta", payload: { id: "notify", cwd: "C:/project" } },
+    ...[false, true].flatMap(accepted => [
+      { type: "response_item", timestamp, payload: { type: "function_call", call_id: String(accepted), name: "functions.send_message_to_user_async", arguments: JSON.stringify({ message: "Please review" }) } },
+      { type: "response_item", timestamp, payload: { type: "function_call_output", call_id: String(accepted), output: JSON.stringify({ accepted }) } },
+    ]),
+  ]
+  expect((await getSessionMeta(await writeSession(rows))).attentionMessages).toEqual([{ id: "true", body: "Please review", at: Date.parse(timestamp) }])
+})
+
 it("tracks concurrent calls in the status tail after a message is delivered", async () => {
   const item = (type: string, call_id: string, name?: string) => ({ type: "response_item", payload: { type, call_id, name } })
   const rows = [

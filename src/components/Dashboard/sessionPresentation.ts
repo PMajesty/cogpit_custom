@@ -1,4 +1,4 @@
-import { sessionMessagePreview } from "@/lib/agents/messagePresentation"
+import { sessionMessagePreview, titleCandidate } from "@/lib/agents/messagePresentation"
 import { truncate } from "@/lib/format"
 import { matchesSessionSearch } from "../../../shared/session/sessionSearch"
 import type { SessionInfo } from "./types"
@@ -20,8 +20,8 @@ export function isRecentlyActive(timestamp: string | null | undefined): boolean 
  */
 export function sessionRowTitle(s: SessionInfo, customName?: string): string {
   const teammateName = s.teamName ? s.agentName : ""
-  const label = customName || s.aiTitle || s.name || teammateName || s.slug
-    || s.firstUserMessage || s.customTitle
+  const label = titleCandidate(customName) || titleCandidate(s.aiTitle) || titleCandidate(s.name) || teammateName || s.slug
+    || titleCandidate(s.firstUserMessage) || titleCandidate(s.customTitle)
   // A bare session id is a last resort, and only its head is recognisable.
   return label ? truncate(label, 70) : truncate(s.sessionId, 16)
 }

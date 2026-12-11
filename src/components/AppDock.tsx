@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { TerminalSquare } from "lucide-react"
+import { Settings, TerminalSquare } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { AppMenu } from "@/components/AppMenu"
@@ -12,8 +12,13 @@ import { useSessionControls } from "@/contexts/SessionContext"
 import { useSessionInventoryOptional } from "@/contexts/SessionInventoryContext"
 import { useEditionUi } from "@/edition/hooks"
 import { agentKindForDirName } from "@/lib/agents"
+import type { UsageAccountSelection } from "@/lib/agents/providerAccounts"
+import { shortcutLabel } from "@/lib/keybindings"
+import { splitInstanceDirName } from "../../shared/session/instances"
 
 interface AppDockProps {
+  /** The visible draft's account. Undefined uses the open session. */
+  usageAccount?: UsageAccountSelection | null
   killing: boolean
   onKillAll: () => void
   onOpenSettings: () => void
@@ -35,6 +40,7 @@ interface AppDockProps {
  * something to say, so at rest this is a terminal toggle and a menu.
  */
 export function AppDock({
+  usageAccount,
   killing,
   onKillAll,
   onOpenSettings,
@@ -52,20 +58,22 @@ export function AppDock({
   const inventory = useSessionInventoryOptional()
   const { AccountControl } = useEditionUi()
   const [monitorOpen, setMonitorOpen] = useState(false)
-  const activeAgentKind = sessionSource
-    ? sessionSource.agentKind ?? agentKindForDirName(sessionSource.dirName)
-    : defaultAgentKind
+  const sessionAccount = sessionSource && {
+    agentKind: sessionSource.agentKind ?? agentKindForDirName(sessionSource.dirName),
+    instanceId: splitInstanceDirName(sessionSource.dirName).instanceId,
+  }
+  const account = usageAccount === undefined ? sessionAccount : usageAccount
 
   return (
     <>
       {/* The scan sees every agent process on the machine; before any session it can only be another app's. */}
       {(!inventory || inventory.sessions.length > 0) && <LeakIndicator onReview={() => setMonitorOpen(true)} />}
-      <TokenUsageIndicator agentKind={activeAgentKind} />
+      <TokenUsageIndicator agentKind={account?.agentKind ?? defaultAgentKind} instanceId={account?.instanceId} />
       <DeviceSwitcher />
       <UpdatesMenu />
       {onToggleTerminal && (
         <Tooltip>
-          <TooltipTrigger
+          <TooltipTrigger delay={350}
             render={(
               <Button
                 type="button"
@@ -73,19 +81,26 @@ export function AppDock({
                 size="icon-sm"
                 aria-label="Terminal"
                 onClick={onToggleTerminal}
-                className="rounded-md"
+                className="workspace-rail-tile rounded-md"
               />
             )}
           >
-            <TerminalSquare data-icon="inline-start" />
+            <TerminalSquare aria-hidden />
           </TooltipTrigger>
-          <TooltipContent side="left">Terminal ({terminalShortcut})</TooltipContent>
+          <TooltipContent side="left" sideOffset={14}>Terminal ({terminalShortcut})</TooltipContent>
         </Tooltip>
       )}
+      <Tooltip>
+        <TooltipTrigger delay={350} render={(
+          <Button type="button" variant="ghost" size="icon-sm" aria-label="Settings" onClick={onOpenSettings} className="workspace-rail-tile" />
+        )}>
+          <Settings aria-hidden />
+        </TooltipTrigger>
+        <TooltipContent side="left" sideOffset={14}>Settings ({shortcutLabel("settings")})</TooltipContent>
+      </Tooltip>
       <AppMenu
         killing={killing}
         onKillAll={onKillAll}
-        onOpenSettings={onOpenSettings}
         onOpenCommandPalette={onOpenCommandPalette}
         onOpenKeyboardShortcuts={onOpenKeyboardShortcuts}
         onOpenPlugins={onOpenPlugins}

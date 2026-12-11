@@ -143,10 +143,13 @@ describe("CrewPanel", () => {
     expect(within(sessions).getAllByRole("listitem").map((item) => item.getAttribute("data-crew-row"))).toEqual(["rooftop"])
   })
 
-  it("offers every member when nothing is working", async () => {
+  it("shows finished members immediately and respects an explicitly selected empty filter", async () => {
     mocks.crew = { ...crew, members: [crew.members[0]!, member("idle")] }
     renderPanel()
     const sessions = await screen.findByRole("region", { name: "Sessions" })
+    expect(within(sessions).getByRole("radio", { name: "All" })).toHaveAttribute("aria-checked", "true")
+    expect(within(sessions).getByRole("button", { name: "idle, Finished" })).toBeVisible()
+    fireEvent.click(within(sessions).getByRole("radio", { name: "Working" }))
     expect(sessions).toHaveTextContent("Nothing is working right now.")
     fireEvent.click(within(sessions).getByRole("button", { name: "Show all" }))
     expect(within(sessions).getByRole("button", { name: "idle, Finished" })).toBeInTheDocument()

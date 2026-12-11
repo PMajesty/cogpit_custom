@@ -12,7 +12,8 @@ import { useCan } from "@/hooks/useCapability"
 import { LOCAL_DEVICE_ID, switchDevice } from "@/lib/device"
 import { dirNameToPath } from "@/lib/format"
 import { isEditableTarget, matchesKeybinding } from "@/lib/keybindings"
-import { agentKindForDirName, getResumeCommand } from "@/lib/agents"
+import { withResumeTerminal } from "@/lib/agents/sessionTerminal"
+import { agentKindForDirName } from "@/lib/agents"
 import { copyToClipboard } from "@/lib/utils"
 import { BUILT_IN_WORKSPACE_PANEL_IDS } from "@/plugins/builtInPanelIds"
 import type { DesktopAppShellProps } from "./desktopTypes"
@@ -112,7 +113,7 @@ export function DesktopOverlays({
   const handleCopyResumeCommand = useCallback(() => {
     if (sessionId === null) return
     const agentKind = sessionSource?.agentKind ?? agentKindForDirName(sessionSource?.dirName ?? null)
-    void copyToClipboard(getResumeCommand(agentKind, sessionId, sessionCwd))
+    withResumeTerminal(agentKind, sessionId, sessionSource?.dirName, sessionCwd, terminal => { void copyToClipboard(terminal.command) })
   }, [sessionId, sessionCwd, sessionSource])
 
   const handleFindInConversation = useCallback(() => {
@@ -130,6 +131,7 @@ export function DesktopOverlays({
         <ConfigDialog
           open={config.showConfigDialog}
           currentPath={config.claudeDir ?? ""}
+          defaultAgentKind={config.defaultAgentKind}
           onClose={config.handleCloseConfigDialog}
           onSaved={config.handleConfigSaved}
         />

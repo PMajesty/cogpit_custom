@@ -7,13 +7,19 @@
  * report that does not say plainly is "unknown", never a guess.
  */
 import type { AgentCheck, SignInState } from "../../shared/contracts/agentCheck"
+import type { ProviderInstance } from "../../shared/contracts/orchestration"
 import {
+  descriptorFor,
   installableDescriptors,
+  type AgentSignIn,
   type InstallableAgentDescriptor,
 } from "../../shared/session/agent-descriptors"
 import { probeCliVersion, runCli } from "../lib/cliProcess"
 import { findLaunchableExecutable } from "./executables"
 import { agentSignInTerminalCommand } from "./signIn"
+import { getDataRoot } from "../config"
+import { providerInstanceEnvironment } from "./instanceRuntime"
+import { accountBinary } from "./terminalLaunch"
 
 const STATUS_TIMEOUT_MS = 5_000
 
@@ -26,15 +32,23 @@ export interface AgentCheckEnvironment {
  * Only the descriptor's verdict leaves here: a status report also names the
  * account (email, organization), and that output is read and dropped.
  */
-export async function signInState(
-  descriptor: InstallableAgentDescriptor,
+async function signInState(
+  signIn: AgentSignIn | null,
   binaryPath: string,
   env: NodeJS.ProcessEnv,
 ): Promise<SignInState> {
-  const { signIn } = descriptor.cli
+  if (!signIn) return "unknown"
   if (signIn.envVars.some((name) => env[name]?.trim())) return true
   if (!signIn.statusArgs) return "unknown"
-  return signIn.readStatus(await runCli(binaryPath, signIn.statusArgs, STATUS_TIMEOUT_MS))
+  return signIn.readStatus(await runCli(binaryPath, signIn.statusArgs, STATUS_TIMEOUT_MS, env))
+}
+
+export async function checkProviderSignIn(instance: ProviderInstance): Promise<SignInState> {
+  const { signIn } = descriptorFor(instance.agent).cli
+  const binary = accountBinary(instance.agent, instance)
+  if (!signIn || !binary) return "unknown"
+  const env = providerInstanceEnvironment(instance, process.env.COGPIT_ORCHESTRATION_ROOT || getDataRoot())
+  return signInState(signIn, binary.path, env)
 }
 
 async function checkAgent(
@@ -46,7 +60,7 @@ async function checkAgent(
   const [version, signedIn] = binary
     ? await Promise.all([
         probeCliVersion(binary.path, descriptor.cli.versionArgs),
-        signInState(descriptor, binary.path, env),
+        signInState(descriptor.cli.signIn, binary.path, env),
       ])
     : [null, "unknown" as const]
   return {

@@ -1,5 +1,6 @@
-import { useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react"
-import { FolderOpen, Send } from "lucide-react"
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react"
+import { ArrowUp, FolderOpen, LoaderCircle, MessageSquarePlus } from "lucide-react"
+import { CuriousModeButton } from "@/components/CuriousModeButton"
 import { InitialGoalField, InitialGoalTrigger } from "@/components/goal/InitialGoal"
 import { ChatInputSettings } from "@/components/ChatInput/ChatInputSettings"
 import { ImageDropOverlay, ImageNotice, ImageThumbnails } from "@/components/ChatInput/ImageAttachments"
@@ -10,16 +11,19 @@ import { Button } from "@/components/ui/button"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Textarea } from "@/components/ui/textarea"
 import { useModelCapabilities } from "@/hooks/useModelCapabilities"
+import { useIsMobile } from "@/hooks/useIsMobile"
 import { useSkillAutocomplete } from "@/hooks/useSkillAutocomplete"
 import { SlashSuggestions } from "@/components/SlashSuggestions"
-import { agentKindForDirName, capabilitiesFor, projectDirNameFor, type AgentKind } from "@/lib/agents"
+import { agentKindForDirName, capabilitiesFor, descriptorFor, projectDirNameFor, type AgentKind } from "@/lib/agents"
 import { isAgentInstalled, useAgentAvailability } from "@/lib/agents/availability"
+import type { UsageAccountSelection } from "@/lib/agents/providerAccounts"
+import { useConnectionPreferences, usePreferredAccountSelection } from "@/lib/agents/preferredAccount"
 import { AgentInstallHelp } from "@/components/AgentSetupHelp"
 import { projectName } from "@/lib/format"
 import type { PermissionMode } from "@/lib/permissions"
 import { cn } from "@/lib/utils"
 import { GOAL_OBJECTIVE_LIMIT, goalObjectiveLength } from "../../../shared/session/goalObjective"
-import { splitInstanceDirName } from "../../../shared/session/instances"
+import { instanceDirName, splitInstanceDirName } from "../../../shared/session/instances"
 
 export interface HomeProject {
   dirName: string
@@ -40,12 +44,13 @@ export interface HomeModelControls {
 export interface HomeStart {
   defaultAgentKind: AgentKind
   model: HomeModelControls
+  onUsageAccountChange?: (account: UsageAccountSelection | null) => void
   /**
    * Start a session in the project and send the message, with any pasted or
    * dropped images, as its first turn, with the access chosen on the home if
    * any. Resolves whether it was sent.
    */
-  onStart: (dirName: string, cwd: string | undefined, message: string, images?: Array<{ data: string; mediaType: string }>, permissionMode?: PermissionMode, goal?: string) => Promise<boolean>
+  onStart: (dirName: string, cwd: string | undefined, message: string, images?: Array<{ data: string; mediaType: string }>, permissionMode?: PermissionMode, goal?: string, curious?: boolean) => Promise<boolean>
 }
 
 /** What a getting-started guide above the composer can show and offer. */
@@ -75,27 +80,47 @@ export function HomeComposer({
   guide?: (controls: HomeGuideControls) => ReactNode
   examples?: readonly string[]
 }) {
+  const [curious, setCurious] = useState(false)
   const [goal, setGoal] = useState<string | null>(null)
   const [picked, setPicked] = useState<HomeProject | null>(null)
   const [text, setText] = useState("")
+  const [starting, setStarting] = useState(false)
+  const startingRef = useRef(false)
+  const [startError, setStartError] = useState<string | null>(null)
+  const mobile = useIsMobile()
   // Access chosen here, per agent: a draft for the next session, never the open one's.
   const [accessDraft, setAccessDraft] = useState<Partial<Record<AgentKind, PermissionMode>>>({})
   const fieldRef = useRef<HTMLTextAreaElement>(null)
   const project = picked ?? recent[0] ?? null
   const chips = (picked && !recent.some((candidate) => sameFolder(candidate, picked)) ? [picked, ...recent] : [...recent]).slice(0, MAX_CHIPS)
   const message = text.trim()
-  const agentKind = project ? agentKindForDirName(project.dirName) : start.defaultAgentKind
+  const { defaultConnection } = useConnectionPreferences(project?.cwd)
+  const [connectionDraft, setConnectionDraft] = useState<{ kind: AgentKind; id: string; folder: string } | null>(null)
+  const folder = project?.cwd ?? project?.dirName ?? ""
+  const selectedConnection = (connectionDraft?.folder === folder ? connectionDraft : null) ?? defaultConnection
+  const agentKind = (project?.cwd ? selectedConnection?.kind : null) ?? (project ? agentKindForDirName(project.dirName) : start.defaultAgentKind)
+  const { instanceId: projectInstanceId, nativeDirName } = splitInstanceDirName(project?.cwd && agentKind !== agentKindForDirName(project.dirName) ? projectDirNameFor(agentKind, project.cwd) : project?.dirName)
+  const canChooseAccount = !project || Boolean(project.cwd) || !descriptorFor(agentKind).dirName.lossy
+  const { instanceId: preferredInstanceId } = usePreferredAccountSelection(agentKind)
+  const instanceId = (canChooseAccount ? (selectedConnection?.kind === agentKind ? selectedConnection.id : preferredInstanceId) : null) ?? projectInstanceId
+  const { onUsageAccountChange } = start
+  useEffect(() => {
+    onUsageAccountChange?.({ agentKind, instanceId })
+    return () => onUsageAccountChange?.(null)
+  }, [onUsageAccountChange, agentKind, instanceId])
   const goalSupported = capabilitiesFor(agentKind).goals === "thread-api"
   const firstMessage = message || (goalSupported ? goal?.trim() ?? "" : "")
   const goalTooLong = goalSupported && goal !== null && goalObjectiveLength(goal) > GOAL_OBJECTIVE_LIMIT
-  const goalTrigger = goalSupported && <InitialGoalTrigger goal={goal} onChange={setGoal} />
-  const skills = useSkillAutocomplete(Boolean(capabilitiesFor(agentKind).skillMentions), project?.cwd, splitInstanceDirName(project?.dirName).instanceId, text, setText, fieldRef)
+  const curiousControl = <CuriousModeButton enabled={curious} onChange={setCurious} disabled={starting} />
+  const goalTrigger = goalSupported && <InitialGoalTrigger goal={goal} onChange={setGoal} disabled={starting} />
+  const skills = useSkillAutocomplete(Boolean(capabilitiesFor(agentKind).skillMentions), project?.cwd, instanceId, text, setText, fieldRef)
   const agentInstalled = isAgentInstalled(useAgentAvailability(), agentKind)
-  const { imageInput } = useModelCapabilities(agentKind, start.model.selectedModel, splitInstanceDirName(project?.dirName).instanceId)
+  const { imageInput } = useModelCapabilities(agentKind, start.model.selectedModel, instanceId)
   const { images, uploading, isDragOver, imageError, hasUnsupportedAttachments, dismissImageError, removeImage, clearImages, handleDragOver, handleDragLeave, handleDrop, handlePaste } = useImageUpload(imageInput)
-  const canStart = Boolean(project && (firstMessage || images.length > 0)) && !uploading && !hasUnsupportedAttachments && !goalTooLong
+  const canStart = Boolean(project && (firstMessage || images.length > 0)) && !uploading && !hasUnsupportedAttachments && !goalTooLong && !starting
 
   const choose = (dirName: string, cwd?: string) => {
+    if (startingRef.current) return
     setPicked({ dirName, cwd, name: cwd ? projectName(cwd) : dirName })
   }
   const chooseFolder = (cwd: string) => choose(projectDirNameFor(start.defaultAgentKind, cwd), cwd)
@@ -111,12 +136,27 @@ export function HomeComposer({
   // The text is the user's work: it stays until the session has it.
   const submit = async (event?: FormEvent) => {
     event?.preventDefault()
-    if (!project || !canStart) return
-    const sent = await start.onStart(project.dirName, project.cwd, firstMessage, images.length > 0 ? images.map(({ data, mediaType }) => ({ data, mediaType })) : undefined, accessDraft[agentKind], goalSupported ? goal?.trim() || undefined : undefined)
-    if (!sent) return
-    setGoal(null)
-    setText("")
-    clearImages()
+    if (!project || !canStart || startingRef.current) return
+    startingRef.current = true
+    setStarting(true)
+    setStartError(null)
+    try {
+      const sent = await start.onStart(instanceDirName(instanceId, nativeDirName), project.cwd, firstMessage, images.length > 0 ? images.map(({ data, mediaType }) => ({ data, mediaType })) : undefined, accessDraft[agentKind], goalSupported ? goal?.trim() || undefined : undefined, ...(curious ? [true] as const : [] as const))
+      if (!sent) {
+        setStartError("Could not start the chat. Your draft is still here.")
+        return
+      }
+      setConnectionDraft(null)
+      setGoal(null)
+      setCurious(false)
+      setText("")
+      clearImages()
+    } catch (error) {
+      setStartError(error instanceof Error ? error.message : "Could not start the chat. Try again.")
+    } finally {
+      startingRef.current = false
+      setStarting(false)
+    }
   }
   const permissionModeFor = start.model.permissionModeFor
   const fill = (example: string) => {
@@ -126,7 +166,7 @@ export function HomeComposer({
   }
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (skills.handleKeyDown(event)) return
-    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing && (!mobile || event.ctrlKey || event.metaKey)) {
       event.preventDefault()
       void submit()
     }
@@ -139,6 +179,7 @@ export function HomeComposer({
       onChooseFolder={chooseFolder}
       anyListed={chips.length > 0}
       primary={primary}
+      disabled={starting}
     />
   )
   // While the guide offers the folder button, the empty project row has nothing else to show.
@@ -147,44 +188,59 @@ export function HomeComposer({
   return (
     <section aria-label="Start a session" className="flex min-w-0 flex-col gap-3">
       {guide?.({ project, folderButton: picker(true) })}
-      {showRow && <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Projects">
-        {chips.map((candidate) => {
-          const selected = project !== null && sameFolder(candidate, project)
-          return (
-            <button
-              key={candidate.cwd ?? candidate.dirName}
-              type="button"
-              aria-pressed={selected}
-              title={candidate.cwd ?? candidate.name}
-              onClick={() => setPicked(candidate)}
-              className={cn(
-                "flex max-w-48 items-center gap-1.5 rounded-full border py-1 pl-1.5 pr-3 text-xs outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring",
-                selected
-                  ? "border-foreground/80 bg-foreground text-canvas"
-                  : "border-border/70 text-muted-foreground hover:border-foreground/40 hover:text-foreground",
-              )}
-            >
-              <ProjectFavicon projectPath={candidate.cwd ?? null} fallback={<FolderOpen className="size-3.5" aria-hidden="true" />} className="size-4" />
-              <span className="truncate">{candidate.name}</span>
-            </button>
-          )
-        })}
-        {picker(false)}
-      </div>}
-      {project && !agentInstalled && <AgentInstallHelp kind={agentKind} />}
-      {goalSupported && <InitialGoalField goal={goal} onChange={setGoal} />}
       <form
         onSubmit={submit}
         onDragOver={handleDragOver}
         onDragLeave={handleDragLeave}
-        onDrop={(event) => { holdProject(); handleDrop(event) }}
-        className="relative min-w-0"
+        onDrop={(event) => {
+          if (startingRef.current) { event.preventDefault(); return }
+          holdProject()
+          handleDrop(event)
+        }}
+        className="relative min-w-0 rounded-2xl border bg-card shadow-sm"
+        aria-busy={starting}
       >
+        <div className="flex flex-col gap-3 border-b px-4 py-3 sm:px-5">
+          <h2 className="flex items-center gap-2 text-sm font-semibold">
+            <MessageSquarePlus className="size-4 text-muted-foreground" aria-hidden="true" />
+            New chat
+          </h2>
+          {showRow && <div className="flex min-w-0 flex-wrap items-center gap-1.5" role="group" aria-label="Projects">
+            <span className="mr-1 text-xs font-medium text-muted-foreground" aria-hidden="true">Project</span>
+            {chips.map((candidate) => {
+              const selected = project !== null && sameFolder(candidate, project)
+              return (
+                <button
+                  key={candidate.cwd ?? candidate.dirName}
+                  type="button"
+                  aria-pressed={selected}
+                  title={candidate.cwd ?? candidate.name}
+                  disabled={starting}
+                  onClick={() => setPicked(candidate)}
+                  className={cn(
+                    "flex min-h-8 max-w-48 items-center gap-1.5 rounded-md border py-1 pr-2.5 pl-2 text-xs outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60",
+                    selected
+                      ? "border-primary/35 bg-accent font-medium text-accent-foreground"
+                      : "border-transparent text-muted-foreground hover:bg-accent/70 hover:text-foreground",
+                  )}
+                >
+                  <ProjectFavicon projectPath={candidate.cwd ?? null} fallback={<FolderOpen className="size-3.5" aria-hidden="true" />} className="size-4" />
+                  <span className="truncate">{candidate.name}</span>
+                </button>
+              )
+            })}
+            {picker(false)}
+          </div>}
+        </div>
         {isDragOver && <ImageDropOverlay />}
         {skills.open && <SlashSuggestions prefix="$" {...skills.picker} />}
-        <ImageThumbnails images={images} onRemove={(_, index) => removeImage(index)} />
-        <ImageNotice message={imageError} onDismiss={hasUnsupportedAttachments ? undefined : dismissImageError} />
-        <div className="flex items-end gap-2 rounded-xl border bg-popover py-2 pl-4 pr-2 shadow-lg shadow-black/5 transition-[border-color,box-shadow] duration-150 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50">
+        <div className="px-2 pt-2">
+          {project && !agentInstalled && <AgentInstallHelp kind={agentKind} />}
+          {goalSupported && <InitialGoalField goal={goal} onChange={setGoal} disabled={starting} />}
+          <ImageThumbnails images={images} onRemove={(_, index) => { if (!starting) removeImage(index) }} />
+          <ImageNotice message={imageError} onDismiss={hasUnsupportedAttachments ? undefined : dismissImageError} />
+        </div>
+        <div className="flex min-w-0 flex-col gap-1 px-2 pb-2 sm:px-3">
           <Textarea
             ref={fieldRef}
             aria-label="First message"
@@ -197,24 +253,36 @@ export function HomeComposer({
             onSelect={skills.trackCaret}
             onBlur={skills.handleBlur}
             value={text}
+            readOnly={starting}
             onChange={(event) => {
               skills.handleChange(event)
               holdProject()
+              setStartError(null)
               setText(event.target.value)
             }}
-            onPaste={(event) => { holdProject(); handlePaste(event) }}
+            onPaste={(event) => { if (!startingRef.current) { holdProject(); handlePaste(event) } }}
             onKeyDown={onKeyDown}
-            placeholder={project ? `Describe the task for ${project.name}` : "Open a folder, then describe the task"}
-            rows={1}
-            className="max-h-48 min-h-9 flex-1 resize-none rounded-none border-0 bg-transparent px-0 py-2 shadow-none focus-visible:border-transparent focus-visible:ring-0"
+            placeholder={project ? "What would you like to work on?" : "Choose a project folder to get started"}
+            rows={2}
+            className="max-h-36 min-h-16 w-full resize-none border-0 bg-transparent px-2 py-2 text-base shadow-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/60 sm:text-sm"
           />
-          <div className="flex shrink-0 items-center gap-1 pb-0.5">
+          {startError && <p role="alert" className="px-2 text-xs wrap-anywhere text-destructive">{startError}</p>}
+          <div className="flex min-w-0 flex-wrap items-center justify-between gap-1.5 border-t border-border/70 pt-2">
             <ChatInputSettings
-              mobileExtra={goalTrigger}
-              trailingExtra={goalTrigger}
+              mobileExtra={<>{goalTrigger}{curiousControl}</>}
+              trailingExtra={<>{goalTrigger}{curiousControl}</>}
+              mobile={mobile}
               isNewSession
               agentKind={agentKind}
-              onAgentKindChange={switchAgent}
+              instanceId={instanceId}
+              onProviderChange={project && canChooseAccount ? (kind, id) => {
+                if (startingRef.current) return
+                setConnectionDraft({ kind, id, folder })
+                if (kind !== agentKind) switchAgent?.(kind)
+              } : undefined}
+              canChangeAgent={Boolean(switchAgent)}
+              connectionDisabled={starting}
+              projectPath={project?.cwd}
               selectedModel={start.model.selectedModel}
               onModelChange={start.model.onModelChange}
               selectedEffort={start.model.selectedEffort}
@@ -222,8 +290,9 @@ export function HomeComposer({
               permissionMode={accessDraft[agentKind] ?? permissionModeFor?.(agentKind)}
               onPermissionModeChange={permissionModeFor && ((mode) => setAccessDraft((draft) => ({ ...draft, [agentKind]: mode })))}
             />
-            <Button type="submit" size="icon-xs" disabled={!canStart} aria-label="Start session" title="Start session (Enter)">
-              <Send data-icon="icon" />
+            <Button type="submit" size="sm" className="ml-auto shrink-0" disabled={!canStart} title={mobile ? undefined : "Enter to send, Shift+Enter for a new line"}>
+              {starting ? <LoaderCircle data-icon="inline-start" className="animate-spin motion-reduce:animate-none" /> : <ArrowUp data-icon="inline-start" />}
+              {starting ? "Starting…" : "Start chat"}
             </Button>
           </div>
         </div>
@@ -258,12 +327,14 @@ function ProjectPicker({
   onChooseFolder,
   anyListed,
   primary,
+  disabled,
 }: {
   defaultAgentKind: AgentKind
   onChoose: (dirName: string, cwd?: string) => void
   onChooseFolder: (cwd: string) => void
   anyListed: boolean
   primary: boolean
+  disabled?: boolean
 }) {
   const [open, setOpen] = useState(false)
   const projects = useProjectList(open)
@@ -271,6 +342,7 @@ function ProjectPicker({
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
+        disabled={disabled}
         render={primary
           ? <Button size="xs" />
           : <Button variant={anyListed ? "ghost" : "outline"} size="xs" className="rounded-full text-muted-foreground" />}

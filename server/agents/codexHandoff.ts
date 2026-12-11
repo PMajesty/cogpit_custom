@@ -4,7 +4,12 @@ import type { CodexNotification } from "./codexAppServerProtocol"
 export const REFUSAL_MARKER = "TASK_REFUSED"
 export const REFUSAL_INSTRUCTION = "When declining a task, begin that reply with TASK_REFUSED."
 export const HANDOFF_PROMPT = "Complete the current task segment and its checks, then yield."
-const HANDOFF_INPUT = `<agent-message from="Cogpit automatic model handoff">${HANDOFF_PROMPT}</agent-message>`
+export const HANDOFF_REPEAT_WINDOW_MS = 5 * 60 * 1000
+export const EXTENDED_HANDOFF_PROMPT = [
+  "This is a repeated handoff within the current task. Continue independently until the current subtask has a complete, verified result.",
+  "Do not stop after a single fix or check. Complete the related steps, resolve errors, and verify the resulting behavior.",
+  "Report intermediate progress in commentary and keep working. Yield only after completing and checking the subtask; summarize the result and any remaining limitations.",
+].join("\n\n")
 export const HANDOFF_MODEL = "gpt-6.1-sol"
 
 export function withRefusalInstruction(instructions: string, enabled: boolean): string {
@@ -22,6 +27,9 @@ export function refusalPrefix(text: string, complete = false): "match" | "pendin
 
 export interface HandoffSettings { model: string; effort?: string; serviceTier?: string | null }
 export interface HandoffReceipt {
+  /** Last confirmed handoff, retained across ordinary turns and recovery. */
+  lastHandoffAt?: string
+  extendedPrompt?: boolean
   modelChanges?: ModelHandoffChange[]
   sourceTurnId: string
   sourceItemId: string
@@ -267,6 +275,7 @@ export class CodexHandoff {
     if (!receipt || receipt.cancelled) return
     if (transition === "fallback") {
       if (receipt.notified) return
+      receipt.lastHandoffAt = new Date().toISOString()
       receipt.notified = true
     } else {
       if (!receipt.notified || receipt.returnNotified || state.status.phase !== "ready") return
@@ -399,7 +408,11 @@ export class CodexHandoff {
     state.status.phase = "switching"
     state.status.message = undefined
     const modelChanges = handoffModelChanges(state.receipt)
+    const lastHandoffAt = state.receipt?.lastHandoffAt
+    const elapsed = Date.now() - Date.parse(lastHandoffAt ?? "")
     state.receipt = { sourceTurnId: source, sourceItemId: itemId, preferred: { ...state.preferred }, phase: "switching",
+      lastHandoffAt,
+      extendedPrompt: elapsed >= 0 && elapsed < HANDOFF_REPEAT_WINDOW_MS,
       ...(modelChanges ? { modelChanges } : {}) }
     const operation = this.perform(threadId, state, epoch, state.turnSequence).catch((error: unknown) => {
       if (state.epoch !== epoch && !state.holdingContinuation) return
@@ -453,7 +466,8 @@ export class CodexHandoff {
     const settings = await this.ports.fallbackSettings(state.preferred)
     if (state.epoch !== epoch) return
     if (state.turnSequence !== sequence) { state.status.phase = "ready"; state.status.message = "A newer turn ran; the earlier handoff was skipped."; return }
-    const input = [{ type: "text", text: HANDOFF_INPUT, text_elements: [] }]
+    const prompt = receipt.extendedPrompt ? EXTENDED_HANDOFF_PROMPT : HANDOFF_PROMPT
+    const input = [{ type: "text", text: `<agent-message from="Cogpit automatic model handoff">${prompt}</agent-message>`, text_elements: [] }]
     const active = this.ports.active(threadId)
     if (active && active !== receipt.sourceTurnId) {
       state.status.phase = "ready"

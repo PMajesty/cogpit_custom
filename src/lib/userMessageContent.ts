@@ -28,6 +28,7 @@ export const SYSTEM_TAG_NAMES = [
   "user-prompt-submit-hook",
   "fork-boilerplate",
   VOICE_MODE_TAG,
+  "cogpit-curious-mode",
 ] as const
 
 const SYSTEM_TAG_ALTERNATION = SYSTEM_TAG_NAMES.join("|")
@@ -253,7 +254,7 @@ export function generatedPromptSummary(
 export type PromptSource =
   | { kind: "reader" }
   | { kind: "agent"; sender: string; body: string }
-  | { kind: "system"; title: string; body: string }
+  | { kind: "system"; goal: boolean; title: string; body: string }
   /** Written on someone else's behalf: a teammate, the crew chat, a background task, the system. */
   | { kind: "event" }
   /** A session this one started reporting its result. */

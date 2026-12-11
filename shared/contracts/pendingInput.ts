@@ -9,6 +9,10 @@ export type ApprovalDecision = "allow" | "allow_always" | "deny"
 /** One answer per question, in order, or keyed by the question text. */
 export type UserQuestionAnswers = Record<string, string> | string[] | string
 
+export function skippedQuestionMessage(questions: ReadonlyArray<{ question: string }>): string {
+  return ["I’m skipping the following questions.", ...questions.map(item => item.question)].join("\n")
+}
+
 /**
  * How a question was left unanswered: skipped, or set aside by a chat message,
  * which `answers` then carries. Only an agent whose descriptor sets

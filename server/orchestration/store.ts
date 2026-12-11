@@ -1,3 +1,4 @@
+import { ASYNC_QUESTION_LIFETIME_MS } from "../../shared/session/asyncAnswers"
 import { createHash, randomUUID } from "node:crypto"
 import { chmodSync, existsSync, mkdirSync } from "node:fs"
 import { dirname } from "node:path"
@@ -143,6 +144,8 @@ export class OrchestrationStore {
           this.db.exec("ALTER TABLE transitions ADD COLUMN scope TEXT")
           this.db.exec("UPDATE transitions SET scope=(SELECT scope FROM operations WHERE id=transitions.operation_id) WHERE (SELECT COUNT(*) FROM operations WHERE id=transitions.operation_id)=1")
         }
+        if (!(this.db.prepare("PRAGMA table_info(transitions)").all() as Row[]).some(row => row.name === "target_key")) this.db.exec("ALTER TABLE transitions ADD COLUMN target_key TEXT")
+        this.db.exec("CREATE UNIQUE INDEX IF NOT EXISTS transition_target ON transitions(target_key) WHERE target_key IS NOT NULL")
         this.db.exec("UPDATE commands SET state='completed',receipt=json_remove(json_set(receipt,'$.state','completed'),'$.error') WHERE state='unknown'")
         this.db.exec("PRAGMA user_version=5")
       })
@@ -275,9 +278,11 @@ export class OrchestrationStore {
   ensureConversation(binding: NativeBinding): Conversation {
     return this.transaction(() => {
       const key = this.nativeKey(binding)
+      this.assertTargetAvailable(key)
       const found = this.db.prepare("SELECT conversation_id FROM bindings WHERE native_key=?").get(key) as Row | undefined
       if (found) return this.conversation(String(found.conversation_id))!
-      const id = `conversation-${fingerprint(key).slice(0, 32)}`
+      const originalId = `conversation-${fingerprint(key).slice(0, 32)}`
+      const id = this.db.prepare("SELECT 1 FROM conversations WHERE id=?").get(originalId) ? `conversation-${randomUUID()}` : originalId
       const conversation: Conversation = { id, revision: 1, binding, createdAt: this.now(), updatedAt: this.now() }
       this.db.prepare("INSERT INTO conversations VALUES(?,?,?)").run(id, key, JSON.stringify(conversation))
       this.db.prepare("INSERT INTO bindings VALUES(?,?,?)").run(key, id, JSON.stringify(binding))
@@ -286,12 +291,38 @@ export class OrchestrationStore {
     })
   }
   conversation(id: string): Conversation | null {
-    const row = this.db.prepare("SELECT data FROM conversations WHERE id=?").get(id) as Row | undefined
+    // A detached delivery record keeps its receipts but has no address for new work.
+    const row = this.db.prepare("SELECT data FROM conversations WHERE id=? AND native_key!=id").get(id) as Row | undefined
     return row ? decode<Conversation>(row.data) : null
+  }
+  switchedAccounts(agent: NativeBinding["agent"]): Array<{ binding: NativeBinding; accounts: string[] }> {
+    const rows = this.db.prepare(`
+      SELECT c.data, json_group_array(json_extract(b.data,'$.instanceId') ORDER BY b.rowid) AS accounts
+      FROM conversations c JOIN bindings b ON b.conversation_id=c.id
+      WHERE json_extract(c.data,'$.revision')>1 AND json_extract(c.data,'$.binding.agent')=?
+        AND json_extract(b.data,'$.agent')=?
+        AND json_extract(b.data,'$.nativeSessionId')=json_extract(c.data,'$.binding.nativeSessionId')
+      GROUP BY c.id HAVING count(*)>1
+    `).all(agent, agent)
+    return rows.map(row => ({ binding: decode<Conversation>(row.data).binding, accounts: decode<string[]>(row.accounts) }))
   }
   findConversation(binding: NativeBinding): Conversation | null {
     const row = this.db.prepare("SELECT conversation_id FROM bindings WHERE native_key=?").get(this.nativeKey(binding)) as Row | undefined
     return row ? this.conversation(String(row.conversation_id)) : null
+  }
+  private assertTargetAvailable(key: string) {
+    if (this.db.prepare("SELECT 1 FROM transitions WHERE target_key=?").get(key))
+      throw new OrchestrationError(409, "Account switch in progress for this thread")
+  }
+  private assertUnopenedTarget(existing: Conversation, binding: NativeBinding) {
+    // Older clients could queue a delivery to an account that had never opened
+    // this native thread. Keep those failed receipts with their original owner.
+    const realWork = this.db.prepare(`SELECT 1 FROM commands WHERE conversation_id=? AND
+      (state!='failed' OR instr(COALESCE(json_extract(receipt,'$.error'),''), ?)=0) LIMIT 1`)
+      .get(existing.id, `no rollout found for thread id ${binding.nativeSessionId}`)
+    if (existing.revision !== 1 || existing.binding.filePath || !binding.nativeSessionId || realWork ||
+        this.db.prepare("SELECT 1 FROM transitions WHERE conversation_id=?").get(existing.id))
+      throw new OrchestrationError(409, "The selected account already owns a separate conversation for this thread")
   }
   transition(id: string, expectedRevision: number, binding: NativeBinding): Conversation {
     return this.transaction(() => {
@@ -300,6 +331,7 @@ export class OrchestrationStore {
       if (current.revision !== expectedRevision) throw new OrchestrationError(409, "Conversation changed; refresh before switching")
       if (this.db.prepare("SELECT 1 FROM commands WHERE conversation_id=? AND state IN ('dispatching','delivered')").get(id)) throw new OrchestrationError(409, "Wait for the active delivery before switching")
       const key = this.nativeKey(binding)
+      this.assertTargetAvailable(key)
       const existing = this.findConversation(binding)
       if (existing && existing.id !== id) throw new OrchestrationError(409, "Native session already belongs to another conversation")
       const updated = { ...current, binding, revision: current.revision + 1, updatedAt: this.now() }
@@ -316,6 +348,7 @@ export class OrchestrationStore {
       const current = this.conversation(id)
       if (!current || current.revision !== revision) throw new OrchestrationError(409, "Conversation changed; refresh before switching")
       if (this.db.prepare("SELECT 1 FROM commands WHERE conversation_id=? AND state IN ('dispatching','delivered')").get(id)) throw new OrchestrationError(409, "Wait for active deliveries before switching")
+      this.assertTargetAvailable(this.nativeKey(current.binding))
       const reserved = this.db.prepare("SELECT operation_id,scope FROM transitions WHERE conversation_id=?").get(id) as Row | undefined
       if (reserved && (reserved.operation_id !== operationId || reserved.scope !== scope)) throw new OrchestrationError(409, "Another handoff is in progress")
       this.db.prepare("INSERT OR IGNORE INTO transitions(conversation_id,operation_id,scope) VALUES(?,?,?)").run(id, operationId, scope)
@@ -325,15 +358,35 @@ export class OrchestrationStore {
     if (!this.db.prepare("SELECT 1 FROM transitions WHERE conversation_id=? AND operation_id=? AND scope=?").get(id, operationId, scope)) throw new OrchestrationError(409, "This handoff does not own the conversation reservation")
   }
   private releaseTransition(scope: string, id: string, operationId: string): void { this.db.prepare("DELETE FROM transitions WHERE conversation_id=? AND operation_id=? AND scope=?").run(id, operationId, scope) }
-  beginTransition(scope: string, id: string, hash: string, input: Record<string, unknown>, conversationId: string, revision: number) {
+  beginTransition(scope: string, id: string, hash: string, input: Record<string, unknown>, conversationId: string, revision: number, target?: NativeBinding) {
     return this.transaction(() => {
       this.reserveTransition(scope, conversationId, revision, id)
+      if (target) {
+        const key = this.nativeKey(target)
+        const owner = this.db.prepare("SELECT conversation_id FROM transitions WHERE target_key=?").get(key)
+        if (owner && owner.conversation_id !== conversationId) throw new OrchestrationError(409, "The target thread is switching accounts")
+        const existing = this.findConversation(target)
+        if (existing && existing.id !== conversationId) this.assertUnopenedTarget(existing, target)
+        this.db.prepare("UPDATE transitions SET target_key=? WHERE conversation_id=?").run(key, conversationId)
+      }
       return this.beginOperation(scope, id, hash, input)
     })
   }
   completeTransition(scope: string, id: string, conversationId: string, revision: number, binding: NativeBinding, result: Record<string, unknown>): Record<string, unknown> {
     return this.transaction(() => {
       this.assertTransition(scope, conversationId, id)
+      const reservation = this.db.prepare("SELECT target_key FROM transitions WHERE conversation_id=?").get(conversationId)
+      if (reservation?.target_key) {
+        const key = this.nativeKey(binding)
+        if (reservation.target_key !== key) throw new OrchestrationError(409, "The reserved account thread changed")
+        const existing = this.findConversation(binding)
+        if (existing && existing.id !== conversationId) {
+          this.assertUnopenedTarget(existing, binding)
+          this.db.prepare("DELETE FROM bindings WHERE native_key=? AND conversation_id=?").run(key, existing.id)
+          this.db.prepare("UPDATE conversations SET native_key=? WHERE id=?").run(existing.id, existing.id)
+        }
+        this.db.prepare("UPDATE transitions SET target_key=NULL WHERE conversation_id=?").run(conversationId)
+      }
       const conversation = this.transition(conversationId, revision, binding)
       const completed = { ...result, conversation }
       this.finishOperation(scope, id, completed)
@@ -364,6 +417,7 @@ export class OrchestrationStore {
         return existing.receipt
       }
       if (this.db.prepare("SELECT 1 FROM transitions WHERE conversation_id=?").get(conversationId)) throw new OrchestrationError(409, "Provider handoff is in progress; inspect its receipt before sending")
+      this.assertTargetAvailable(this.nativeKey(conversation.binding))
       const count = this.db.prepare("SELECT COUNT(*) AS n FROM commands WHERE conversation_id=? AND state IN ('queued','held')").get(conversationId) as Row
       if (Number(count.n) >= 100) throw new OrchestrationError(429, "Conversation queue is full")
       const bytes = Number((this.db.prepare("SELECT COALESCE(SUM(length(payload)),0) AS n FROM commands").get() as Row).n)
@@ -553,7 +607,12 @@ export class OrchestrationStore {
   }
   questions(instanceId: string, sessionId?: string): StoredQuestion[] {
     const rows = (sessionId === undefined ? this.db.prepare("SELECT * FROM questions WHERE instance_id=? AND answer_command_id IS NULL").all(instanceId) : this.db.prepare("SELECT * FROM questions WHERE instance_id=? AND session_id=? AND answer_command_id IS NULL").all(instanceId, sessionId)) as Row[]
-    return rows.map((r) => ({ sessionId: String(r.session_id), requestId: String(r.request_id), instanceId, data: decode(r.data) }))
+    const cutoff = Date.now() - ASYNC_QUESTION_LIFETIME_MS
+    return rows.flatMap(r => {
+      const data = decode<{ askedAt?: number } | null>(r.data)
+      if (typeof data?.askedAt === "number" && data.askedAt <= cutoff) return []
+      return [{ sessionId: String(r.session_id), requestId: String(r.request_id), instanceId, data }]
+    })
   }
   resolveQuestion(instanceId: string, sessionId: string, requestId: string, commandId: string, scope?: string): void { this.db.prepare("UPDATE questions SET answer_command_id=?,answer_scope=? WHERE instance_id=? AND session_id=? AND request_id=? AND answer_command_id IS NULL").run(commandId, scope ?? null, instanceId, sessionId, requestId) }
   private linkAnswer(scope: string, payload: Record<string, unknown>, commandId: string): void {

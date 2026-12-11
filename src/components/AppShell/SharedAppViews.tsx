@@ -108,7 +108,11 @@ export function ProjectDashboard({ navigation }: { navigation: ShellNavigation }
 }
 
 /** The home and its project history, shared by desktop and mobile shells. */
-export function MissionControlView({ navigation, showProjectHistory = false }: { navigation: ShellNavigation; showProjectHistory?: boolean }) {
+export function MissionControlView({ navigation, showProjectHistory = false, onUsageAccountChange }: {
+  navigation: ShellNavigation
+  showProjectHistory?: boolean
+  onUsageAccountChange?: HomeStart["onUsageAccountChange"]
+}) {
   const { state, config } = useAppContext()
   const [browsing, setBrowsing] = useState(false)
   return (
@@ -128,7 +132,7 @@ export function MissionControlView({ navigation, showProjectHistory = false }: {
             onOpenSession={navigation.actions.handleDashboardSelect}
             onPrefetchSession={navigation.onPrefetchSession}
             onBrowseProjects={() => setBrowsing(true)}
-            start={{ defaultAgentKind: config.defaultAgentKind, model: navigation.newSessionModel, onStart: navigation.onStartNewSessionWith }}
+            start={{ defaultAgentKind: config.defaultAgentKind, model: navigation.newSessionModel, onStart: navigation.onStartNewSessionWith, onUsageAccountChange }}
             freshInstall={config.freshInstall}
           />
         )}

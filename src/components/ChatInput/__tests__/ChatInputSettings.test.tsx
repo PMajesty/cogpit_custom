@@ -16,6 +16,20 @@ function openModelPicker(name: RegExp | string) {
 }
 
 describe("ChatInputSettings", () => {
+  it.each(["full", "tight", "compact", "icons"])("keeps the most descriptive toolbar that fits (%s)", (fitsAt) => {
+    const rects = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      const density = this.closest<HTMLElement>("[data-density]")?.dataset.density
+      const wrapped = density !== fitsAt && this.getAttribute("aria-label") === "Worktree"
+      return new DOMRect(0, wrapped ? 32 : 0, 32, 28)
+    })
+    try {
+      render(<div className="desktop-composer"><ChatInputSettings agentKind="codex" selectedModel="" onModelChange={vi.fn()}
+        selectedEffort="high" onEffortChange={vi.fn()} isNewSession onWorktreeEnabledChange={vi.fn()} /></div>)
+      expect(screen.getByRole("group", { name: "Session settings" })).toHaveAttribute("data-density", fitsAt)
+      expect(screen.getByRole("button", { name: "Worktree" })).toHaveAttribute("title", "Worktree")
+    } finally { rects.mockRestore() }
+  })
+
   it.each([false, true])("edits context tokens beside model settings, mobile=%s", async (mobile) => {
     const onChange = vi.fn()
     render(<ChatInputSettings mobile={mobile} agentKind="codex" selectedModel="" onModelChange={vi.fn()}
@@ -30,17 +44,17 @@ describe("ChatInputSettings", () => {
   it("hides the context override for providers without that capability", () => {
     render(<ChatInputSettings agentKind="claude" selectedModel="" onModelChange={vi.fn()}
       selectedEffort="high" onEffortChange={vi.fn()} isNewSession onContextWindowTokensChange={vi.fn()} />)
-    openModelPicker(/^Claude/)
+    openModelPicker(/^Default · High$/)
     expect(screen.queryByRole("button", { name: /^Context window:/ })).not.toBeInTheDocument()
   })
 
-  it("lets new sessions switch provider inside the picker without closing it", () => {
+  it("selects a different agent through the connection picker", () => {
     const onAgentKindChange = vi.fn()
 
     render(
       <ChatInputSettings
         agentKind="claude"
-        onAgentKindChange={onAgentKindChange}
+        canChangeAgent onProviderChange={onAgentKindChange}
         selectedModel=""
         onModelChange={vi.fn()}
         selectedEffort="high"
@@ -49,13 +63,9 @@ describe("ChatInputSettings", () => {
       />
     )
 
-    const panel = openModelPicker(/^Claude · Default · High$/)
-    expect(within(panel).getByRole("radio", { name: "Claude" })).toBeChecked()
-    expect(within(panel).getByRole("radio", { name: "Copilot" })).toBeEnabled()
-    fireEvent.click(within(panel).getByRole("radio", { name: "Codex" }))
-
-    expect(onAgentKindChange).toHaveBeenCalledWith("codex")
-    expect(screen.getByRole("dialog", { name: "Model settings" })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole("button", { name: /^Connection: Claude Code/ }))
+    fireEvent.click(screen.getByRole("radio", { name: /Codex · OpenAI/ }))
+    expect(onAgentKindChange).toHaveBeenCalledWith("codex", "default")
   })
 
   it("opens downward for new sessions and upward for live ones", async () => {
@@ -96,7 +106,7 @@ describe("ChatInputSettings", () => {
     render(
       <ChatInputSettings
         agentKind="copilot"
-        onAgentKindChange={vi.fn()}
+        canChangeAgent onProviderChange={vi.fn()}
         selectedModel=""
         onModelChange={vi.fn()}
         selectedEffort="high"
@@ -106,7 +116,7 @@ describe("ChatInputSettings", () => {
       />
     )
 
-    const panel = openModelPicker(/^Copilot · GPT-5\.4$/)
+    const panel = openModelPicker(/^GPT-5\.4$/)
     expect(within(panel).getByRole("radio", { name: /^Claude Sonnet 4\.6/ })).toBeInTheDocument()
     expect(within(panel).getByRole("radio", { name: /^Gemini 3\.1 Pro Preview/ })).toBeInTheDocument()
     // Copilot has no effort ladder and no modes, so neither section renders.
@@ -166,6 +176,8 @@ describe("ChatInputSettings", () => {
     fireEvent.click(screen.getByRole("button", { name: "Worktree" }))
     expect(onWorktreeEnabledChange).toHaveBeenCalledWith(true)
     fireEvent.click(screen.getByRole("button", { name: "Permissions: Workspace" }))
+    expect(screen.getByRole("radio", { name: /^Full access · Auto-approve hook/ })).toBeInTheDocument()
+    expect(screen.getByRole("radio", { name: /^Full access · Never ask/ })).toBeInTheDocument()
     fireEvent.click(screen.getByRole("radio", { name: /^Auto review/ }))
     expect(onPermissionModeChange).toHaveBeenCalledWith("auto")
   })
@@ -176,7 +188,7 @@ describe("ChatInputSettings", () => {
     render(
       <ChatInputSettings
         agentKind="codex"
-        onAgentKindChange={vi.fn()}
+        canChangeAgent onProviderChange={vi.fn()}
         selectedModel=""
         onModelChange={onModelChange}
         selectedEffort="high"
@@ -185,7 +197,7 @@ describe("ChatInputSettings", () => {
       />
     )
 
-    const panel = openModelPicker(/^Codex · Default · High$/)
+    const panel = openModelPicker(/^Default · High$/)
     fireEvent.click(within(panel).getByRole("radio", { name: /GPT-5\.6 Terra/i }))
 
     expect(onModelChange).toHaveBeenCalledWith("gpt-5.6-terra")
@@ -209,7 +221,7 @@ describe("ChatInputSettings", () => {
     render(
       <ChatInputSettings
         agentKind="claude"
-        onAgentKindChange={vi.fn()}
+        canChangeAgent onProviderChange={vi.fn()}
         selectedModel=""
         onModelChange={vi.fn()}
         selectedEffort="high"
@@ -219,7 +231,7 @@ describe("ChatInputSettings", () => {
     )
 
     // The chip shows what Default actually resolves to (the Sonnet row's label)
-    const panel = openModelPicker(/^Claude · Sonnet · High$/)
+    const panel = openModelPicker(/^Sonnet · High$/)
     // The list shows the CLI's own default row verbatim
     const defaultRow = within(panel).getByRole("radio", { name: /Default \(recommended\)/ })
     expect(defaultRow).toHaveTextContent("Sonnet 5 · Org default")
@@ -263,7 +275,7 @@ describe("ChatInputSettings", () => {
     })
   })
 
-  it("locks the provider column for active sessions", () => {
+  it("keeps the live connection read-only", async () => {
     render(
       <ChatInputSettings
         agentKind="claude"
@@ -275,11 +287,11 @@ describe("ChatInputSettings", () => {
       />
     )
 
-    const panel = openModelPicker(/^Claude · Default · High$/)
-    expect(within(panel).getByRole("radio", { name: "Claude" })).toBeChecked()
-    expect(within(panel).getByRole("radio", { name: "Codex" })).toHaveAttribute("aria-disabled", "true")
-    expect(within(panel).getByRole("radio", { name: "Copilot" })).toHaveAttribute("aria-disabled", "true")
-    expect(within(panel).getByText(/Fixed for this session/)).toBeInTheDocument()
+    const panel = openModelPicker(/^Default · High$/)
+    expect(within(panel).queryByRole("radio", { name: /OpenAI/ })).not.toBeInTheDocument()
+    await userEvent.keyboard("{Escape}")
+    await userEvent.click(screen.getByRole("button", { name: /^Current connection:/ }))
+    await waitFor(() => expect(screen.getByText(/This live session keeps its connection/)).toBeVisible())
   })
 
   it("offers Ultracode for capable active Claude sessions and applies the toggle", async () => {
@@ -300,7 +312,7 @@ describe("ChatInputSettings", () => {
       />,
     )
 
-    const panel = openModelPicker(/^Claude · Fable · High$/)
+    const panel = openModelPicker(/^Fable · High$/)
     fireEvent.click(within(panel).getByRole("button", { name: "Ultracode" }))
 
     expect(onUltracodeEnabledChange).toHaveBeenCalledWith(true)
@@ -319,7 +331,7 @@ describe("ChatInputSettings", () => {
       />,
     )
 
-    const panel = openModelPicker(/^Claude · Haiku · High$/)
+    const panel = openModelPicker(/^Haiku · High$/)
     expect(within(panel).getByRole("button", { name: "Ultracode" })).toBeDisabled()
   })
 
@@ -427,7 +439,7 @@ describe("ChatInputSettings", () => {
     )
 
     expect(screen.getByRole("button", {
-      name: "Claude · Opus · Extra High (Fast mode on, Ultracode on)",
+      name: "Opus · Extra High (Fast mode on, Ultracode on)",
     })).toBeInTheDocument()
   })
 
@@ -460,7 +472,7 @@ describe("ChatInputSettings", () => {
       />,
     )
 
-    const panel = openModelPicker(/^Claude · Opus · Light$/)
+    const panel = openModelPicker(/^Opus · Light$/)
     fireEvent.click(within(panel).getByRole("button", { name: "Fast mode" }))
     expect(onFastModeEnabledChange).toHaveBeenCalledWith(true)
     const slider = within(panel).getByRole("slider", { name: /Reasoning/ })
@@ -477,7 +489,7 @@ describe("ChatInputSettings", () => {
     const onPermissionModeChange = vi.fn()
     const choose = () => {
       fireEvent.click(screen.getByRole("button", { name: /^Permissions: / }))
-      fireEvent.click(screen.getByRole("radio", { name: /Full access/ }))
+      fireEvent.click(screen.getByRole("radio", { name: /^Full access · Auto-approve hook/ }))
     }
     const { rerender } = render(
       <ChatInputSettings
@@ -516,7 +528,11 @@ describe("ChatInputSettings", () => {
       />
     )
     rerender(withMode("bypassPermissions"))
-    expect(screen.getByRole("button", { name: "Permissions: Full access" })).toHaveClass("text-warning")
+    const hookChip = screen.getByRole("button", { name: "Permissions: Full access · Auto-approve hook" })
+    expect(hookChip).toHaveClass("text-warning")
+    expect(hookChip).toHaveAttribute("title", hookChip.getAttribute("aria-label"))
+    expect(hookChip).toHaveTextContent(/^$/)
+    expect(hookChip.querySelector("svg")).toBeInTheDocument()
 
     rerender(withMode("default"))
     await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument())
@@ -539,7 +555,7 @@ describe("ChatInputSettings", () => {
       />,
     )
 
-    const trigger = screen.getByRole("button", { name: /^Claude · Default · High$/ })
+    const trigger = screen.getByRole("button", { name: /^Default · High$/ })
     fireEvent.click(trigger)
     expect(await screen.findByRole("dialog", { name: "Model settings" })).toBeInTheDocument()
 

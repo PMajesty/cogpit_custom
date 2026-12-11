@@ -1,6 +1,6 @@
 import type { IncomingMessage, ServerResponse } from "node:http"
 import { isRecord } from "../../../shared/objects"
-import type { JsonObject, UserInput } from "../../agents/codexAppServer"
+import type { JsonObject, ThreadControl, UserInput } from "../../agents/codexAppServerProtocol"
 import { handPrompt, reportSessionEvent, type ActivitySessionRef } from "../../edition"
 import { sendJson } from "../../http"
 import {
@@ -8,27 +8,26 @@ import {
   parseThreadId,
   readJsonObject,
   RequestError,
-  type CodexThreadClient,
-  threadModelHandoff,
+  threadTarget,
 } from "./request"
 
 function steer(
   req: IncomingMessage,
-  client: CodexThreadClient,
+  defaultThread: ThreadControl,
   session: ActivitySessionRef,
   input: string | UserInput[],
   expectedTurnId: string | undefined,
   receivedAt: number,
 ): Promise<unknown> {
+  const { thread, handoff } = threadTarget(session, defaultThread)
   return handPrompt(
     req,
     { receivedAt, route: "steer", session, input },
     async () => {
-      const control = threadModelHandoff(session)
-      await control?.supersede(session.sessionId)
-      await control?.prepare?.(session.sessionId)
-      const result = await client.steerTurn(session.sessionId, input, expectedTurnId)
-      control?.resume(session.sessionId)
+      await handoff?.supersede(session.sessionId)
+      await handoff?.prepare?.(session.sessionId)
+      const result = await thread.steerTurn(session.sessionId, input, expectedTurnId)
+      handoff?.resume(session.sessionId)
       return result
     },
     "steered",
@@ -66,7 +65,7 @@ function parseSteerInput(body: JsonObject): string | UserInput[] {
 export async function handleThreadAction(
   req: IncomingMessage,
   res: ServerResponse,
-  client: CodexThreadClient,
+  defaultThread: ThreadControl,
   threadId: string,
   action: string,
 ): Promise<void> {
@@ -78,7 +77,7 @@ export async function handleThreadAction(
       ? parseThreadId(String(body.expectedTurnId ?? ""), "expectedTurnId")
       : undefined
     const session = await authorizeThread(req, res, threadId, "interact")
-    if (session) sendJson(res, 200, await steer(req, client, session, input, expectedTurnId, receivedAt))
+    if (session) sendJson(res, 200, await steer(req, defaultThread, session, input, expectedTurnId, receivedAt))
     return
   }
 
@@ -88,8 +87,15 @@ export async function handleThreadAction(
     : undefined
   const session = await authorizeThread(req, res, threadId, "interact")
   if (!session) return
-  await threadModelHandoff(session)?.cancelPending(session.sessionId)
-  await client.interruptTurn(session.sessionId, turnId)
+  const { thread, handoff } = threadTarget(session, defaultThread)
+  if (action === "compact") {
+    if (!thread.compact) throw new RequestError(501, "UNSUPPORTED", "Compaction is unavailable for this session")
+    await thread.compact(session.sessionId)
+    sendJson(res, 202, { started: true })
+    return
+  }
+  await handoff?.cancelPending(session.sessionId)
+  await thread.interruptTurn(session.sessionId, turnId)
   reportSessionEvent(req, "session.interrupt", session, turnId ? { turnId } : undefined)
   sendJson(res, 200, { success: true, ...(turnId ? { turnId } : {}) })
 }

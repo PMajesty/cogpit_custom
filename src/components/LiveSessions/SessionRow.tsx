@@ -1,3 +1,4 @@
+import { ChatStatusBadges } from "../ChatModeBadges"
 import { memo, useState } from "react"
 import { X, GitBranch, Play, Bot, Users, ChevronRight, Archive, ArchiveRestore } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
@@ -84,7 +85,7 @@ export const SessionRow = memo(function SessionRow({
   const title = sessionTitle(s, customName)
   const archiveAction = isArchived
     ? onUnarchiveSession && { label: "Restore from archive", icon: ArchiveRestore, run: () => onUnarchiveSession(s) }
-    : onArchiveSession && !isRunning && { label: "Archive session", icon: Archive, run: () => onArchiveSession(s) }
+    : onArchiveSession && (!isRunning || s.switchedAccount) && { label: "Archive session", icon: Archive, run: () => onArchiveSession(s) }
 
   // Hover-intent prefetch: warm the session cache after a short dwell. Fires
   // on focus too so keyboard users benefit.
@@ -133,6 +134,7 @@ export const SessionRow = memo(function SessionRow({
             )}
           </span>
           <span className="flex-1 truncate text-sm leading-tight text-foreground">{title}</span>
+          {!isArchived && <ChatStatusBadges sessionId={s.sessionId} />}
           {isTeammate && (
             <Badge variant="outline">
               <Bot data-icon="inline-start" />
@@ -270,7 +272,7 @@ export const SessionRow = memo(function SessionRow({
         onRename={onRenameSession ? (name) => onRenameSession(s.sessionId, name) : undefined}
         onArchive={onArchiveSession && !isArchived ? () => onArchiveSession(s) : undefined}
         onUnarchive={onUnarchiveSession && isArchived ? () => onUnarchiveSession(s) : undefined}
-        archiveDisabled={isRunning}
+        archiveDisabled={isRunning && !s.switchedAccount}
       >
         {sessionRow}
       </SessionContextMenu>

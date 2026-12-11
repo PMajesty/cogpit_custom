@@ -48,7 +48,7 @@ export const ChatArea = memo(function ChatArea({
   onMobileSearchClose,
 }: ChatAreaProps) {
   const { state, dispatch, isMobile } = useAppContext()
-  const { session, sessionSource, rateLimit, permissions, isSubAgentView } = useSessionContext()
+  const { session, sessionSource, rateLimit, permissions, isSubAgentView, actions } = useSessionContext()
   const canUseTerminal = useCapability("terminal")
   const { chat, scroll } = useSessionChatContext()
 
@@ -131,6 +131,7 @@ export const ChatArea = memo(function ChatArea({
           canResume={permissions.send && !isSubAgentView}
           cwd={currentSession.cwd}
           terminal={canUseTerminal && permissions.send}
+          onTransfer={permissions.send && !isSubAgentView ? actions?.handleProviderHandoff : undefined}
         />
       )}
 
@@ -175,8 +176,8 @@ export const ChatArea = memo(function ChatArea({
                 // A short window keeps more reading room and a growing composer still clears its full height.
                 style={isMobile ? undefined : { paddingBottom: `max(var(--session-footer-height, 0px), ${hasTodos ? "12rem" : "clamp(8rem, 27vh, 12rem)"})` }}
               >
-                <StreamingTurnOverlay />
-                <div className="min-h-11"><AgentStatusIndicator /></div>
+                <StreamingTurnOverlay landed={currentSession.turns.at(-1)?.thinking} />
+                <div className="min-h-11"><AgentStatusIndicator onTransfer={permissions.send && !isSubAgentView ? actions?.handleProviderHandoff : undefined} /></div>
                 <QueuedTurns
                   sessionId={currentSession.sessionId}
                   turns={currentSession.turns}
@@ -201,6 +202,8 @@ export const ChatArea = memo(function ChatArea({
             isMobile ? "right-3 bottom-3" : "right-5",
           )}
           style={isMobile ? undefined : { bottom: "calc(var(--session-footer-height, 0px) + 1.25rem)" }}
+          tabIndex={canScrollDown ? 0 : -1}
+          aria-hidden={!canScrollDown}
           onClick={scrollToBottomInstant}
           aria-label="Scroll to bottom"
         >

@@ -23,6 +23,7 @@ interface UseKeyboardShortcutsOpts {
   onToggleSidebar: () => void
   onToggleRightSidebar: () => void
   onToggleMissionControl: () => void
+  onOpenSettings?: () => void
   onOpenCommandPalette?: () => void
   onOpenProjectSwitcher: () => void
   onOpenThemeSelector: () => void
@@ -76,6 +77,7 @@ export function useKeyboardShortcuts({
   onToggleRightSidebar,
   onToggleMissionControl,
   onOpenCommandPalette,
+  onOpenSettings,
   onOpenProjectSwitcher,
   onOpenThemeSelector,
   onOpenTerminal,
@@ -107,6 +109,12 @@ export function useKeyboardShortcuts({
         }
         if (doubleTapModifierDown) doubleTapModifierUsed = true
         lastModifierTapAt = null
+      }
+
+      if (onOpenSettings && !e.defaultPrevented && matchesKeybinding("settings", e)) {
+        e.preventDefault()
+        if (!document.querySelector('[aria-modal="true"]')) onOpenSettings()
+        return
       }
 
       if (matchesKeybinding("commandPalette", e)) {
@@ -275,5 +283,5 @@ export function useKeyboardShortcuts({
       window.removeEventListener("keyup", handleKeyUp)
       window.removeEventListener("blur", resetDoubleTapModifier)
     }
-  }, [isMobile, searchInputRef, chatInputRef, dispatch, onToggleSidebar, onToggleRightSidebar, onToggleMissionControl, onOpenCommandPalette, onOpenProjectSwitcher, onOpenThemeSelector, onOpenTerminal, onToggleIntegratedTerminal, onTogglePreview, onToggleProjectFiles, onHistoryBack, onHistoryForward, onNavigateToSession, onCommitNavigation])
+  }, [isMobile, searchInputRef, chatInputRef, dispatch, onToggleSidebar, onToggleRightSidebar, onToggleMissionControl, onOpenCommandPalette, onOpenSettings, onOpenProjectSwitcher, onOpenThemeSelector, onOpenTerminal, onToggleIntegratedTerminal, onTogglePreview, onToggleProjectFiles, onHistoryBack, onHistoryForward, onNavigateToSession, onCommitNavigation])
 }

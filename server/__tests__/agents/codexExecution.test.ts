@@ -102,7 +102,7 @@ describe("Codex execution mappings", () => {
     await startCodexExecution(runtime, { cwd: "/work", contextWindowTokens: null })
     expect(runtime.startThread).toHaveBeenCalledWith(expect.not.objectContaining({ config: expect.anything() }))
     await continueCodexExecution(runtime, "thread-1", { cwd: "/work", message: "Reset", contextWindowTokens: null, reloadContextWindow: true })
-    expect(runtime.resumeThread).toHaveBeenCalledWith("thread-1", { cwd: "/work", config: {} })
+    expect(runtime.resumeThread).toHaveBeenCalledWith("thread-1", { cwd: "/work", config: {}, excludeTurns: true })
     expect(vi.mocked(runtime.call).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(runtime.resumeThread).mock.invocationCallOrder[0])
   })
 
@@ -126,6 +126,11 @@ describe("Codex execution mappings", () => {
       sandbox: "read-only",
     })
     expect(buildCodexAccessSettings({ mode: "bypassPermissions" })).toEqual({
+      approvalPolicy: "on-request",
+      approvalsReviewer: "auto_review",
+      sandbox: "danger-full-access",
+    })
+    expect(buildCodexAccessSettings({ mode: "neverAskFullAccess" })).toEqual({
       approvalPolicy: "never",
       approvalsReviewer: "user",
       sandbox: "danger-full-access",
@@ -209,6 +214,7 @@ describe("Codex execution mappings", () => {
     )
 
     expect(runtime.resumeThread).toHaveBeenCalledWith("thread-1", {
+      excludeTurns: true,
       cwd: "/work/project",
       approvalPolicy: "never",
       approvalsReviewer: "user",
@@ -259,7 +265,7 @@ describe("Codex execution mappings", () => {
     const runtime = client()
     await continueCodexExecution(runtime, "thread-1", { cwd: "/work", message: "Continue" })
 
-    expect(runtime.resumeThread).toHaveBeenCalledWith("thread-1", { cwd: "/work" })
+    expect(runtime.resumeThread).toHaveBeenCalledWith("thread-1", { cwd: "/work", excludeTurns: true })
     expect(runtime.startTurn).toHaveBeenCalledWith({
       threadId: "thread-1",
       input: [{ type: "text", text: "Continue", text_elements: [] }],
@@ -272,7 +278,7 @@ describe("Codex execution mappings", () => {
     vi.mocked(codexSessionConfig).mockResolvedValue(config)
     const runtime = client()
     await startCodexExecution(runtime, { cwd: "/work", message: "Open site", permissions: { mode: "bypassPermissions" } })
-    expect(runtime.startThread).toHaveBeenCalledWith(expect.objectContaining({ config, approvalPolicy: "never", sandbox: "danger-full-access" }))
+    expect(runtime.startThread).toHaveBeenCalledWith(expect.objectContaining({ config, approvalPolicy: "on-request", approvalsReviewer: "auto_review", sandbox: "danger-full-access" }))
     expect(vi.mocked(runtime.startThread).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(runtime.startTurn).mock.invocationCallOrder[0])
   })
 
@@ -283,6 +289,37 @@ describe("Codex execution mappings", () => {
     await continueCodexExecution(runtime, "thread-1", { cwd: "/work", message: "Continue" })
     expect(codexSessionConfig).toHaveBeenCalledWith(runtime, "/work", "thread-1")
     expect(runtime.resumeThread).toHaveBeenCalledWith("thread-1", expect.objectContaining({ config }))
+  })
+
+  it.each(["queue", "steer"] as const)("recovers a remotely active turn for %s on a metadata-only resume", async intent => {
+    const runtime = client({
+      resumeThread: vi.fn().mockResolvedValue({ thread: thread({ status: { type: "active" } }) }),
+      call: vi.fn().mockResolvedValue({ data: [{ id: "external", status: "inProgress" }] }),
+    })
+    const result = await continueCodexExecution(runtime, "thread-1", { cwd: "/work", message: "Next", deliveryIntent: intent })
+    expect(runtime.call).toHaveBeenCalledWith("thread/turns/list", { threadId: "thread-1", limit: 1, sortDirection: "desc", itemsView: "notLoaded" })
+    expect(result.action).toBe(intent === "steer" ? "steered" : "busy")
+    expect(runtime.startTurn).not.toHaveBeenCalled()
+  })
+
+  it("starts a turn directly on a subscribed idle thread", async () => {
+    const runtime = client({ idleThreadForTurn: vi.fn().mockResolvedValue({ thread: thread(), model: "configured" }) })
+    const result = await continueCodexExecution(runtime, "thread-1", { cwd: "/work", message: "Next", commandId: "send-1" })
+    expect(runtime.resumeThread).not.toHaveBeenCalled()
+    expect(codexSessionConfig).not.toHaveBeenCalled()
+    expect(runtime.startTurn).toHaveBeenCalledWith(expect.objectContaining({ threadId: "thread-1", clientUserMessageId: "send-1" }))
+    expect(result).toMatchObject({ action: "started", turnModel: { model: "configured" } })
+  })
+
+  it("leaves compaction to the native provider on start and resume", async () => {
+    const runtime = client()
+    const options = { cwd: "/work", message: "Next", contextWindowTokens: 475000 }
+    await startCodexExecution(runtime, options)
+    await continueCodexExecution(runtime, "thread-1", options)
+    for (const config of [vi.mocked(runtime.startThread).mock.calls[0][0]?.config, vi.mocked(runtime.resumeThread).mock.calls[0][1]?.config]) {
+      expect(config).toHaveProperty("model_context_window", 475000)
+      expect(config).not.toHaveProperty("model_auto_compact_token_limit")
+    }
   })
 
   it("steers an active turn discovered while resuming", async () => {

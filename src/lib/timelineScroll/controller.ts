@@ -1,4 +1,5 @@
 import { isAnimatingSize } from "./animation"
+import { scrollChatWithControl } from "../chatWheel"
 import { FlipGuard } from "./flipGuard"
 import { followReducer, RESUME_DISTANCE, type FollowEvent, type FollowState } from "./follow"
 import type { BlockWindow, BlockWindowHost, WindowViewport } from "./blockWindow"
@@ -265,6 +266,7 @@ export class TimelineScrollController implements TimelineHandle, BlockWindowHost
     const onWheel = (event: WheelEvent) => {
       this.clearUserAnchors()
       this.dispatch({ type: "wheel", deltaY: event.deltaY })
+      scrollChatWithControl(el, event)
     }
     const onTouchStart = (event: TouchEvent) => {
       this.touching = true
@@ -314,7 +316,7 @@ export class TimelineScrollController implements TimelineHandle, BlockWindowHost
     }
 
     el.addEventListener("scroll", onScroll, { passive: true })
-    el.addEventListener("wheel", onWheel, { passive: true })
+    el.addEventListener("wheel", onWheel, { passive: false })
     el.addEventListener("touchstart", onTouchStart, { passive: true })
     el.addEventListener("touchmove", onTouchMove, { passive: true })
     el.addEventListener("touchend", onTouchEnd)

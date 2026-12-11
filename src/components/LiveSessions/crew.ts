@@ -100,6 +100,7 @@ export function memberStatus(
   if (pending.awaitingQuestion.has(id)) return { state: "needs-you", need: "question" }
   if (pending.awaitingPrompt.has(id)) return { state: "needs-you", need: "input" }
   if (pending.awaitingPlan.has(id)) return { state: "needs-you", need: "plan" }
+  if (value.waitingForInput) return { state: "needs-you", need: "input" }
   if (value.agentStatus === "deferred") return { state: "needs-you", need: "deferred" }
   const working = isSessionActive(value, procBySession)
     && (!value.agentStatus || WORKING_STATUSES.has(value.agentStatus))

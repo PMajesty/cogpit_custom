@@ -138,7 +138,7 @@ describe("CodexAppServer transport", () => {
     expect(harness.spawn).toHaveBeenCalledTimes(1)
     expect(harness.spawn).toHaveBeenCalledWith(
       "codex",
-      ["app-server", "--stdio"],
+      ["app-server", "--stdio", "-c", "thread_unload_delay_secs=0"],
       expect.objectContaining({ stdio: ["pipe", "pipe", "pipe"] }),
     )
 
@@ -329,12 +329,13 @@ describe("CodexAppServer transport", () => {
 describe("CodexAppServer version drift", () => {
   const OLD = "cogpit/0.151.0 (Mac OS 26.2.0; arm64)"
 
-  it("reconnects when codex is upgraded under an idle connection", async () => {
+  it.each(["periodic check", "in-app update"])("reconnects an upgraded idle connection after a %s", async (reason) => {
     const readInstalledVersion = vi.fn(async () => "0.152.0")
     const harness = createHarness({ readInstalledVersion })
     const first = await initialize(harness, OLD)
 
-    harness.clock.now += 60_000
+    if (reason === "in-app update") harness.server.invalidateVersionCheck()
+    else harness.clock.now += 60_000
     const restarted = harness.server.start()
     await vi.waitFor(() => expect(harness.children).toHaveLength(2))
     expect(first.kill).toHaveBeenCalledWith("SIGTERM")
@@ -357,6 +358,21 @@ describe("CodexAppServer version drift", () => {
     await expect(harness.server.start()).resolves.toEqual({ userAgent: OLD })
     expect(readInstalledVersion).toHaveBeenCalledTimes(1)
     expect(harness.spawn).toHaveBeenCalledTimes(1)
+  })
+
+  it("keeps a turn that starts while the updated executable is being checked", async () => {
+    let finish!: (version: string) => void
+    const harness = createHarness({ readInstalledVersion: () => new Promise(resolve => { finish = resolve }) })
+    const child = await initialize(harness, OLD)
+    harness.server.invalidateVersionCheck()
+    const checking = harness.server.start()
+    const turn = harness.server.startTurn("thread-1", "Continue this turn")
+    const request = requestFor(child, "turn/start")
+    child.send({ id: request.id, result: { turn: { id: "turn-1", status: "inProgress", items: [] } } })
+    await turn
+    finish("0.152.0")
+    await expect(checking).resolves.toEqual({ userAgent: OLD })
+    expect(child.kill).not.toHaveBeenCalled()
   })
 
   it("probes at most once per interval", async () => {
@@ -382,6 +398,7 @@ describe("CodexAppServer version drift", () => {
     })
     await turn
 
+    harness.server.invalidateVersionCheck()
     harness.clock.now += 60_000
     await harness.server.start()
     expect(readInstalledVersion).not.toHaveBeenCalled()
@@ -411,6 +428,19 @@ describe("CodexAppServer version drift", () => {
 })
 
 describe("CodexAppServer threads and goals", () => {
+  it("retries the same resume when the native writer is still closing", async () => {
+    const harness = createHarness()
+    const child = await initialize(harness)
+    const resume = harness.server.resumeThread("thread-1", { excludeTurns: true })
+    const first = requestFor(child, "thread/resume")
+    child.send({ id: first.id, error: { code: -32600, message: "thread is closing; retry thread/resume after the thread is closed" } })
+    await vi.waitFor(() => expect(child.messages.filter(request => request.method === "thread/resume")).toHaveLength(2))
+    const second = child.messages.filter(request => request.method === "thread/resume")[1]!
+    expect(second.params).toEqual(first.params)
+    child.send({ id: second.id, result: { thread: { id: "thread-1" } } })
+    await expect(resume).resolves.toMatchObject({ thread: { id: "thread-1" } })
+  })
+
   it("tracks active turn ids for steering and interruption", async () => {
     const harness = createHarness()
     const child = await initialize(harness)

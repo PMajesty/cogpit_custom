@@ -15,6 +15,7 @@ export interface NewSessionProject {
 }
 
 interface NewSessionButtonProps {
+  quickStart?: boolean
   onGeneralChat?: () => void
   recentChats?: readonly { key: string; title: string; open: () => void }[]
   /** Null when the sidebar is not focused on a project. */
@@ -41,6 +42,7 @@ function NewIcon({ creatingSession }: { creatingSession?: boolean }) {
  */
 export function NewSessionButton({
   project,
+  quickStart = false,
   onGeneralChat,
   recentChats,
   onNewSession,
@@ -73,6 +75,14 @@ export function NewSessionButton({
   const choose = (start: () => void) => {
     onPickerOpenChange(false)
     start()
+  }
+  if (quickStart && onGeneralChat) {
+    return (
+      <Button type="button" size="icon-sm" aria-label="New chat" title="Start a chat outside a project"
+        disabled={creatingSession} className="shrink-0" onClick={onGeneralChat}>
+        <NewIcon creatingSession={creatingSession} />
+      </Button>
+    )
   }
   return (
     <Popover open={pickerOpen} onOpenChange={onPickerOpenChange}>

@@ -10,13 +10,14 @@ import type { ActiveSessionInfo } from "@/components/LiveSessions/types"
 const mocks = vi.hoisted(() => ({
   sessionSource: null as { dirName: string; fileName: string; agentKind?: AgentKind } | null,
   inventorySessions: [] as ActiveSessionInfo[],
+  handoff: vi.fn(),
 }))
 
 vi.mock("@/contexts/AppContext", () => ({
   useAppContext: () => ({ config: { defaultAgentKind: "claude", networkUrl: null } }),
 }))
 vi.mock("@/contexts/SessionContext", () => ({
-  useSessionControls: () => ({ sessionSource: mocks.sessionSource }),
+  useSessionControls: () => ({ sessionSource: mocks.sessionSource, actions: { handleAccountHandoff: mocks.handoff } }),
 }))
 vi.mock("@/contexts/SessionInventoryContext", () => ({
   useSessionInventoryOptional: () => ({ sessions: mocks.inventorySessions }),
@@ -26,7 +27,8 @@ vi.mock("@/components/LeakIndicator", () => ({
   LeakIndicator: ({ onReview }: { onReview: () => void }) => <button onClick={onReview}>Leak monitor</button>,
 }))
 vi.mock("@/components/TokenUsageWidget", () => ({
-  TokenUsageIndicator: ({ agentKind }: { agentKind: string }) => <span>Usage for {agentKind}</span>,
+  TokenUsageIndicator: ({ agentKind, instanceId = "default" }: { agentKind: string; instanceId?: string }) =>
+    <button>Usage for {agentKind}{instanceId !== "default" && ` · ${instanceId}`}</button>,
 }))
 vi.mock("@/components/DeviceSwitcher", () => ({ DeviceSwitcher: () => null }))
 vi.mock("@/components/UpdatesMenu", () => ({ UpdatesMenu: () => null }))
@@ -101,6 +103,16 @@ describe("AppDock", () => {
     expect(screen.getByText("Usage for codex")).toBeInTheDocument()
   })
 
+  it("reads the draft or live connection without changing it", async () => {
+    mocks.sessionSource = { dirName: "instance__work__codex__L3RtcA", fileName: "s.jsonl" }
+    const { rerender } = render(<AppDock {...PROPS} usageAccount={{ agentKind: "codex", instanceId: "personal" }} />)
+    await userEvent.click(screen.getByRole("button", { name: "Usage for codex · personal" }))
+    expect(mocks.handoff).not.toHaveBeenCalled()
+    rerender(<AppDock {...PROPS} />)
+    await userEvent.click(screen.getByRole("button", { name: "Usage for codex · work" }))
+    expect(mocks.handoff).not.toHaveBeenCalled()
+  })
+
   it("offers the terminal toggle only with a handler", async () => {
     const { unmount } = render(<AppDock {...PROPS} />)
     await userEvent.click(screen.getByRole("button", { name: "Terminal" }))
@@ -111,9 +123,11 @@ describe("AppDock", () => {
     expect(screen.queryByRole("button", { name: "Terminal" })).not.toBeInTheDocument()
   })
 
-  it("always carries the app menu", () => {
+  it("opens settings directly and keeps other app commands available", async () => {
     render(<AppDock {...PROPS} />)
-    expect(screen.getByRole("button", { name: "Settings and more" })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole("button", { name: "Settings" }))
+    expect(PROPS.onOpenSettings).toHaveBeenCalledOnce()
+    expect(screen.getByRole("button", { name: "More app commands" })).toBeInTheDocument()
   })
 
   it("carries the edition's account control, wired to sign-out and the edition's main views", async () => {

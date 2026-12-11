@@ -43,11 +43,14 @@ describe("ErrorBanner for a config file the agent would not start with", () => {
     expect(await screen.findByText("Couldn't restore: The backup is not valid JSON either")).toBeInTheDocument()
   })
 
-  it("offers no restore for a session on another account, whose config this server does not keep", () => {
+  it("restores through the account that reported the failure", async () => {
+    mocks.authFetch.mockResolvedValueOnce(new Response("{}", { status: 200 }))
     render(<ErrorBanner error={agentConfigInvalidMessage("claude", { path: PATH, backupPath: BACKUP }, CLI_TEXT)} agentKind="claude" instanceId="work" />)
 
     expect(screen.getByText("Claude Code can't start: a config file isn't valid JSON.")).toBeInTheDocument()
-    expect(screen.queryByRole("button", { name: "Restore from backup" })).toBeNull()
+    fireEvent.click(screen.getByRole("button", { name: "Restore from backup" }))
+    fireEvent.click(await screen.findByRole("button", { name: "Restore" }))
+    await waitFor(() => expect(mocks.authFetch).toHaveBeenCalledWith("/api/agent-check/restore-config", expect.objectContaining({ body: JSON.stringify({ path: PATH, instanceId: "work" }) })))
   })
 
   it("offers no restore when the agent named no backup", () => {
