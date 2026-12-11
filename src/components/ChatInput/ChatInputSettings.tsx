@@ -1,6 +1,7 @@
 import { AgentAccountPicker } from "@/components/AgentAccountPicker"
 import { ProviderSelection } from "./settings/ProviderSelection"
 import { memo, useCallback, useState, type ReactNode } from "react"
+import { useProviderAccounts } from "@/lib/agents/providerAccounts"
 import { useModelCapabilities } from "@/hooks/useModelCapabilities"
 import { DEFAULT_AGENT_KIND, type AgentKind } from "@/lib/agents"
 import type { PermissionMode } from "@/lib/permissions"
@@ -8,6 +9,7 @@ import { DesktopChatInputSettings } from "./settings/DesktopChatInputSettings"
 import { useFullAccessConfirmation } from "./settings/FullAccessConfirm"
 import { MobileChatInputSettings } from "./settings/MobileChatInputSettings"
 import { friendlyModelName, resolveDefaultModelName } from "./settings/modelOptions"
+import { useQCodeModelShortlist } from "./settings/useQCodeModelShortlist"
 import type { CommonSettingsControlProps, SettingOption } from "./settings/types"
 
 export interface ChatInputSettingsProps {
@@ -154,11 +156,15 @@ export const ChatInputSettings = memo(function ChatInputSettings({
       ? { ...option, description, label: resolvedDefaultName, menuLabel: option.label }
       : { ...option, description }
   })
+  const report = useProviderAccounts(Boolean(instanceId && instanceId !== "default"))
+  const qcode = report?.listing?.instances.some(account => account.id === instanceId && account.agent === agentKind && account.provider === "qcode") ?? false
+  const shortlist = useQCodeModelShortlist(qcode ? instanceId : undefined, modelOptions, selectedModel)
   const commonSettingsProps: CommonSettingsControlProps = {
     agentKind,
     selectedModel,
     resolvedDefaultName,
-    modelOptions,
+    modelOptions: shortlist.options,
+    modelListTools: shortlist.controls,
     onModelChange: handleModelChange,
     selectedEffort: normalizeEffort(selectedEffort),
     effortOptions,

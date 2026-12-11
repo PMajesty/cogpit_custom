@@ -22,6 +22,7 @@ interface ModelPickerProps {
   selectedModel: string
   resolvedDefaultName: string
   modelOptions: readonly SettingOption[]
+  modelListTools?: ReactNode
   onModelChange: (model: string) => void
   /** Already normalised to one of `effortOptions`, or "" when there are none. */
   selectedEffort: string
@@ -42,6 +43,7 @@ export function ModelPicker({
   selectedModel,
   resolvedDefaultName,
   modelOptions,
+  modelListTools,
   onModelChange,
   selectedEffort,
   effortOptions,
@@ -159,6 +161,7 @@ export function ModelPicker({
                 />
               ))}
             </PickerList>
+            {modelListTools}
           </div>
 
         {showEffort && (

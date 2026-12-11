@@ -1,3 +1,4 @@
+import type { ReactNode } from "react"
 import type { PermissionMode } from "@/lib/permissions"
 import type { AgentKind } from "@/lib/agents"
 import type { ServiceTierOption } from "@/lib/utils"
@@ -16,6 +17,7 @@ export interface CommonSettingsControlProps {
   selectedModel: string
   resolvedDefaultName: string
   modelOptions: readonly SettingOption[]
+  modelListTools?: ReactNode
   onModelChange: (model: string) => void
   /** Already clamped to one of `effortOptions`, or "" when the model offers none. */
   selectedEffort: string

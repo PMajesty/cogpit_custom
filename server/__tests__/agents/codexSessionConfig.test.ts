@@ -102,6 +102,18 @@ describe("Codex session configuration", () => {
     expect(config["shell_environment_policy.set.PATH"]).toBeUndefined()
   })
 
+  it("keeps the Codex tools but disables hosted search for QCode only, independently of the thread model", async () => {
+    client.call.mockResolvedValue({ config: { model_provider: "qcode", model: "claude-opus-5-5" } })
+    const config = await codexSessionConfig(client, root)
+    expect(config.web_search).toBe("disabled")
+    expect(config.developer_instructions).toContain("local filesystem tools")
+    expect(config).not.toHaveProperty("features.shell_tool")
+    client.call.mockResolvedValue({ config: { model_provider: "qcode", model: "gemini-4-neon" } })
+    expect(await codexSessionConfig(client, root)).toHaveProperty("web_search", "disabled")
+    client.call.mockResolvedValue({ config: { model_provider: "other", model: "claude-opus-5-5" } })
+    expect(await codexSessionConfig(client, root)).not.toHaveProperty("web_search")
+  })
+
   it("does not silently replace instructions if effective config cannot be read", async () => {
     installShim()
     client.call.mockRejectedValue(new Error("config unavailable"))

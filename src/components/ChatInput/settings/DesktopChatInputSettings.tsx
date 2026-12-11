@@ -29,6 +29,7 @@ export function DesktopChatInputSettings({
   selectedModel,
   resolvedDefaultName,
   modelOptions,
+  modelListTools,
   onModelChange,
   selectedEffort,
   effortOptions,
@@ -156,6 +157,7 @@ export function DesktopChatInputSettings({
           selectedModel={selectedModel}
           resolvedDefaultName={resolvedDefaultName}
           modelOptions={modelOptions}
+          modelListTools={modelListTools}
           onModelChange={onModelChange}
           selectedEffort={selectedEffort}
           effortOptions={effortOptions}

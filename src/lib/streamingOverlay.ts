@@ -127,7 +127,7 @@ export function applyDeltas(
 
 // ── Reconciliation ───────────────────────────────────────────────────
 
-const MSG_ID_RE = /"id"\s*:\s*"(msg_[A-Za-z0-9]+)"/g
+const MSG_ID_RE = /"id"\s*:\s*"((?:msg|rs)_[A-Za-z0-9_-]+)"/g
 
 /**
  * Drop MAIN-THREAD overlay messages whose complete JSONL line has arrived.

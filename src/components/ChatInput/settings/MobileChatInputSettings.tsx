@@ -105,6 +105,7 @@ interface MobileModelControlsProps {
   selectedModel: string
   onModelChange: (model: string) => void
   modelOptions: readonly SettingOption[]
+  modelListTools?: ReactNode
   selectedEffort: string
   onEffortChange: (effort: string) => void
   effortOptions: readonly SettingOption[]
@@ -127,6 +128,7 @@ function MobileModelControls({
   selectedModel,
   onModelChange,
   modelOptions,
+  modelListTools,
   selectedEffort,
   onEffortChange,
   effortOptions,
@@ -159,6 +161,7 @@ function MobileModelControls({
           options={modelOptions}
           onChange={onModelChange}
         />
+        {modelListTools && <div className="col-span-2">{modelListTools}</div>}
 
         {effortOptions.length > 0 && (
           <MobileSelectControl
@@ -352,6 +355,7 @@ export function MobileChatInputSettings({
   resolvedDefaultName,
   catalogOptions,
   modelOptions,
+  modelListTools,
   onModelChange,
   selectedEffort,
   effortOptions,
@@ -446,6 +450,7 @@ export function MobileChatInputSettings({
               selectedModel={selectedModel}
               onModelChange={onModelChange}
               modelOptions={modelOptions}
+              modelListTools={modelListTools}
               selectedEffort={selectedEffort}
               onEffortChange={onEffortChange}
               effortOptions={effortOptions}

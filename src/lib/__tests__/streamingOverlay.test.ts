@@ -131,6 +131,12 @@ describe("reconcileWithLines", () => {
     expect(next.map((m) => m.messageId)).toEqual(["msg_pending"])
   })
 
+  it.each(["msg_resp_example-with-dashes_0", "rs_resp_example-with-dashes_0"])("hands a completed gateway item %s to the transcript", (id) => {
+    const live = applyDeltas(overlay, [delta({ messageId: id, delta: "same text" })])
+    const line = JSON.stringify({ type: "response_item", payload: { id, type: "message", role: "assistant" } })
+    expect(reconcileWithLines(live, [line])).toEqual(overlay)
+  })
+
   it("matches ids inside synthesized agent_progress lines", () => {
     const line = JSON.stringify({
       type: "progress",
