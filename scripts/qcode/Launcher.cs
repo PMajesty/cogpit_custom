@@ -8,6 +8,11 @@ using System.Windows.Forms;
 using System.Drawing;
 using System.Threading;
 
+[assembly: AssemblyTitle("Cogpit QCode")]
+[assembly: AssemblyDescription("Cogpit QCode для Windows")]
+[assembly: AssemblyProduct("Cogpit QCode")]
+[assembly: AssemblyVersion("3.8.2.0")]
+
 static class Launcher {
     const string Name = "Cogpit QCode";
     const string Binary = Name + ".exe";
@@ -15,7 +20,7 @@ static class Launcher {
     static void Main() {
         Application.EnableVisualStyles();
         try {
-            string root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "CogpitQCode", "app");
+            string root = Path.Combine(Environment.GetEnvironmentVariable("LOCALAPPDATA") ?? Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "CogpitQCode", "app");
             string folder = Path.Combine(root, Payload.Hash.Substring(0, 16));
             string exe = Path.Combine(folder, Binary);
             using (var mutex = new Mutex(false, @"Local\CogpitQCode-" + Payload.Hash)) {
@@ -56,6 +61,7 @@ static class Launcher {
                     foreach (var item in zip.Entries) {
                         var dest = Path.GetFullPath(Path.Combine(temp,item.FullName));
                         if (!dest.StartsWith(temp + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException();
+                        if (item.Name.Length == 0) { Directory.CreateDirectory(dest); continue; }
                         Directory.CreateDirectory(Path.GetDirectoryName(dest));
                         using (var src = item.Open())
                         using (var output = new FileStream(dest,FileMode.CreateNew,FileAccess.Write,FileShare.None)) {

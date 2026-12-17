@@ -34,6 +34,8 @@ export interface ChatInputSettingsProps extends SessionSettingInputs {
   mobile?: boolean
 }
 
+const effortLabels: Record<string,string> = { low:"Низкая",medium:"Средняя",high:"Высокая",xhigh:"Очень высокая",max:"Максимальная",ultra:"Ультра",minimal:"Минимальная",none:"Без рассуждений" }
+
 export const ChatInputSettings = memo(function ChatInputSettings({
   agentKind = DEFAULT_AGENT_KIND,
   instanceId,
@@ -121,7 +123,7 @@ export const ChatInputSettings = memo(function ChatInputSettings({
     modelListTools: shortlist.controls,
     onModelChange: handleModelChange,
     selectedEffort: normalizeEffort(selectedEffort),
-    effortOptions,
+    effortOptions: window.qcodeDesktop ? effortOptions.map(option => ({ ...option, label: effortLabels[option.value] ?? (option.value ? option.label : "Авто") })) : effortOptions,
     onEffortChange: handleEffortChange,
     fastTier,
     serviceTiers,

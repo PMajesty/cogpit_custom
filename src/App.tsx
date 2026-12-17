@@ -395,7 +395,7 @@ export default function App() {
   const backgroundAgents = useBackgroundAgents(sessionCwd ?? null)
 
   // Permissions management
-  const perms = usePermissions(currentAgentKind, !!window.qcodeDesktop || config.freshInstall, config.preferApprovalHook)
+  const perms = usePermissions(currentAgentKind, !!window.qcodeDesktop || config.freshInstall, !window.qcodeDesktop && config.preferApprovalHook)
   const permsSetMode = perms.setMode
 
   // Permission requests — SDK resolves canUseTool in-place, no retry needed
@@ -490,7 +490,7 @@ export default function App() {
     }, [setContextWindowTokens, setSelectedModel, setSelectedEffort, setFastModeEnabled, setServiceTier, setSubagentTier, setUltracodeEnabled, permsSetMode]),
   })
   // A session keeps its own permission mode unless the user picked one here.
-  const pickedPermissions = sessionConfig.picked.includes("permissionMode") ? perms.config : undefined
+  const pickedPermissions = window.qcodeDesktop || sessionConfig.picked.includes("permissionMode") ? perms.config : undefined
 
   // MCP server selection
   const mcpData = useMcpServers(

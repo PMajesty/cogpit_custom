@@ -19,7 +19,7 @@ export function SimpleWorkspace({ navigation, sessionView, advanced }: Pick<Desk
   const kind = config.defaultAgentKind
   const history = sessions.filter(item => agentKindForDirName(item.dirName) === kind &&
     splitInstanceDirName(item.dirName).instanceId === "default" && !item.agentName)
-  const recent = [{ cwd, dirName:projectDirNameFor(kind,cwd), name:"Общая папка чатов" }]
+  const recent = [{ cwd, dirName:projectDirNameFor(kind,cwd), name:"Мои чаты" }]
   return <div className="flex min-h-0 flex-1">
     <aside className="flex w-[clamp(210px,22vw,310px)] flex-col gap-3 border-r bg-muted/25 p-3">
       <div className="flex h-9 items-center gap-2 px-2 font-semibold [-webkit-app-region:drag]">
@@ -53,7 +53,7 @@ export function SimpleWorkspace({ navigation, sessionView, advanced }: Pick<Desk
           <div className="m-auto w-full max-w-3xl">
             {state.pendingDirName ? <>{sessionView.pendingTurns}{sessionView.pendingComposer}</> : <>
               <h1 className="mb-6 text-center text-3xl font-semibold tracking-tight">Чем могу помочь?</h1>
-              <HomeComposer recent={recent} start={{defaultAgentKind:kind,onStart:navigation.onStartNewSessionWith}} />
+              <HomeComposer recent={recent} start={{defaultAgentKind:kind,permissionModeFor:()=>"default",onStart:navigation.onStartNewSessionWith}} />
               <p className="mt-4 text-center text-sm text-muted-foreground">Для работы с файлами выберите папку или перетащите изображение в чат.</p>
             </>}
           </div>

@@ -1,3 +1,4 @@
+import { quietAction } from "@/lib/simpleMode"
 import { useEffect, useEffectEvent } from "react"
 import { Shield, Terminal, PenLine, Eye, Search, Globe, Wrench, Check, X, Infinity as InfinityIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -44,6 +45,16 @@ function getToolMeta(toolName: string): ToolMeta {
     case "WebSearch": return { label: "Web search", icon: Globe, tone: "net" }
     default: return { label: toolName, icon: Wrench, tone: "other" }
   }
+}
+
+function qcodePrompt({toolName,input}: PermissionRequest) {
+  const match = typeof input.message === "string" && /^Allow the (quiet_web|quiet_browser|quiet_computer) MCP server to run tool "(\w+)"\?$/.exec(input.message)
+  if (!match || match[1] !== toolName.split(":")[0]) return
+  const app = match[1] === "quiet_web" ? "Отдельный браузер" : match[1] === "quiet_browser" ? "Ваш браузер" : "Windows"
+  const action = quietAction(match[2]) ?? "Выполнить " + match[2]
+  const args = input.arguments
+  const details = args && typeof args === "object" && Object.keys(args).length === 1 && "url" in args && typeof args.url === "string" ? args.url : JSON.stringify(args)
+  return { app, action, details, sharedProfile: match[1] === "quiet_browser" }
 }
 
 function getToolDetail(toolName: string, input: Record<string, unknown>): string | null {
@@ -108,6 +119,7 @@ export function PermissionRequestBar({ requests, responding, onRespond, onRespon
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  const prompt = current && window.qcodeDesktop ? qcodePrompt(current) : undefined
   const meta = current ? getToolMeta(current.toolName) : null
   const detail = current ? getToolDetail(current.toolName, current.input) : null
   const rationale = current?.decisionReason || current?.description || current?.blockedPath
@@ -120,18 +132,26 @@ export function PermissionRequestBar({ requests, responding, onRespond, onRespon
 
   return (
     <div className="motion-slide-down-in border-b border-warning/20 bg-warning/5">
-      <div className="flex items-center gap-3 px-4 py-2.5">
+      <div className={window.qcodeDesktop ? "flex flex-wrap items-center gap-2 px-4 py-2.5" : "flex items-center gap-3 px-4 py-2.5"}>
         <div className="flex shrink-0 items-center gap-2">
           <div className="flex size-7 items-center justify-center rounded-md bg-warning/10 text-warning">
             <Shield className="size-4" />
           </div>
           <div className="flex items-center gap-1.5">
             <Icon className="size-4 text-muted-foreground" />
-            <span className="text-sm font-medium text-foreground">{meta.label}</span>
+            <span className="text-sm font-medium text-foreground">{prompt?.app ?? meta.label}</span>
           </div>
         </div>
 
-        {detail && (
+        {window.qcodeDesktop ? (
+          <div className="min-w-0 flex-1 basis-52 text-sm">
+            {prompt && <div className="font-medium">{prompt.action}?</div>}
+            {prompt?.sharedProfile && <p className="text-xs text-warning">Расширение может дать доступ и к другим вкладкам и аккаунтам этого браузера.</p>}
+            <div className="max-h-32 overflow-auto whitespace-pre-wrap break-all font-mono text-xs text-muted-foreground" dir="auto">
+              {prompt ? prompt.details : detail}
+            </div>
+          </div>
+        ) : detail && (
           <div className="min-w-0 flex-1">
             <code className="block truncate rounded-md border bg-muted/40 px-2 py-1 font-mono text-xs text-muted-foreground">
               {detail}
@@ -139,7 +159,7 @@ export function PermissionRequestBar({ requests, responding, onRespond, onRespon
           </div>
         )}
 
-        {rationale && rationale !== detail && (
+        {!prompt && rationale && rationale !== detail && (
           <p className="hidden max-w-64 truncate text-xs text-muted-foreground xl:block" title={rationale}>
             {rationale}
           </p>
@@ -151,7 +171,7 @@ export function PermissionRequestBar({ requests, responding, onRespond, onRespon
           </Badge>
         )}
 
-        <div className="flex shrink-0 items-center gap-1.5">
+        <div className="ml-auto flex shrink-0 items-center gap-1.5">
           {canDeny && (
             <Button
               key={current.requestId}
@@ -180,7 +200,7 @@ export function PermissionRequestBar({ requests, responding, onRespond, onRespon
                 : `Allow ${current.toolName} for this session${approvalShortcuts ? " (S)" : ""}`}
             >
               <InfinityIcon data-icon="inline-start" />
-              {hasScopedSuggestion ? "Remember rule" : "Session"}
+              {hasScopedSuggestion ? "Remember rule" : window.qcodeDesktop ? "До конца чата" : "Session"}
               {approvalShortcuts && <kbd className="ml-0.5 font-mono text-xs text-muted-foreground">S</kbd>}
             </Button>
           )}

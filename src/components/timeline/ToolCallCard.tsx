@@ -35,6 +35,7 @@ import { commandCaption, toolCallFailed, toolVerb } from "@/lib/toolActivity"
 import { computeDiff } from "@/lib/rendering/diff"
 import { crewCallSentence, describeCrewCall, type CrewCall } from "@/lib/crewCommands"
 import { revealSessionById } from "@/lib/revealSession"
+import { quietAction } from "@/lib/simpleMode"
 import { agentKindForDirName, capabilitiesFor } from "@/lib/agents"
 import { useSessionNamer } from "@/hooks/useSessionNamer"
 
@@ -194,7 +195,7 @@ function ToolCallCardBody({
     () => (hasCommand ? describeCrewCall(getCommandText(toolCall.input), toolCall.result) : null),
     [hasCommand, toolCall.input, toolCall.result],
   )
-  const displayName = crewCall ? "Crew" : presentation.label
+  const displayName = crewCall ? "Crew" : quietAction(toolCall.name) ?? presentation.label
   const nameTitle = presentation.label === toolCall.name
     ? toolCall.name
     : `${presentation.label} (${toolCall.name})`

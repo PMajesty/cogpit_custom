@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto"
+import { createHash, randomUUID } from "node:crypto"
 import { app, BrowserWindow, dialog, ipcMain, safeStorage } from "electron"
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
@@ -92,12 +92,19 @@ async function launch() {
   for (const key of Object.keys(process.env)) {
     if (/^(COGPIT_|CODEX_|OPENAI_|ANTHROPIC_|CLAUDE_|QCODE_|ELECTRON_RENDERER_URL|PLAYWRIGHT_MCP_EXTENSION_TOKEN)/i.test(key)) delete process.env[key]
   }
-  Object.assign(process.env,{HOME:home,USERPROFILE:home,CODEX_HOME:cli,COGPIT_QCODE_WORKSPACE:workspace,COGPIT_QCODE_ACCOUNT:account,
+  Object.assign(process.env,{COGPIT_QCODE_HOME:home,CODEX_HOME:cli,COGPIT_QCODE_WORKSPACE:workspace,COGPIT_QCODE_ACCOUNT:account,
+    COGPIT_QCODE_TOOLS:bin,COGPIT_QCODE_GRANTS:"\\\\.\\pipe\\CogpitQCode-" + randomUUID() + "-",
     PATH:[bin,join(bin,"bin"),join(bin,"codex-path"),process.env.PATH].join(";")})
   process.chdir(workspace)
-  ipcMain.on("qcode:settings",event=>{
+  function fromChat(event) {
     const win=mainWindow()
-    if (win && event.sender===win.webContents && event.senderFrame===win.webContents.mainFrame && /^http:\/\/127\.0\.0\.1:\d+\//.test(event.senderFrame.url)) showSettings()
+    return win && event.sender===win.webContents && event.senderFrame===win.webContents.mainFrame && /^http:\/\/127\.0\.0\.1:\d+\//.test(event.senderFrame.url)
+  }
+  ipcMain.on("qcode:settings",event=>{if(fromChat(event)) showSettings()})
+  ipcMain.handle("qcode:check",async event=>{
+    if (!fromChat(event)) return
+    try { await validate(live); return "" }
+    catch (error) { return error.message }
   })
   await import("../out/main/main.js")
   if (panel && !mainWindow()) await new Promise(resolve=>app.once("browser-window-created",resolve))

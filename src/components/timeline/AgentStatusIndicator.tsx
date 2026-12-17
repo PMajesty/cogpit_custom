@@ -38,6 +38,24 @@ function StatusIcon({ status }: { status: SessionStatus }) {
 const FADE_DELAY = 2000 // ms to show "Done" before fading
 const FADE_DURATION = 600 // ms for the fade-out transition
 
+function QCodeWait() {
+  const [message, setMessage] = useState<string>()
+  useEffect(() => {
+    let active = true
+    const timer = setTimeout(async () => {
+      setMessage("Проверяем связь с qCode…")
+      const error = await window.qcodeDesktop?.check().catch(() => "Не удалось проверить подключение.")
+      if (active) setMessage(error || "Связь с qCode есть. Ждём ответ модели.")
+    }, 25_000)
+    return () => { active = false; clearTimeout(timer) }
+  }, [])
+  if (!message) return null
+  return <span role="status" className="text-xs text-muted-foreground">
+    {message}{" "}
+    <button type="button" className="underline underline-offset-2 hover:text-foreground" onClick={() => window.qcodeDesktop?.settings()}>Ключ и прокси</button>
+  </span>
+}
+
 function AgentStatusLine({
   status,
   label,
@@ -73,6 +91,7 @@ function AgentStatusLine({
       {!isCompleted && startTimestamp && (
         <LiveElapsed startTimestamp={startTimestamp} />
       )}
+      {window.qcodeDesktop && status.status === "processing" && <QCodeWait key={startTimestamp} />}
       {(status.pendingQueue ?? 0) > 0 && (
         <span className="ml-1 shrink-0 text-xs text-muted-foreground">
           +{status.pendingQueue} queued

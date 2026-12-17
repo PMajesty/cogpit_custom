@@ -177,7 +177,10 @@ function openKeyboardShortcuts(): void {
  * main process event loop or freezes the renderer.
  */
 function startServerWorker(userDataDir: string, isDev: boolean, log: StartupLog): Promise<number> {
-  const worker = utilityProcess.fork(join(__dirname, "server-worker.js"), [], { stdio: "pipe", serviceName: SERVER_SERVICE })
+  // Windows file dialogs need the real user profile. Only the server and its tools use the isolated home.
+  const home = portable && process.env.COGPIT_QCODE_HOME
+  const env = home ? { ...process.env, HOME: home, USERPROFILE: home } : undefined
+  const worker = utilityProcess.fork(join(__dirname, "server-worker.js"), [], { stdio: "pipe", serviceName: SERVER_SERVICE, env })
   serverProcess = worker
 
   // Piped rather than inherited so startup output also reaches the log a

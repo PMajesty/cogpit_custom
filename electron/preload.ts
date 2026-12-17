@@ -5,6 +5,7 @@ const workspace = process.argv.find(arg => arg.startsWith("--qcode-workspace="))
 if (workspace) contextBridge.exposeInMainWorld("qcodeDesktop", {
   workspace,
   settings: () => ipcRenderer.send("qcode:settings"),
+  check: () => ipcRenderer.invoke("qcode:check"),
 })
 
 ipcRenderer.on("window:top-edge", (_event, visible: boolean) => {

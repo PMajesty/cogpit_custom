@@ -1732,6 +1732,23 @@ describe("parseCodexSession", () => {
     ])
   })
 
+  it("keeps an interruption notice out of the conversation and the next prompt", () => {
+    const notice = "<turn_aborted>\nThe user interrupted the previous turn on purpose.\n</turn_aborted>"
+    const user = (text: string) => JSON.stringify({
+      type: "response_item", payload: { type: "message", role: "user", content: [{ type: "input_text", text }] },
+    })
+    const transcript = [
+      sessionMeta(), turnContext(), user("First"), user(notice),
+      JSON.stringify({ type: "event_msg", payload: { type: "turn_aborted" } }),
+      turnContext(), user("What does <turn_aborted> mean?"),
+    ]
+    const session = parseCodexSession(transcript.join("\n"))
+    expect(JSON.stringify(session.turns)).not.toContain("The user interrupted")
+    expect(JSON.stringify(session.turns)).toContain("What does <turn_aborted> mean?")
+    const read = createCodexPromptReader()
+    expect(transcript.map(line => read(JSON.parse(line))).filter(Boolean)).toEqual(["First", "What does <turn_aborted> mean?"])
+  })
+
   it("skips injected recommended-plugin context in Codex 0.145 rollouts", () => {
     const injected = "<recommended_plugins>\n- GitHub\n</recommended_plugins>\n<environment_context>internal</environment_context>"
     const text = [

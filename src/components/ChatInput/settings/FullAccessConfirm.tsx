@@ -36,7 +36,7 @@ export function useFullAccessConfirmation(
   const [pendingMode, setPendingMode] = useState<PermissionMode | null>(null)
 
   const change = useCallback((mode: PermissionMode) => {
-    if (isFullAccessMode(mode) && !explained()) setPendingMode(mode)
+    if (isFullAccessMode(mode) && (window.qcodeDesktop || !explained())) setPendingMode(mode)
     else onChange?.(mode)
   }, [onChange])
 
@@ -62,15 +62,17 @@ function FullAccessDialog({ open, onCancel, onConfirm }: { open: boolean; onCanc
           <AlertDialogMedia className="text-warning">
             <ShieldAlert />
           </AlertDialogMedia>
-          <AlertDialogTitle>Let the agent act without asking?</AlertDialogTitle>
+          <AlertDialogTitle>{window.qcodeDesktop ? "Разрешить действия без подтверждения?" : "Let the agent act without asking?"}</AlertDialogTitle>
           <AlertDialogDescription>
-            With Full access, the agent runs commands and changes or deletes files without asking you first.
-            Use it only in folders you trust. You can switch back at any time.
+            {window.qcodeDesktop ? "Ассистент сможет запускать команды, удалять файлы за пределами папки и действовать от вашего имени в открытых аккаунтах. Вредная инструкция на сайте или в документе может привести к потере данных. Для возврата откройте \"Доступ\" и выберите \"Спрашивать\"." : <>
+              With Full access, the agent runs commands and changes or deletes files without asking you first.
+              Use it only in folders you trust. You can switch back at any time.
+            </>}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel>Keep asking first</AlertDialogCancel>
-          <AlertDialogAction variant="destructive" onClick={onConfirm}>Use Full access</AlertDialogAction>
+          <AlertDialogCancel>{window.qcodeDesktop ? "Отмена" : "Keep asking first"}</AlertDialogCancel>
+          <AlertDialogAction variant="destructive" onClick={onConfirm}>{window.qcodeDesktop ? "Дать полный доступ" : "Use Full access"}</AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>

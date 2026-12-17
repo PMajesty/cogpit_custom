@@ -391,6 +391,7 @@ function readableAgentPrompt(value: unknown): string {
 function normalizePromptText(text: string): string {
   const trimmed = text.trim()
   if (!trimmed) return ""
+  if (trimmed.startsWith("<turn_aborted>") && trimmed.endsWith("</turn_aborted>")) return ""
   if (SKIP_PROMPT_PREFIXES.some((prefix) => trimmed.startsWith(prefix))) return ""
   return trimmed
 }

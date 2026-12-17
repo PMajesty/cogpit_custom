@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach, vi } from "vitest"
-import { fallbackModelsFor } from "@/lib/agents/models"
+import { fallbackModelsFor, isQCodeDesktop, simpleModelName } from "@/lib/agents/models"
 import {
   getEffortOptions,
   getModelOptions,
@@ -14,6 +14,20 @@ afterEach(() => {
 })
 
 describe("model options store", () => {
+  it("keeps the qCode picker scoped to the bundled connection and distinguishes Astra versions", () => {
+    vi.stubGlobal("qcodeDesktop", {})
+    try {
+      expect(isQCodeDesktop("codex")).toBe(true)
+      expect(isQCodeDesktop("codex", "other")).toBe(false)
+      expect(isQCodeDesktop("claude")).toBe(false)
+      expect(simpleModelName("gpt-6.3-astra")).toBe("GPT-6.3 Astra")
+      expect(simpleModelName("gpt-6.2-astra")).toBe("GPT-6.2 Astra")
+      expect(simpleModelName("claude-opus-5-5")).toBe("Claude Opus 5.5")
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it("returns the static fallback lists before any dynamic catalog loads", () => {
     expect(getModelOptions("claude")).toBe(fallbackModelsFor("claude"))
     expect(getModelOptions("codex")).toBe(fallbackModelsFor("codex"))

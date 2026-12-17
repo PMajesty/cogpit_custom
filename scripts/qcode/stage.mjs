@@ -31,6 +31,9 @@ try {
       copy(join("C:/Program Files/dotnet",f),join(tools,"dotnet",f))
     }
   }
+  // cogpit-core imports the x64 VC runtime even when it is absent from System32.
+  copyFileSync(join(tools,"codex-resources/voice/bin/vcruntime140.dll"),join(resources,"bin/vcruntime140.dll"))
+  copyFileSync("scripts/qcode/approve.mjs",join(tools,"approve.mjs"))
   extractAll(resolve("artifacts/custom-build/app-stock-3.8.2.asar"),temp)
   const manifest = JSON.parse(readFileSync(join(temp,"package.json")))
   if (manifest.version!=="3.8.2" || manifest.name!=="cogpit") throw Error("Unexpected desktop version")

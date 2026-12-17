@@ -1,4 +1,14 @@
 import { descriptorFor, type AgentKind, type EffortOption, type ModelOption, type ServiceTierOption } from "."
+import { shortenModel } from "../../../shared/session/model-names"
+
+export function isQCodeDesktop(kind: AgentKind, instanceId = "default") {
+  return kind === "codex" && instanceId === "default" && typeof window !== "undefined" && !!window.qcodeDesktop
+}
+
+export function simpleModelName(id: string) {
+  if (!id) return "По умолчанию"
+  return (id.startsWith("claude-") ? "Claude " : "") + shortenModel(id)
+}
 
 /**
  * Static model lists shown until each CLI's live catalog arrives (GET

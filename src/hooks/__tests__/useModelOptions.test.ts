@@ -40,6 +40,21 @@ afterEach(() => {
 })
 
 describe("loadModelCatalog", () => {
+  it("only offers the qCode default on first launch until the live catalog arrives", async () => {
+    vi.stubGlobal("qcodeDesktop", {})
+    try {
+      const models = [{ value: "from-qcode", label: "qCode" }]
+      mockedAuthFetch.mockResolvedValue(jsonResponse({ codex: models }))
+      const view = renderHook(() => useModelOptions("codex", "default"))
+      expect(view.result.current).toMatchObject([{ value: "", defaultReasoningEffort: "medium" }])
+      await act(async () => {})
+      expect(view.result.current).toEqual(models)
+      view.unmount()
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it.each(["default", "studio"])("waits for the composer to be available before discovering %s models", async instance => {
     mockedAuthFetch.mockResolvedValue(jsonResponse({ codex: [{ value: "local", label: "Local" }] }))
     const view = renderHook(({ ready }) => useModelOptions("codex", instance, ready), { initialProps: { ready: false } })

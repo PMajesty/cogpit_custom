@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button"
 import { ContextMeter, sessionContextUsage } from "@/components/header-shared"
 import { useOpenSession, useSessionControlsOptional } from "@/contexts/SessionContext"
 import { capabilitiesFor } from "@/lib/agents"
+import { simpleModelName } from "@/lib/agents/models"
 import { cn } from "@/lib/utils"
 
 interface DesktopChatInputSettingsProps extends CommonSettingsControlProps {
@@ -93,17 +94,20 @@ export function DesktopChatInputSettings({
 
   const simple = useSimpleMode()
   if (simple) {
-    const labels: Record<string,string> = { low:"Низкая",medium:"Средняя",high:"Высокая",xhigh:"Очень высокая",max:"Максимальная",ultra:"Ультра",minimal:"Минимальная",none:"Без рассуждений" }
     const select = "h-8 max-w-full rounded-lg border bg-background px-2 text-sm text-foreground"
     return <div className="flex min-w-0 flex-wrap items-end gap-2">
+      {onPermissionModeChange && permissionMode && <div className="grid gap-1 text-xs text-muted-foreground">
+        Доступ
+        <PermissionPicker agentKind={agentKind} mode={permissionMode} onChange={(mode) => changeAndApply(() => onPermissionModeChange(mode))} isNewSession={isNewSession} />
+      </div>}
       <label className="grid min-w-0 gap-1 text-xs text-muted-foreground">Модель
         <select className={select} value={selectedModel} onChange={event=>onModelChange(event.target.value)}>
-          {modelOptions.map(option=><option key={option.value} value={option.value}>{option.value || resolvedDefaultName || "По умолчанию"}</option>)}
+          {modelOptions.map(option=><option key={option.value} value={option.value}>{simpleModelName(option.value)}</option>)}
         </select>
       </label>
       {!!effortOptions.length && <label className="grid gap-1 text-xs text-muted-foreground">Глубина рассуждений
         <select className={select} value={selectedEffort} onChange={event=>onEffortChange(event.target.value)}>
-          {effortOptions.map(option=><option key={option.value} value={option.value}>{labels[option.value] ?? (option.value ? option.label : "Авто")}</option>)}
+          {effortOptions.map(option=><option key={option.value} value={option.value}>{option.label}</option>)}
         </select>
       </label>}
     </div>

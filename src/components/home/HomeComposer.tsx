@@ -138,7 +138,7 @@ export function HomeComposer({
     setStarting(true)
     setStartError(null)
     try {
-      const sent = await start.onStart(instanceDirName(instanceId, nativeDirName), project.cwd, firstMessage, images.length > 0 ? images.map(({ data, mediaType }) => ({ data, mediaType })) : undefined, simple ? "default" : accessDraft[agentKind], goalSupported ? goal?.trim() || undefined : undefined, ...(curious !== "off" ? [curious] as const : [] as const))
+      const sent = await start.onStart(instanceDirName(instanceId, nativeDirName), project.cwd, firstMessage, images.length > 0 ? images.map(({ data, mediaType }) => ({ data, mediaType })) : undefined, accessDraft[agentKind] ?? (simple ? "default" : undefined), goalSupported ? goal?.trim() || undefined : undefined, ...(curious !== "off" ? [curious] as const : [] as const))
       if (!sent) {
         setStartError("Could not start the chat. Your draft is still here.")
         return

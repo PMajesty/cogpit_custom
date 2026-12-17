@@ -172,6 +172,7 @@ async function threadSettings(client: CodexExecutionClient, options: CodexExecut
   const settings: JsonObject = { cwd: options.cwd }
   if (!sessionId || options.permissions) {
     Object.assign(settings, buildCodexAccessSettings(options.permissions))
+    if (process.env.COGPIT_QCODE_GRANTS) settings.approvalsReviewer = "user"
   }
   const model = nonEmpty(options.model)
   if (model) settings.model = model

@@ -3,6 +3,7 @@ import { validateCodexRequest } from "./codexProtocolValidation"
 import { observeCodexSocketCloses } from "./codexSocketCloses"
 import { spawn as spawnChild } from "node:child_process"
 import { createInterface } from "node:readline"
+import { createServer, type Server } from "node:net"
 import type { Interface as ReadlineInterface } from "node:readline"
 import packageJson from "../../package.json"
 import { isRecord } from "../../shared/objects"
@@ -180,6 +181,7 @@ export class CodexAppServer {
   // Keep only the settings used to start the next turn. Rollout items can contain entire images.
   private readonly resumedThreads = new Map<string, ThreadResponse>()
   private readonly idleThreads = new Set<string>()
+  private readonly approvalPipes = new Map<string, Server>()
   private readonly activeTurnIds = new Map<string, string>()
   private readonly completedTurns = new Map<string, CodexTurnResult>()
   private readonly completionWaiters = new Map<string, Array<{ resolve: (result: CodexTurnResult) => void; reject: (error: Error) => void }>>()
@@ -417,11 +419,37 @@ export class CodexAppServer {
             input: textInput(input ?? []),
           }
         : threadOrParams
-    const response = await this.call<TurnResponse>("turn/start", params)
+    const prefix = process.env.COGPIT_QCODE_GRANTS
+    const hook = prefix && params.approvalPolicy === "on-request" && params.approvalsReviewer === "auto_review"
+    const response = await this.call<TurnResponse>("turn/start", hook ? { ...params, approvalsReviewer: "user" } : params)
     if (response.turn?.id) {
       this.activeTurnIds.set(params.threadId, response.turn.id)
+      if (hook) {
+        const sandbox = params.sandboxPolicy?.type
+        const level = sandbox === "dangerFullAccess" ? "full" : sandbox === "workspaceWrite" ? "web" : null
+        if (level) this.offerApproval(params.threadId, prefix + response.turn.id, level)
+      }
     }
     return response
+  }
+
+  // The trusted local hook reads a grant. It cannot change the level or inherit it across turns.
+  private offerApproval(thread: string, pipe: string, level: "web" | "full") {
+    this.closeApproval(thread)
+    const server = createServer(socket => {
+      socket.on("error", () => socket.destroy())
+      socket.end(JSON.stringify({ thread, level }))
+    })
+    server.on("error", () => {
+      if (this.approvalPipes.get(thread) === server) this.closeApproval(thread)
+    })
+    this.approvalPipes.set(thread, server)
+    server.listen(pipe).unref()
+  }
+
+  private closeApproval(thread: string) {
+    this.approvalPipes.get(thread)?.close()
+    this.approvalPipes.delete(thread)
   }
 
   steerTurn(params: TurnSteerParams): Promise<TurnSteerResponse>
@@ -983,6 +1011,7 @@ export class CodexAppServer {
         const turnId = isRecord(turn) ? stringField(turn, "id") : undefined
         if (!turnId || this.activeTurnIds.get(threadId) === turnId) {
           this.activeTurnIds.delete(threadId)
+          this.closeApproval(threadId)
         }
         if (turnId) {
           const key = JSON.stringify([threadId, turnId])
@@ -1003,6 +1032,7 @@ export class CodexAppServer {
         this.resumedThreads.delete(threadId)
         this.idleThreads.delete(threadId)
         this.activeTurnIds.delete(threadId)
+        this.closeApproval(threadId)
         this.approvals.clearThread(threadId)
         this.elicitations.clearThread(threadId)
       } else if (notification.method === "serverRequest/resolved") {
@@ -1209,6 +1239,7 @@ export class CodexAppServer {
     this.resumedThreads.clear()
     this.idleThreads.clear()
     this.activeTurnIds.clear()
+    for (const thread of this.approvalPipes.keys()) this.closeApproval(thread)
     this.approvals.clear()
     this.elicitations.clear()
     this.parentThreadIds.clear()

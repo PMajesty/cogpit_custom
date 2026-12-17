@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react"
 import { useDeviceScopedKey } from "@/contexts/DevicePaneContext"
 import { descriptorFor } from "@/lib/agents"
+import { isQCodeDesktop } from "./models"
 import { authFetch } from "@/lib/auth"
 import { deviceScopedKey } from "@/lib/device"
 import { readError } from "@/lib/httpJson"
@@ -23,6 +24,7 @@ export interface UsageAccountSelection {
 export function connectionLabel(kind: ProviderAccount["agent"], id: string, account?: ProviderAccount): string {
   const agent = descriptorFor(kind).displayName
   const provider = account?.provider === "qcode" ? "QCode" : account?.provider === "refuseless" ? "Refuseless" : null
+  if (isQCodeDesktop(kind, id)) return `${agent} · qCode`
   if (id === "default") return `${agent} · ${descriptorFor(kind).cli.loginProvider ?? "CLI sign-in"}`
   if (!account) return `${agent} · Named connection`
   if (!provider) return `${agent} · ${account.label}`

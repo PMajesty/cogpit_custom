@@ -2,9 +2,9 @@ import { once } from "node:events"
 import { test } from "node:test"
 import assert from "node:assert/strict"
 import { connection, gateway, models, proxyUrl } from "./network.mjs"
-import { catalog, prepare } from "./profile.mjs"
+import { catalog, prepare, extensionChannel } from "./profile.mjs"
 import { parse } from "smol-toml"
-import { mkdtempSync, readFileSync, rmSync } from "node:fs"
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { request, createServer } from "node:http"
@@ -16,6 +16,18 @@ test("Only a valid connection is accepted. Direct mode ignores proxies.",()=>{
   assert.throws(()=>connection({key:"abcdefgh\nabc",mode:"direct"}))
   assert.throws(()=>connection({key:"abcdefgh",mode:"invalid"}))
   connection({key:"abcdefgh",mode:"direct",proxy:"invalid"},"invalid").agent.destroy()
+})
+
+test("Only a profile with the extension selects Edge, with Chrome first when both are available",()=>{
+  const temp=mkdtempSync(join(tmpdir(),"qcode-browser-"))
+  try {
+    assert.equal(extensionChannel(temp),"chrome")
+    const ext="Extensions/mmlmfjhmonkocbjadbfplnigmagldckm"
+    mkdirSync(join(temp,"Microsoft/Edge/User Data/Profile 2",ext),{recursive:true})
+    assert.equal(extensionChannel(temp),"msedge")
+    mkdirSync(join(temp,"Google/Chrome/User Data/Default",ext),{recursive:true})
+    assert.equal(extensionChannel(temp),"chrome")
+  } finally {rmSync(temp,{recursive:true,force:true})}
 })
 
 test("Catalog and permissions match the shipped tools",()=>{
@@ -31,6 +43,9 @@ test("Catalog and permissions match the shipped tools",()=>{
     for(const entry of Object.values(config.mcp_servers))assert.equal(entry.default_tools_approval_mode,"prompt")
     const entries=catalog()
     assert.equal(entries.length,new Set(models).size)
+    const saved=JSON.parse(readFileSync(config.model_catalog_json,"utf8")).models
+    assert.equal(saved.find(m=>m.slug==="gpt-6.3-astra" && m.visibility==="list")?.display_name,"GPT-6.3 Astra")
+    assert(saved.some(m=>m.slug==="gpt-6.2-astra"))
     assert(entries.find(item=>item.slug===config.model))
     assert(entries.every(item=>item.supported_reasoning_levels.some(o=>o.effort===config.model_reasoning_effort)))
   } finally {rmSync(temp,{recursive:true,force:true})}
@@ -51,7 +66,7 @@ test("All adapter protocols reach the fixed host, without persisting the remote 
     const headers={authorization:"Bearer "+adapter.access,"content-type":"application/json"}
     const list=await (await fetch(adapter.base+"/models",{headers})).json()
     assert.deepEqual(new Set(list.data.map(m=>m.id)),new Set(models))
-    for (const model of ["claude-opus-5-5","gpt-6.2-sol","gemini-4-neon","deepseek-v4-flash"]) {
+    for (const model of ["claude-opus-5-5","gpt-6.3-astra","gpt-6.2-sol","gemini-4-neon","deepseek-v4-flash"]) {
       const before=seen.length
       await fetch(adapter.base+"/responses",{headers,method:"POST",body:JSON.stringify({input:"fixture",model,stream:true})})
       assert(seen.length>before,model)

@@ -40,7 +40,7 @@ export function loadingPageUrl(markSvg: string | null): string {
       <circle cx="57.92" cy="14.08" r="2" fill="#b6dafe"/>
     </svg>
   </div>
-  <p role="status">Starting Cogpit…</p>
+  <p role="status">${process.env.COGPIT_QCODE_ACCOUNT ? "Запускаем Cogpit…" : "Starting Cogpit…"}</p>
 </body>
 </html>`
   return `data:text/html;charset=utf-8,${encodeURIComponent(html)}`

@@ -11,6 +11,7 @@ import {
 } from "@/lib/utils"
 import { AGENT_KINDS, type AgentKind } from "@/lib/agents"
 import { useRememberedModelOption } from "@/lib/agents/preferredAccount"
+import { isQCodeDesktop } from "@/lib/agents/models"
 
 /** A loaded catalog is trusted this long before the next lookup re-asks the server. */
 export const CATALOG_TTL_MS = 5 * 60 * 1000
@@ -129,9 +130,10 @@ export function useModelOptions(agentKind: AgentKind, instanceId = "default", lo
     void loadModelCatalog()
     return refreshModelCatalogOnFocus()
   }, [agentKind, instanceId, loadModels])
+  const portable = isQCodeDesktop(agentKind, instanceId)
   const defaults = useSyncExternalStore(
     subscribeModelOptions,
-    () => rememberedCatalogs.get(paneScope)?.get(agentKind) ?? getModelOptions(agentKind),
+    () => rememberedCatalogs.get(paneScope)?.get(agentKind) ?? (portable ? QCODE_STARTUP_MODELS : getModelOptions(agentKind)),
   )
   const options = useSyncExternalStore(catalog?.subscribe ?? noSubscription, catalog?.snapshot ?? defaultInstanceModels)
   const remembered = useRememberedModelOption(agentKind, instanceId, !!catalog && options === INSTANCE_DEFAULT_MODELS)
@@ -140,6 +142,8 @@ export function useModelOptions(agentKind: AgentKind, instanceId = "default", lo
   return remembered.value ? [...INSTANCE_DEFAULT_MODELS, remembered] : [remembered]
 }
 
+// Avoid offering another provider's static models before the local qCode catalog arrives.
+const QCODE_STARTUP_MODELS: readonly ModelOption[] = [{ value: "", label: "По умолчанию", defaultReasoningEffort: "medium" }]
 const INSTANCE_DEFAULT_MODELS: readonly ModelOption[] = [{ value: "", label: "Provider default" }]
 const defaultInstanceModels = () => INSTANCE_DEFAULT_MODELS
 const noSubscription = () => () => {}

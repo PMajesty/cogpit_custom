@@ -121,6 +121,32 @@ afterEach(() => {
 })
 
 describe("AgentStatusIndicator pending interaction", () => {
+  it.each([
+    ["", "Связь с qCode есть. Ждём ответ модели."],
+    ["Прокси не принял логин или пароль.", "Прокси не принял логин или пароль."],
+  ])("checks the connection once during a long wait and reports %s", async (error, expected) => {
+    vi.useFakeTimers()
+    const check = vi.fn().mockResolvedValue(error)
+    const settings = vi.fn()
+    vi.stubGlobal("qcodeDesktop", { check, settings })
+    try {
+      const session = completedSession()
+      session.digest.status = { status: "processing" }
+      const view = render(indicatorWithContext({ session }))
+      await act(async () => vi.advanceTimersByTimeAsync(24_000))
+      expect(check).not.toHaveBeenCalled()
+      await act(async () => vi.advanceTimersByTimeAsync(26_000))
+      expect(check).toHaveBeenCalledOnce()
+      expect(screen.getByText(expected)).toBeInTheDocument()
+      fireEvent.click(screen.getByRole("button", { name: "Ключ и прокси" }))
+      expect(settings).toHaveBeenCalledOnce()
+      view.rerender(indicatorWithContext({ session: completedSession() }))
+      expect(screen.queryByText(expected)).not.toBeInTheDocument()
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it("surfaces a blocked question even though live traffic has stopped", () => {
     // A session blocked on AskUserQuestion emits no traffic, so isLive is false
     // and the derived status is idle — the indicator rendered nothing and the
