@@ -32,14 +32,15 @@ ipcMain.on("file:show-actions", (event, path: unknown) => {
   showFileActions(win, path)
 })
 
-configureDesktopStartup()
+const portable = !!process.env.COGPIT_QCODE_WORKSPACE
+if (!portable) configureDesktopStartup()
 
 // Windows routes toasts through this ID; it must match the electron-builder
 // appId or notifications are silently dropped.
 if (process.platform === "win32") {
-  app.setAppUserModelId("com.cogpit.app")
+  app.setAppUserModelId(portable ? "com.cogpit.qcode" : "com.cogpit.app")
   // The Start menu shortcut and the COM server must agree across launches.
-  app.setToastActivatorCLSID("{6C4F107A-ADFC-4A03-B55A-F285C6FDFBC5}")
+  app.setToastActivatorCLSID(portable ? "{17C5C6E5-9221-4267-8814-D4338304DA07}" : "{6C4F107A-ADFC-4A03-B55A-F285C6FDFBC5}")
 }
 
 /** The production renderer build, served by the local server. */
@@ -115,6 +116,8 @@ function createWindow(): BrowserWindow {
     backgroundColor: "#171717",
     webPreferences: {
       preload: join(__dirname, "../preload/preload.cjs"),
+      partition: portable ? "persist:qcode-" + process.env.COGPIT_QCODE_ACCOUNT : undefined,
+      additionalArguments: portable ? ["--qcode-workspace=" + process.env.COGPIT_QCODE_WORKSPACE] : [],
       sandbox: true,
       contextIsolation: true,
       // Session I/O lives in the utility process, so hidden windows can safely
@@ -122,7 +125,7 @@ function createWindow(): BrowserWindow {
       backgroundThrottling: true,
     },
   })
-  if (icon) win.setAppDetails({ appId: "com.cogpit.app", appIconPath: icon })
+  if (icon) win.setAppDetails({ appId: portable ? "com.cogpit.qcode" : "com.cogpit.app", appIconPath: icon })
   mainWindow = win
   if (process.platform === "win32") trackWindowTopEdge(win)
 
@@ -241,7 +244,7 @@ function failStartup(err: unknown, logPath: string | null): void {
 
 async function startApp(): Promise<void> {
   const profile = app.getPath("userData")
-  if (process.platform === "win32" && !app.requestSingleInstanceLock()) {
+  if (process.platform === "win32" && !portable && !app.requestSingleInstanceLock()) {
     if (process.argv.some(arg => /^[-/]Embedding$/i.test(arg))) {
       // Windows can launch a separate COM host when the UI is elevated.
       registerWindowsToastClicks((_nav, id) => {
@@ -302,7 +305,7 @@ async function startApp(): Promise<void> {
   console.log(`Cogpit server ready on port ${port} (utility process)`)
   appOrigin = `http://127.0.0.1:${port}`
   serverEvent(`ready pid=${serverProcess?.pid} port=${port}`)
-  initUpdater()
+  if (!portable) initUpdater()
   if (mainWindow) openApp(mainWindow, appOrigin)
   readyForToastClicks()
   if (process.platform === "win32") {

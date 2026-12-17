@@ -200,6 +200,7 @@ export function useImageUpload(enabled = true, initial: UploadedImage[] = []) {
     removeImage,
     clearImages,
     restoreImages,
+    addImageFiles,
     attachImages,
     removeContextImages,
     handleDragOver,

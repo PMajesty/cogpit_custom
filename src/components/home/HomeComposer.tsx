@@ -1,3 +1,5 @@
+import { ImagePicker } from "@/components/ChatInput/ImagePicker"
+import { useSimpleMode } from "@/lib/simpleMode"
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react"
 import { ArrowUp, FolderOpen, LoaderCircle, MessageSquarePlus } from "lucide-react"
 import type { ActiveCuriosity, CuriosityLevel } from "../../../shared/curiousMode"
@@ -88,7 +90,8 @@ export function HomeComposer({
   const { defaultConnection, lastConnection } = useConnectionPreferences(project?.cwd)
   const [connectionDraft, setConnectionDraft] = useState<{ kind: AgentKind; id: string; folder: string } | null>(null)
   const folder = project?.cwd ?? project?.dirName ?? ""
-  const selectedConnection = (connectionDraft?.folder === folder ? connectionDraft : null) ?? defaultConnection ?? lastConnection
+  const simple = useSimpleMode()
+  const selectedConnection = simple ? {kind:start.defaultAgentKind,id:"default"} : (connectionDraft?.folder === folder ? connectionDraft : null) ?? defaultConnection ?? lastConnection
   const agentKind = (!project || project.cwd ? selectedConnection?.kind : null) ?? (project ? agentKindForDirName(project.dirName) : start.defaultAgentKind)
   const { instanceId: projectInstanceId, nativeDirName } = splitInstanceDirName(project?.cwd && agentKind !== agentKindForDirName(project.dirName) ? projectDirNameFor(agentKind, project.cwd) : project?.dirName)
   const canChooseAccount = !project || Boolean(project.cwd) || !descriptorFor(agentKind).dirName.lossy
@@ -110,7 +113,7 @@ export function HomeComposer({
     selectedModel, setSelectedModel, selectedEffort, setSelectedEffort,
     subagentTier, setSubagentTier, capabilities: { imageInput },
   } = useComposerModel(agentKind, instanceId)
-  const { images, uploading, isDragOver, imageError, hasUnsupportedAttachments, dismissImageError, removeImage, clearImages, handleDragOver, handleDragLeave, handleDrop, handlePaste } = useImageUpload(imageInput)
+  const { addImageFiles, images, uploading, isDragOver, imageError, hasUnsupportedAttachments, dismissImageError, removeImage, clearImages, handleDragOver, handleDragLeave, handleDrop, handlePaste } = useImageUpload(imageInput)
   const canStart = Boolean(project && (firstMessage || images.length > 0)) && !uploading && !hasUnsupportedAttachments && !goalTooLong && !starting
 
   const choose = (dirName: string, cwd?: string) => {
@@ -135,7 +138,7 @@ export function HomeComposer({
     setStarting(true)
     setStartError(null)
     try {
-      const sent = await start.onStart(instanceDirName(instanceId, nativeDirName), project.cwd, firstMessage, images.length > 0 ? images.map(({ data, mediaType }) => ({ data, mediaType })) : undefined, accessDraft[agentKind], goalSupported ? goal?.trim() || undefined : undefined, ...(curious !== "off" ? [curious] as const : [] as const))
+      const sent = await start.onStart(instanceDirName(instanceId, nativeDirName), project.cwd, firstMessage, images.length > 0 ? images.map(({ data, mediaType }) => ({ data, mediaType })) : undefined, simple ? "default" : accessDraft[agentKind], goalSupported ? goal?.trim() || undefined : undefined, ...(curious !== "off" ? [curious] as const : [] as const))
       if (!sent) {
         setStartError("Could not start the chat. Your draft is still here.")
         return
@@ -195,12 +198,12 @@ export function HomeComposer({
         aria-busy={starting}
       >
         <div className="flex flex-col gap-3 border-b px-4 py-3 sm:px-5">
-          <h2 className="flex items-center gap-2 text-sm font-semibold">
+          {!simple && <h2 className="flex items-center gap-2 text-sm font-semibold">
             <MessageSquarePlus className="size-4 text-muted-foreground" aria-hidden="true" />
             New chat
-          </h2>
+          </h2>}
           {showRow && <div className="flex min-w-0 flex-wrap items-center gap-1.5" role="group" aria-label="Projects">
-            <span className="mr-1 text-xs font-medium text-muted-foreground" aria-hidden="true">Project</span>
+            <span className="mr-1 text-xs font-medium text-muted-foreground" aria-hidden="true">{simple ? "Папка" : "Project"}</span>
             {chips.map((candidate) => {
               const selected = project !== null && sameFolder(candidate, project)
               return (
@@ -256,12 +259,13 @@ export function HomeComposer({
             }}
             onPaste={(event) => { if (!startingRef.current) { holdProject(); handlePaste(event) } }}
             onKeyDown={onKeyDown}
-            placeholder={project ? "What would you like to work on?" : "Choose a project folder to get started"}
+            placeholder={simple ? "Напишите сообщение…" : project ? "What would you like to work on?" : "Choose a project folder to get started"}
             rows={2}
             className="max-h-36 min-h-16 w-full resize-none border-0 bg-transparent px-2 py-2 text-base shadow-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/60 sm:text-sm"
           />
           {startError && <p role="alert" className="px-2 text-xs wrap-anywhere text-destructive">{startError}</p>}
-          <div className="flex min-w-0 flex-wrap items-center justify-between gap-1.5 border-t border-border/70 pt-2">
+          <div className="flex min-w-0 flex-wrap items-end justify-between gap-1.5 border-t border-border/70 pt-2">
+            {simple && imageInput && <ImagePicker add={addImageFiles} />}
             <ChatInputSettings
               mobileExtra={<>{goalTrigger}{curiousControl}</>}
               trailingExtra={<>{goalTrigger}{curiousControl}</>}
@@ -288,7 +292,7 @@ export function HomeComposer({
             />
             <Button type="submit" size="sm" className="ml-auto shrink-0" disabled={!canStart} title={mobile ? undefined : "Enter to send, Shift+Enter for a new line"}>
               {starting ? <LoaderCircle data-icon="inline-start" className="animate-spin motion-reduce:animate-none" /> : <ArrowUp data-icon="inline-start" />}
-              {starting ? "Starting…" : "Start chat"}
+              {simple ? (starting ? "Отправляем…" : "Отправить") : starting ? "Starting…" : "Start chat"}
             </Button>
           </div>
         </div>

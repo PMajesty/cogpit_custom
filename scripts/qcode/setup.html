@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src 'self'">
+<title>Подключение qCode</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#f5f6f7;background:radial-gradient(ellipse at 90% 0%,#1d3031,transparent 58%),#141619;font:15px/1.5 "Segoe UI",sans-serif;color-scheme:dark;min-height:100vh;display:grid;place-items:center}
+main{width:min(90vw,540px);padding:30px 0}header{font-weight:600;display:flex;align-items:center;gap:12px;font-size:19px}img{width:38px}h1{font-size:clamp(26px,5vw,36px);line-height:1.16;letter-spacing:-.03em;margin:28px 0 10px}p{color:#bac1ca;margin:0 0 18px}
+label{display:block;font-weight:600;margin:18px 0 7px}input,select,button{font:inherit;border:1px solid #494f58;border-radius:12px;padding:12px 14px;color:inherit;background:#202328;width:100%}input::placeholder{color:#9ba3ae}input:focus-visible,select:focus-visible,button:focus-visible{outline:2px solid #84dfca;outline-offset:3px}button{cursor:pointer;font-weight:600}button:hover{filter:brightness(1.1)}button:disabled{opacity:.6;cursor:progress}.field{position:relative}#key{padding-right:110px}#toggle{position:absolute;right:5px;top:5px;width:auto;padding:7px 10px;background:transparent;border:none;color:#90dece;font-size:14px}small{display:block;color:#aab4bf;margin-top:7px;font-size:13px}#submit{background:#96e6cc;color:#10241f;border:0;padding:14px;font-size:16px;margin-top:22px}#error{color:#ffb1a5;margin:12px 0 0}#error:empty{margin:0}footer{color:#aab4bf;font-size:13px;text-align:center;margin:15px auto 0}fieldset{border:0;margin:0;padding:0}
+</style></head>
+<body><main><header><img src="../out/renderer/cogpit.svg" alt="">Cogpit</header>
+<h1>Введите API-ключ qCode</h1>
+<p id="info">Вставьте ключ из личного кабинета qCode. После проверки можно сразу начать чат.</p>
+<form><fieldset>
+<label for="key">API-ключ qCode</label><div class="field"><input id="key" type="password" maxlength="512" autofocus autocomplete="off" spellcheck="false" placeholder="Вставьте ключ" required><button id="toggle" type="button" aria-pressed="false">Показать</button></div>
+<label for="mode">Подключение к qCode</label>
+<select id="mode"><option value="default">Встроенный прокси</option><option value="custom">Свой HTTP-прокси</option><option value="direct">Напрямую, без прокси</option></select>
+<div id="custom" hidden><label for="proxy">Адрес прокси</label><input id="proxy" type="password" maxlength="1024" autocomplete="off" aria-describedby="hint"><small id="hint">Формат адрес:порт или адрес:порт:логин:пароль</small></div>
+<small id="note">Отдельный VPN обычно не нужен. Прокси используется только для qCode.</small>
+<div role="alert" id="error"></div>
+<button id="submit">Проверить и начать</button>
+</fieldset></form>
+<footer>Windows зашифрует ключ для вашей учётной записи на этом компьютере.</footer>
+</main><script src="setup.js"></script></body></html>

@@ -395,7 +395,7 @@ export default function App() {
   const backgroundAgents = useBackgroundAgents(sessionCwd ?? null)
 
   // Permissions management
-  const perms = usePermissions(currentAgentKind, config.freshInstall, config.preferApprovalHook)
+  const perms = usePermissions(currentAgentKind, !!window.qcodeDesktop || config.freshInstall, config.preferApprovalHook)
   const permsSetMode = perms.setMode
 
   // Permission requests — SDK resolves canUseTool in-place, no retry needed

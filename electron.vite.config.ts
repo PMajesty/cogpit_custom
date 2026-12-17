@@ -6,11 +6,12 @@ import { bundleBoundary } from "./build/bundleBoundary"
 import { editionAliases } from "./build/editionAliases"
 import { VIEW_LIBRARY_IDS, viewLibraryAliases } from "./build/viewLibraryAliases"
 import { chunkFileNames, editionUiBanner, manualChunks } from "./build/manualChunks"
+import { russian } from "./build/russian"
 import { themeBootstrap } from "./build/themeBootstrap"
 
 export default defineConfig({
   main: {
-    plugins: [externalizeDepsPlugin({ exclude: ["@cogpit/plugin-contracts", "@cogpit/plugin-integrations"] })],
+    plugins: [...(process.env.COGPIT_RU === "1" ? [russian()] : []), externalizeDepsPlugin({ exclude: ["@cogpit/plugin-contracts", "@cogpit/plugin-integrations"] })],
     build: {
       outDir: "out/main",
       lib: {
@@ -49,6 +50,7 @@ export default defineConfig({
       },
     },
     plugins: [
+      ...(process.env.COGPIT_RU === "1" ? [russian()] : []),
       themeBootstrap(),
       react({
         babel: {

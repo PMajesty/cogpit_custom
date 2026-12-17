@@ -9,6 +9,8 @@ import { FileSuggestions } from "@/components/FileSuggestions"
 import type { SlashSuggestion } from "../../../shared/contracts/projectTools"
 import { PlanApprovalBar } from "./PlanApprovalBar"
 import { PermissionRequestBar } from "./PermissionRequestBar"
+import { useSimpleMode } from "@/lib/simpleMode"
+import { ImagePicker } from "./ImagePicker"
 import { useImageUpload } from "./useImageUpload"
 import { ImageDropOverlay, ImageNotice, ImageThumbnails } from "./ImageAttachments"
 import { useDeviceScopedKey } from "@/contexts/DevicePaneContext"
@@ -239,7 +241,8 @@ const ScopedChatInput = forwardRef<ChatInputHandle, ChatInputProps & { scope: st
     text, applySkill, textareaRef,
   )
 
-  const { images, isDragOver, imageError, hasUnsupportedAttachments, uploading, dismissImageError, removeImage, clearImages, restoreImages, attachImages, removeContextImages, handleDragOver, handleDragLeave, handleDrop, handlePaste: handleImagePaste } = useImageUpload(allowImages, initial.attachments)
+  const simple = useSimpleMode()
+  const { addImageFiles, images, isDragOver, imageError, hasUnsupportedAttachments, uploading, dismissImageError, removeImage, clearImages, restoreImages, attachImages, removeContextImages, handleDragOver, handleDragLeave, handleDrop, handlePaste: handleImagePaste } = useImageUpload(allowImages, initial.attachments)
   const imagesRef = useRef(images)
   imagesRef.current = images
   const [context, setContext] = useState<ComposerContextItem[]>(initial.context)
@@ -787,6 +790,7 @@ const ScopedChatInput = forwardRef<ChatInputHandle, ChatInputProps & { scope: st
               getActionRowClass(stacked, isMultiline),
             )}>
               {snapshot.messages.some(message => message.pending) && <span role="status" className="shrink-0 px-1 text-xs text-muted-foreground">Sending…</span>}
+              {simple && allowImages && <ImagePicker add={addImageFiles} />}
               {footer}
               {dictation && dictationStatus !== "idle" ? <DictationBar dictation={dictation} /> : <>
                 <RuntimePluginActions />
