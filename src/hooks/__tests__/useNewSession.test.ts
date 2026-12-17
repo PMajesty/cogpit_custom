@@ -123,6 +123,19 @@ describe("useNewSession", () => {
     expect(result.current.createError).toBeNull()
   })
 
+  it("starts with the chosen level and clears it for the next draft", async () => {
+    const { result } = renderHook(() => useNewSession(defaultOpts))
+    act(() => {
+      result.current.handleNewSession("-tmp-my-project", "/tmp/my-project")
+      result.current.setInitialCuriousMode("max")
+    })
+    mockedAuthFetch.mockResolvedValueOnce(Response.json({ dirName: "-tmp-my-project", fileName: "one.jsonl", sessionId: "one" }))
+    await act(async () => { await result.current.createAndSend("Explore") })
+    expect(JSON.parse(mockedAuthFetch.mock.calls[0][1]?.body as string)).toMatchObject({ message: "Explore", curiousMode: "max" })
+    act(() => result.current.handleNewSession("another"))
+    expect(result.current.initialCuriousMode).toBe("off")
+  })
+
   it("handleNewSession clears previous error", () => {
     const { result } = renderHook(() => useNewSession(defaultOpts))
 

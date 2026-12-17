@@ -30,6 +30,7 @@ interface UseProjectSessionLaunchOptions {
   contextWindowTokens?: number | null
   fastMode: boolean
   serviceTier?: string
+  subagentTier?: string
   ultracode: boolean
   mcpConfig: string | null
   onModelRejected: (rejectedModel: string) => void
@@ -57,6 +58,7 @@ export function useProjectSessionLaunch({
   contextWindowTokens,
   fastMode,
   serviceTier,
+  subagentTier,
   ultracode,
   mcpConfig,
   onModelRejected,
@@ -83,6 +85,7 @@ export function useProjectSessionLaunch({
     contextWindowTokens,
     fastMode,
     serviceTier,
+    subagentTier,
     ultracode,
     mcpConfig,
   })

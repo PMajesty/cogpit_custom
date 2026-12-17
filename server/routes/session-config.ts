@@ -92,7 +92,7 @@ function parsePatch(parsed: unknown): Record<string, unknown> {
   if (!isValidContextWindowTokens(patch.contextWindowTokens)) {
     throw new RouteError(400, ErrorCodes.INVALID_REQUEST, "Context window must be a positive whole number of tokens or null")
   }
-  if (!isValidServiceTier(patch.serviceTier)) {
+  if (!isValidServiceTier(patch.serviceTier) || !isValidServiceTier(patch.subagentTier)) {
     throw new RouteError(400, ErrorCodes.INVALID_REQUEST, "Invalid service tier")
   }
   return patch

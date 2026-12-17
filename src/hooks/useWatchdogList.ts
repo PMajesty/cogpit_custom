@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useState } from "react"
 import { authFetch } from "@/lib/auth"
 import { useDeviceId } from "@/contexts/DevicePaneContext"
 import { getActiveDeviceId } from "@/lib/device"
@@ -18,25 +18,24 @@ export function useStatusList<T>(url: string, changeEvent: string, unavailable: 
   const device = useDeviceId()
   const [items, setItems] = useState<T[] | null>(null)
   const [error, setError] = useState("")
-  const generation = useRef(0)
   useEffect(() => {
     let controller: AbortController | undefined
     async function load() {
       if (document.visibilityState === "hidden" || device !== getActiveDeviceId()) return
       controller?.abort()
       controller = new AbortController()
-      const request = ++generation.current
+      const { signal } = controller
       try {
-        const response = await authFetch(url, { signal: controller.signal })
+        const response = await authFetch(url, { signal })
         if (!response.ok) throw new Error(unavailable)
         const data = await response.json()
         if (!Array.isArray(data)) throw new Error(unavailable)
-        if (request === generation.current) {
+        if (!signal.aborted) {
           setItems(data)
           setError("")
         }
       } catch {
-        if (request === generation.current) {
+        if (!signal.aborted) {
           setError(unavailable)
           setItems(null)
         }
@@ -48,7 +47,6 @@ export function useStatusList<T>(url: string, changeEvent: string, unavailable: 
     window.addEventListener("focus", load)
     document.addEventListener("visibilitychange", load)
     return () => {
-      generation.current++
       controller?.abort()
       window.clearInterval(timer)
       window.removeEventListener(changeEvent, load)

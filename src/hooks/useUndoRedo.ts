@@ -135,12 +135,25 @@ export function useUndoRedo(
           checkpoint: transaction.checkpoint,
         }),
       })
-      const result = await response.json().catch(() => null) as { error?: string } | null
+      const result = await response.json().catch(() => null) as { error?: string; historyReleased?: boolean } | null
       if (!response.ok) {
         setApplyError(result?.error || "Undo transaction failed")
         throw new ApplyAbort()
       }
-      setUndoState(transaction.state)
+      if (sessionIdRef.current === transaction.state.sessionId) setUndoState(transaction.state)
+      // Some runtimes release their writer before the edit. Stopping them
+      // again could interrupt a new turn that started after the commit.
+      if (!result?.historyReleased) {
+        try {
+          await authFetch("/api/stop-session", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ sessionId: transaction.state.sessionId }),
+          })
+        } catch {
+          // A cold session may have no process to restart.
+        }
+      }
     } catch (err) {
       if (err instanceof ApplyAbort) throw err
       setApplyError(String(err))
@@ -357,20 +370,7 @@ export function useUndoRedo(
         await applyBranchSwitch(session, sessionSource, state, branch, freshRawText, confirmState, commitUndoTransaction, setApplyError)
       }
 
-      // Stop the live session so it restarts fresh from the truncated
-      // transcript on the next message. Without this, the running process
-      // still holds the full (pre-undo) conversation in memory.
-      try {
-        await authFetch("/api/stop-session", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ sessionId: session.sessionId }),
-        })
-      } catch {
-        // Best-effort: session may not have a running process
-      }
-
-      await onReloadSession()
+      if (sessionIdRef.current === session.sessionId) await onReloadSession()
       setConfirmState(null)
     } catch (err) {
       // ApplyAbort is a control-flow sentinel, not a real error

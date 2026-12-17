@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
 import { useCallback, useEffect } from "react"
-import { act, render } from "@testing-library/react"
+import { act, fireEvent, render, screen } from "@testing-library/react"
 import { TimelineScrollController, type HistoryBytes } from "@/lib/timelineScroll/controller"
 import { turnKeysOf } from "@/lib/timelineScroll/turnKeys"
 import { emptyTurn } from "@/__tests__/fixtures"
@@ -13,8 +13,10 @@ const selection = { activeTurnIndex: null as number | null, activeToolCallId: nu
 vi.mock("@/contexts/AppContext", () => ({
   useAppContext: () => ({ state: appState }),
 }))
+const branches = { enabled: false, branchesAtTurn: (index: number) => index === -1 ? [{}] : [] }
+const handleOpenBranches = vi.fn()
 vi.mock("@/contexts/SessionContext", () => ({
-  useSessionContext: () => ({ ...selection, undoRedo: { enabled: false, branchesAtTurn: undefined }, isSubAgentView: false, session: null }),
+  useSessionContext: () => ({ ...selection, undoRedo: branches, actions: { handleOpenBranches }, isSubAgentView: false, session: null }),
 }))
 vi.mock("@/components/UndoRedoBar", () => ({ UndoRedoBar: () => null }))
 // Each turn renders two anchored blocks whose heights the test controls, and marks itself when it is the selected turn.
@@ -84,6 +86,8 @@ beforeEach(() => {
   selection.activeTurnIndex = null
   selection.activeToolCallId = null
   appState.expandAll = false
+  branches.enabled = false
+  handleOpenBranches.mockClear()
   patch("scrollTop", {
     get(this: Element) { return isScroller(this) ? scrollTop() : 0 },
     set(this: Element, value: number) {
@@ -211,6 +215,18 @@ beforeEach(() => { reported = 0 })
 // ── Tests ────────────────────────────────────────────────────────────────────
 
 describe("TimelineList with the scroll engine", () => {
+  it("offers a previous history after starting over once all turns are loaded", () => {
+    branches.enabled = true
+    const turns = makeTurns(["fresh"])
+    const { rerender } = mount({ turns, hasMore: true })
+    expect(screen.queryByText("Branches from the start (1)")).toBeNull()
+    rerender({ turns, hasMore: false })
+    fireEvent.click(screen.getByText("Branches from the start (1)"))
+    expect(handleOpenBranches).toHaveBeenCalledWith(-1)
+    rerender({ turns: [] })
+    expect(screen.queryByText("Branches from the start (1)")).toBeNull()
+  })
+
   it("opens at the bottom, rendering only rows near it", () => {
     const { controller } = mount({ turns: makeTurns(ids(0, 200)) })
     expect(scrollTop()).toBe(maxScroll())

@@ -266,6 +266,21 @@ describe("turn pages", () => {
     expect(pages[0].hasMore).toBe(false)
   })
 
+  it("reads across large screenshot boundaries without losing or duplicating records", async () => {
+    const lines = codexTranscript(6, {}, () => 512).map((line) => {
+      const row = JSON.parse(line)
+      if (row.payload.type !== "function_call_output") return line
+      row.payload.output = [{ type: "input_text", text: "ready ✓" }, { type: "input_image", image_url: "data:image/png;base64," + "A".repeat(900000) }]
+      return JSON.stringify(row)
+    })
+    await writeTranscript(lines)
+    const pages = await pageToHead(CODEX_DIR, "2&projection=results-v1")
+    const sent = [...pages[0].headerLines, ...pages.flatMap(pageLines)]
+    expect(sent.map(line => JSON.parse(line).ordinal)).toEqual(lines.map(line => JSON.parse(line).ordinal))
+    expect(sent.join("").length).toBeLessThan(50000)
+    expect(pages.every(page => !page.cutTurn)).toBe(true)
+  })
+
   it("keep a Codex compaction with the turn that carries its note", async () => {
     const lines = codexTranscript(5, {}, () => 1_000)
     await writeTranscript(lines)

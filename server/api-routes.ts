@@ -9,7 +9,6 @@ import { registerPluginRoutes } from "./routes/plugins"
 import { registerViewRoutes } from "./routes/views"
 import { registerLibraryRoutes } from "./routes/library"
 import { registerAgentRuntimeRoutes } from "./routes/agent-runtime"
-import { registerCodexUsageResetRoutes } from "./routes/codex-usage-reset"
 import { registerCuriousModeRoutes } from "./routes/curious-mode"
 import { registerModelHandoffRoutes } from "./routes/model-handoff"
 import { registerCopilotHistoryRoutes } from "./routes/copilot-history"
@@ -18,7 +17,7 @@ import { registerSessionNewRoutes } from "./routes/session-new"
 import { registerSessionSendRoutes } from "./routes/session-send"
 import { registerChatWatchdogs } from "./routes/chat-watchdogs"
 import { registerSessionCommandRoutes } from "./routes/session-commands"
-import { registerCodexThreadRoutes, NATIVE_NAVIGATION_ROUTES } from "./routes/codex-threads"
+import { registerCodexThreadRoutes, NATIVE_NAVIGATION_ROUTES, registerUsageResetRoutes } from "./routes/codex-threads"
 import { registerConfigBrowserRoutes } from "./routes/config-browser"
 import { registerConfigRoutes } from "./routes/config"
 import { registerTelemetryRoutes } from "./routes/telemetry"
@@ -111,9 +110,7 @@ function apiRoute(
  * followed by configuration, domain APIs, and agent runtime controls.
  * Add every new route group here so all server entry points stay in parity.
  *
- * Ids name the concern, not an agent: `session-send`, `session-new` and
- * `session-manage` serve all three CLIs, and only a genuinely single-agent
- * capability (`codex-threads`, `copilot-history`) may carry an agent's name.
+ * Use a provider name in an id only for a provider-specific capability.
  * An edition that authorizes by route may key its policy on these ids, so a
  * new one belongs in that policy too. `edition` is where the running edition
  * registers its own routes.
@@ -188,7 +185,7 @@ export const API_ROUTE_REGISTRY = [
   apiRoute("models", registerModelRoutes),
   apiRoute("codex-threads", registerCodexThreadRoutes),
   apiRoute("agent-runtime", registerAgentRuntimeRoutes),
-  apiRoute("codex-usage-reset", registerCodexUsageResetRoutes),
+  apiRoute("codex-usage-reset", registerUsageResetRoutes),
   apiRoute("curious-mode", registerCuriousModeRoutes),
   apiRoute("model-handoff", registerModelHandoffRoutes),
   apiRoute("provider-updates", registerProviderUpdateRoutes),

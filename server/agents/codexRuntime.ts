@@ -1,7 +1,8 @@
 import { skippedQuestionMessage } from "../../shared/contracts/pendingInput"
-import { curiousMessage } from "../../shared/curiousMode"
+import { curiosityLevel, curiousMessage } from "../../shared/curiousMode"
 import { isSessionStarting } from "./runtimeTypes"
-import { CodexHandoff, HANDOFF_MODEL, HANDOFF_PROMPT } from "./codexHandoff"
+import { CodexHandoff, HANDOFF_PROMPT } from "./codexHandoff"
+import { HANDOFF_MODEL } from "./handoffReceipt"
 import { notifyModelHandoff } from "./codexHandoffNotifications"
 import { readSessionConfig, sessionConfigKey, updateSessionConfig, setAutomaticHandoff } from "../lib/sessionConfigStore"
 import { beforeFirstTurn, isStartupFailure } from "./startup"
@@ -47,6 +48,7 @@ import {
   continueCodexExecution,
   resumeCodexContext,
   startCodexExecution,
+  subagentSpeedInstruction,
   type CodexExecutionOptions,
   type CodexTurnModel,
 } from "./codexExecution"
@@ -125,7 +127,7 @@ function executionOptions(
 ): CodexExecutionOptions {
   return {
     cwd: req.cwd,
-    curiousMode: "curiousMode" in req && req.curiousMode === true,
+    curiousMode: req.curiousMode,
     deliveryIntent: "deliveryIntent" in req ? req.deliveryIntent : undefined,
     onlyWhileRunning: "onlyWhileRunning" in req ? req.onlyWhileRunning : undefined,
     commandId: "commandId" in req ? req.commandId : undefined,
@@ -137,6 +139,7 @@ function executionOptions(
     contextWindowTokens: req.contextWindowTokens,
     fastMode: req.fastMode,
     serviceTier: req.serviceTier,
+    subagentTier: req.subagentTier,
   }
 }
 
@@ -207,6 +210,7 @@ async function prepareExistingHandoff(sessionId: string): Promise<boolean> {
       cwd: identity.cwd,
       model: typeof config.model === "string" ? config.model : undefined,
       effort: typeof config.effort === "string" ? config.effort : undefined,
+      subagentTier: isValidServiceTier(config.subagentTier) ? config.subagentTier : undefined,
       serviceTier: typeof config.serviceTier === "string" ? config.serviceTier : undefined,
       fastMode: typeof config.fastMode === "boolean" ? config.fastMode : undefined,
       contextWindowTokens: typeof config.contextWindowTokens === "number" || config.contextWindowTokens === null ? config.contextWindowTokens : undefined,
@@ -315,7 +319,10 @@ async function continueThread(sessionId: string, requested: CodexExecutionOption
   const restored = !named.model && !waiting?.model && refusedModelThreads.has(sessionId) ? await modelToRestore(sessionId) : undefined
   const config = await readSessionConfig(sessionConfigKey(sessionId))
   const options = prepareHandoff({ ...requested, ...restored, ...waiting, ...named, automaticHandoff: config.automaticHandoff !== false }, config.modelHandoffReceipt)
+  if (options.subagentTier === undefined && isValidServiceTier(config.subagentTier)) options.subagentTier = config.subagentTier
+  // Spawn tool configuration is loaded at thread start/resume. A steer leaves the running turn intact.
   options.reloadContextWindow ||= handoff.needsInstall(sessionId)
+    || (!!options.subagentTier && !rememberedSettings.get(sessionId)?.subagentTier)
   const result = await continueCodexExecution(codexAppServer, sessionId, options)
   if (result.action === "started") {
     rememberThreadSettings(sessionId, options)
@@ -404,7 +411,10 @@ function legacyArgs(
   req: StartSessionRequest | SendRequest,
   imagePaths: string[],
 ): LegacyArgs {
-  const prompt = req.message || (imagePaths.length > 0 ? CODEX_IMAGE_ONLY_PROMPT : "")
+  const input = req.message || (imagePaths.length > 0 ? CODEX_IMAGE_ONLY_PROMPT : "")
+  const prompt = input && req.subagentTier !== undefined
+    ? subagentSpeedInstruction(req.subagentTier) + "\n\n" + input
+    : input
   return {
     permArgs: descriptor.launchArgs.permissions(req.permissions),
     modelArgs: descriptor.launchArgs.model(req.model),
@@ -412,6 +422,7 @@ function legacyArgs(
     turnArgs: [
       ...(req.contextWindowTokens != null ? ["-c", `model_context_window=${req.contextWindowTokens}`] : []),
       ...(req.serviceTier !== undefined ? ["-c", `service_tier=${JSON.stringify(req.serviceTier || "default")}`] : descriptor.launchArgs.fastTier(req.fastMode)),
+      ...(req.subagentTier ? ["-c", "features.multi_agent_v2.enabled=true", "-c", "features.multi_agent_v2.expose_spawn_agent_service_tier=true"] : []),
       ...imagePaths.flatMap((filePath) => ["-i", filePath]),
     ],
     promptArgs: prompt ? [prompt] : [],
@@ -450,7 +461,7 @@ async function startLegacy(
   const knownPaths = new Set((await storeFor("codex").listSessionFiles()).map(file => file.filePath))
   await beforeFirstTurn(req, { cwd: req.cwd })
   const imagePaths = await writeTempImageFiles(req.images)
-  const args = legacyArgs(req.curiousMode ? { ...req, message: curiousMessage(req.message ?? "", true) } : req, imagePaths)
+  const args = legacyArgs(req.curiousMode ? { ...req, message: curiousMessage(req.message ?? "", req.curiousMode) } : req, imagePaths)
   const startedAt = Date.now()
 
   const cli = resolveAgentCommand(descriptor.binName, [
@@ -518,7 +529,7 @@ async function startLegacy(
         reject(new AgentRuntimeError(409, "SESSION_UNCONFIRMED", "The native worktree directory is not available yet. Inspect the retained session before retrying."))
         return
       }
-      if (req.curiousMode) await updateSessionConfig(sessionConfigKey(identity.sessionId), () => ({ curiousMode: true }))
+      if (req.curiousMode) await updateSessionConfig(sessionConfigKey(identity.sessionId), () => ({ curiousMode: req.curiousMode }))
       resolve({
         sessionId: identity.sessionId,
         dirName: worktreeIdentity?.cwd ? descriptor.dirName.encode(worktreeIdentity.cwd) : req.dirName,
@@ -590,8 +601,13 @@ async function sendLegacy(
   req: SendRequest & { cwd: string },
 ): Promise<SendOutcome> {
   const imagePaths = await writeTempImageFiles(req.images)
-  const { curiousMode } = await readSessionConfig(sessionConfigKey(sessionId))
-  const args = legacyArgs(typeof curiousMode === "boolean" ? { ...req, message: curiousMessage(req.message ?? "", curiousMode) } : req, imagePaths)
+  const config = await readSessionConfig(sessionConfigKey(sessionId))
+  const curiousMode = curiosityLevel(config.curiousMode)
+  const args = legacyArgs({
+    ...req,
+    message: curiousMode ? curiousMessage(req.message ?? "", curiousMode) : req.message,
+    subagentTier: req.subagentTier ?? (isValidServiceTier(config.subagentTier) ? config.subagentTier : undefined),
+  }, imagePaths)
 
   const cli = resolveAgentCommand(descriptor.binName, [
     "exec",
@@ -958,19 +974,18 @@ export const codexRuntime: AgentRuntime = {
   listSkills: listCodexSkills,
 
   async start(req) {
-    if (!isValidServiceTier(req.serviceTier)) throw new AgentRuntimeError(400, "INVALID_REQUEST", "Invalid service tier")
+    if (!isValidServiceTier(req.serviceTier) || !isValidServiceTier(req.subagentTier)) throw new AgentRuntimeError(400, "INVALID_REQUEST", "Invalid service tier")
     req.signal?.throwIfAborted()
     if (!req.permissions?.mode && (getConfig()?.preferApprovalHook || process.env.COGPIT_DEFAULT_CODEX_ACCESS === "approval-hook")) {
       req = { ...req, permissions: { ...req.permissions, mode: "bypassPermissions" } }
     }
-    if (req.snapshotReview) req = { ...req, permissions: { mode: "plan" }, worktreeName: undefined }
     req = await prepareManagedWorktree(req)
     validateContextWindow(req.contextWindowTokens)
     if (req.worktreeName) return startLegacy(req)
     let threadStarted = false
     try {
       const base = { ...executionOptions(req), beforeFirstTurn: (identity: { sessionId?: string; cwd: string }) => beforeFirstTurn(req, identity) }
-      const options = req.snapshotReview ? { ...base, snapshotReview: true, curiousMode: false } : prepareHandoff(base)
+      const options = prepareHandoff(base)
       const started = await startCodexExecution(codexAppServer, options, (threadId) => {
         threadStarted = true
         reportSessionId(req, threadId)
@@ -997,7 +1012,7 @@ export const codexRuntime: AgentRuntime = {
       // Once the app-server has created the thread, that thread is the session;
       // falling back to the CLI would start a second one.
       if (isStartupFailure(error)) throw error
-      if (threadStarted || req.snapshotReview || !isCodexAppServerUnavailable(error)) {
+      if (threadStarted || !isCodexAppServerUnavailable(error)) {
         throw new AgentRuntimeError(
           500,
           "INTERNAL_ERROR",
@@ -1009,7 +1024,7 @@ export const codexRuntime: AgentRuntime = {
   },
 
   async send(sessionId, req) {
-    if (!isValidServiceTier(req.serviceTier)) throw new AgentRuntimeError(400, "INVALID_REQUEST", "Invalid service tier")
+    if (!isValidServiceTier(req.serviceTier) || !isValidServiceTier(req.subagentTier)) throw new AgentRuntimeError(400, "INVALID_REQUEST", "Invalid service tier")
     if (isSessionStarting(sessionId)) return { delivery: "busy" }
     validateContextWindow(req.contextWindowTokens)
     const legacy = persistentSessions.get(sessionId)

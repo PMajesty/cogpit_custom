@@ -4,6 +4,11 @@ import { IncomingMessage } from "node:http"
 import { Socket } from "node:net"
 import { writeFile } from "node:fs/promises"
 import { join } from "node:path"
+import { createProviderInstance } from "../../agents/instanceConfigurations"
+import { dirs } from "../../dirs"
+import { readSessionConfig, sessionConfigKey, updateSessionConfig } from "../../lib/sessionConfigStore"
+import { instanceSessionId } from "../../../shared/session/instances"
+import { splitConversationHistory } from "../../../shared/session/composerContext"
 import { orchestrationStore } from "../../orchestration/storage"
 import { resolveConversationTransition, transitionConversation } from "../../lib/conversationTransition"
 import { __resetEditionForTest, PERSONAL_EDITION } from "../../edition"
@@ -15,19 +20,47 @@ vi.mock("../../agents/runtimes", () => ({
   runtimeFor: (agent: string, instance?: string) => { mocks.target(agent, instance); return { start: mocks.start, activity: () => ({ live: true, running: mocks.running }), descriptor: descriptorFor("codex") } },
 }))
 vi.mock("../../sessionPaths", () => ({ findJsonlPath: async (id: string) => mocks.paths.get(id) ?? null }))
+const configDir = dirs.SESSION_CONFIG_DIR
 const request = () => new IncomingMessage(new Socket())
 beforeEach(async () => {
   __resetEditionForTest(); mocks.running = false; mocks.missingShortcut = false; mocks.start.mockReset(); mocks.target.mockReset(); mocks.paths.clear()
   const cwd = process.env.COGPIT_ORCHESTRATION_ROOT!
+  dirs.SESSION_CONFIG_DIR = join(cwd, "session-config")
   for (const id of ["source", "recovered"]) {
     const path = join(cwd, `${id}.jsonl`); mocks.paths.set(id, path)
     await writeFile(path, JSON.stringify({ type: "user", sessionId: id, cwd, message: { role: "user", content: [{ type: "text", text: "Previous request" }, { type: "image", source: { data: "PRIVATE-IMAGE-DATA" } }] } }) + "\n")
   }
   mocks.start.mockImplementation(async (input) => { input.onSessionId?.("recovered"); return { sessionId: "recovered", dirName: "codex__project", fileName: "recovered.jsonl", filePath: mocks.paths.get("recovered") } })
 })
-afterEach(() => __resetEditionForTest())
+afterEach(() => { dirs.SESSION_CONFIG_DIR = configDir; __resetEditionForTest() })
 const input = () => ({ sessionId: "source", commandId: "handoff-command-1", expectedRevision: 1, mode: "handoff" as const, agent: "codex" as const, message: "Goal: check the current work. Next: read the failing test." })
 describe("provider transition recovery", () => {
+  it("continues on the next prompt, retains its project and preferences, and never replays on retry", async () => {
+    const source = sessionConfigKey("source")
+    await updateSessionConfig(source, () => ({ curiousMode: "deep", permissionMode: "bypassPermissions", model: "source-only" }))
+    const command = { ...input(), mode: "continue" as const, model: "target-model", effort: "high", message: "Proceed" }
+    const result = await transitionConversation(request(), command)
+    expect(await transitionConversation(request(), command)).toEqual(result)
+    expect(mocks.start).toHaveBeenCalledOnce()
+    const started = mocks.start.mock.calls[0][0]
+    expect(started).toMatchObject({ cwd: process.env.COGPIT_ORCHESTRATION_ROOT, model: "target-model", effort: "high", curiousMode: "deep" })
+    expect(started).not.toHaveProperty("permissions")
+    expect(splitConversationHistory(started.message)).toEqual({ text: "Proceed", history: "User\nPrevious request" })
+    expect(await readSessionConfig(sessionConfigKey("recovered"))).toMatchObject({ model: "target-model", effort: "high", curiousMode: "deep" })
+    const store = orchestrationStore()
+    const conversation = store.findConversation({ hostId: "local", agent: "claude", instanceId: "default", sessionId: "source" })!
+    expect(conversation.revision).toBe(2)
+    expect(store.previousSessionId(conversation.binding)).toBe("source")
+    expect(JSON.stringify(store.operation("local", `transition-${command.commandId}`))).not.toContain("Previous request")
+  })
+  it("keeps the original conversation available when no chat text can be read", async () => {
+    const command = { ...input(), mode: "continue" as const }
+    await writeFile(mocks.paths.get("source")!, JSON.stringify({ type: "user", sessionId: "source", cwd: process.env.COGPIT_ORCHESTRATION_ROOT, message: { role: "user", content: [{ type: "tool_result", content: "private" }] } }) + "\n")
+    await expect(transitionConversation(request(), command)).rejects.toThrow("No recent chat text")
+    expect(mocks.start).not.toHaveBeenCalled()
+    await expect(transitionConversation(request(), input())).resolves.toMatchObject({ mode: "handoff" })
+  })
+
   it("resolves an idle managed provider's history when its runtime shortcut has no file path", async () => {
     mocks.missingShortcut = true
     expect(await transitionConversation(request(), input())).toMatchObject({ mode: "handoff", sessionId: "recovered" })
@@ -57,6 +90,18 @@ describe("provider transition recovery", () => {
     await expect(transitionConversation(request(), { ...input(), message: "x".repeat(24001) })).rejects.toThrow("non-empty transfer package")
     expect(mocks.start).not.toHaveBeenCalled()
   })
+  it("does not allow another window to release an active switch", async () => {
+    const command = { ...input(), mode: "continue" as const }
+    const start = mocks.start.getMockImplementation()!
+    mocks.start.mockImplementationOnce(async params => {
+      await expect(resolveConversationTransition(request(), {
+        sessionId: command.sessionId, commandId: command.commandId, confirmNotCreated: true,
+      })).rejects.toThrow("Wait for the connection switch")
+      return start(params)
+    })
+    await expect(transitionConversation(request(), command)).resolves.toMatchObject({ mode: "continue", sessionId: "recovered" })
+  })
+
   it("keeps an uncertain creation fenced until its reported native session is attached", async () => {
     mocks.start.mockImplementation(async (request) => { request.onSessionId?.("recovered"); throw new Error("Transport disconnected") })
     await expect(transitionConversation(request(), input())).rejects.toThrow("disconnected")
@@ -65,6 +110,22 @@ describe("provider transition recovery", () => {
     expect(resolved).toMatchObject({ sessionId: "recovered", mode: "handoff" })
     expect(mocks.start).toHaveBeenCalledOnce()
     expect(await resolveConversationTransition(request(), { sessionId: "source", commandId: input().commandId })).toEqual(resolved)
+  })
+  it("blocks an old picker's implicit continuation between native accounts before starting a new thread", async () => {
+    const source = await createProviderInstance({ agent: "codex", label: "Personal" })
+    const target = await createProviderInstance({ agent: "codex", label: "Work" })
+    const sessionId = instanceSessionId(source.id, "thread")
+    mocks.paths.set(sessionId, mocks.paths.get("source")!)
+    const command = { ...input(), sessionId, mode: "continue" as const, instanceId: target.id }
+    await expect(transitionConversation(request(), command)).rejects.toMatchObject({ status: 409, message: expect.stringContaining("Reload Cogpit") })
+    expect(mocks.start).not.toHaveBeenCalled()
+    const store = orchestrationStore()
+    expect(store.operation("local", `transition-${command.commandId}`)).toBeFalsy()
+    expect(store.findConversation({ hostId: "local", agent: "codex", sessionId, nativeSessionId: "thread", instanceId: source.id })?.revision).toBe(1)
+
+    await writeFile(join(target.homeDir, "config.toml"), 'model_provider = "qcode"')
+    await expect(transitionConversation(request(), command)).resolves.toMatchObject({ mode: "continue", sessionId: "recovered" })
+    expect(mocks.start).toHaveBeenCalledOnce()
   })
   it("requires an explicit destination account for a native switch", async () => {
     await expect(transitionConversation(request(), { ...input(), mode: "switch-account" })).rejects.toThrow("Select an account")

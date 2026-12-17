@@ -3,7 +3,7 @@ import type { IncomingMessage } from "node:http"
 import { nativeBinding } from "../agents/nativeBindings"
 import { resolveSessionAgent, runtimeFor } from "../agents/runtimes"
 import type { AgentRuntime } from "../agents/runtimeTypes"
-import type { CommandReceipt, Conversation } from "../../shared/contracts/orchestration"
+import type { CommandReceipt, Conversation, NativeBinding } from "../../shared/contracts/orchestration"
 import type { CommandDispatcher } from "../orchestration/dispatcher"
 import { OrchestrationError } from "../orchestration/store"
 import { attachCommandAuthority, commandDispatcher, commandScope, ensureQueueConversation } from "./durableSend"
@@ -16,6 +16,7 @@ import { attachCommandAuthority, commandDispatcher, commandScope, ensureQueueCon
 export interface QueueContext {
   dispatcher: CommandDispatcher
   conversation: Conversation
+  requestedBinding?: NativeBinding
   scope: string
   runtime: AgentRuntime
 }
@@ -24,8 +25,9 @@ export async function queueContext(sessionId: string, req?: IncomingMessage): Pr
   const { kind, filePath, instanceId } = await resolveSessionAgent(sessionId)
   const dispatcher = commandDispatcher()
   const runtime = runtimeFor(kind, instanceId)
-  const conversation = ensureQueueConversation(dispatcher.store, await nativeBinding(sessionId, kind, filePath), runtime)
-  return { dispatcher, conversation, scope: commandScope(req), runtime }
+  const requestedBinding = await nativeBinding(sessionId, kind, filePath)
+  const conversation = ensureQueueConversation(dispatcher.store, requestedBinding, runtime)
+  return { dispatcher, conversation, requestedBinding, scope: commandScope(req), runtime }
 }
 
 export function applyQueueAction(ctx: QueueContext, sessionId: string, body: Record<string, unknown>, req?: IncomingMessage): CommandReceipt[] {

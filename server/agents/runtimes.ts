@@ -1,4 +1,5 @@
 import { withManagedCuriosity } from "./managedCuriosity"
+import { withThreadHistory } from "./threadHistory"
 import { acpRuntime } from "./acpRuntime"
 import { antigravityRuntime } from "./antigravityRuntime"
 import {
@@ -49,7 +50,7 @@ export { AgentRuntimeError, selectAvailableDecision } from "./runtimeTypes"
 
 const RUNTIMES: Readonly<Record<AgentKind, AgentRuntime>> = Object.freeze({
   claude: withManagedCuriosity(claudeRuntime),
-  codex: codexRuntime,
+  codex: withThreadHistory(codexRuntime),
   copilot: withManagedCuriosity(copilotRuntime),
   acp: withManagedCuriosity(acpRuntime),
   antigravity: withManagedCuriosity(antigravityRuntime),

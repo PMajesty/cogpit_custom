@@ -67,10 +67,12 @@ describe("applyRedo", () => {
     expect(next.branches[0].childBranches?.map((b) => b.id)).toEqual(["child"])
   })
 
-  it("releases a child once the turn it forks from is restored", async () => {
+  it("releases the child while keeping Redo all on the partially restored branch", async () => {
     const { state: next } = await redo(1)
-    expect(next.branches.map((b) => [b.id, b.branchPointTurnIndex])).toEqual([["parent", 6], ["child", 6]])
-    expect(next.branches[0].childBranches).toBeUndefined()
+    expect(next.branches.map((b) => [b.id, b.branchPointTurnIndex])).toEqual([["child", 6], ["parent", 6]])
+    const continuation = next.branches.findLast(b => b.branchPointTurnIndex === 6)
+    expect(continuation?.childBranches).toBeUndefined()
+    expect(continuation?.jsonlLines).toEqual(turnLines("u-7"))
   })
 
   it("replaces a fully restored branch with its children", async () => {

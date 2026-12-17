@@ -10,6 +10,7 @@ import {
   type ModelOption,
 } from "@/lib/utils"
 import { AGENT_KINDS, type AgentKind } from "@/lib/agents"
+import { useRememberedModelOption } from "@/lib/agents/preferredAccount"
 
 /** A loaded catalog is trusted this long before the next lookup re-asks the server. */
 export const CATALOG_TTL_MS = 5 * 60 * 1000
@@ -133,7 +134,10 @@ export function useModelOptions(agentKind: AgentKind, instanceId = "default", lo
     () => rememberedCatalogs.get(paneScope)?.get(agentKind) ?? getModelOptions(agentKind),
   )
   const options = useSyncExternalStore(catalog?.subscribe ?? noSubscription, catalog?.snapshot ?? defaultInstanceModels)
-  return instanceId === "default" ? defaults : options
+  const remembered = useRememberedModelOption(agentKind, instanceId, !!catalog && options === INSTANCE_DEFAULT_MODELS)
+  if (instanceId === "default") return defaults
+  if (!remembered) return options
+  return remembered.value ? [...INSTANCE_DEFAULT_MODELS, remembered] : [remembered]
 }
 
 const INSTANCE_DEFAULT_MODELS: readonly ModelOption[] = [{ value: "", label: "Provider default" }]
@@ -148,7 +152,17 @@ class InstanceCatalog {
   constructor(readonly key: string, readonly agent: AgentKind, readonly instanceId: string, readonly scope: string) {}
   snapshot = () => this.options
   private publish = () => { for (const listener of this.listeners) listener() }
-  private invalidate = () => { this.controller?.abort(); this.options = INSTANCE_DEFAULT_MODELS; this.publish(); instanceCatalogs.delete(this.key) }
+  private disconnect() {
+    this.controller?.abort()
+    this.controller = undefined
+    if (instanceCatalogs.get(this.key) === this) instanceCatalogs.delete(this.key)
+  }
+  private invalidate = () => {
+    this.disconnect()
+    this.nextFetchAt = 0
+    this.options = INSTANCE_DEFAULT_MODELS
+    this.publish()
+  }
   private refresh = () => {
     if (this.instanceId === "default" || this.controller || Date.now() < this.nextFetchAt || this.scope !== scopeKey()) return
     const controller = new AbortController(); this.controller = controller
@@ -158,11 +172,15 @@ class InstanceCatalog {
       if (controller.signal.aborted || this.scope !== scopeKey()) return
       if (isModelOptionArray(data[this.agent])) { this.options = data[this.agent] as ModelOption[]; this.publish() }
       this.nextFetchAt = Date.now() + CATALOG_TTL_MS
-    }).catch(() => { this.nextFetchAt = Date.now() + CATALOG_RETRY_MS }).finally(() => { if (this.controller === controller) this.controller = undefined })
+    }).catch(() => {
+      if (!controller.signal.aborted) this.nextFetchAt = Date.now() + CATALOG_RETRY_MS
+    }).finally(() => { if (this.controller === controller) this.controller = undefined })
   }
   subscribe = (listener: () => void) => {
     this.listeners.add(listener)
     if (this.listeners.size === 1 && this.instanceId !== "default") {
+      // React may reconnect the same store immediately after detaching the pane.
+      if (!instanceCatalogs.has(this.key)) instanceCatalogs.set(this.key, this)
       this.refresh()
       window.addEventListener("focus", this.refresh)
       window.addEventListener("cogpit-identity-changed", this.invalidate)
@@ -171,11 +189,10 @@ class InstanceCatalog {
     return () => {
       this.listeners.delete(listener)
       if (!this.listeners.size) {
-        this.controller?.abort()
+        this.disconnect()
         window.removeEventListener("focus", this.refresh)
         window.removeEventListener("cogpit-identity-changed", this.invalidate)
         window.removeEventListener("cogpit-device-scope-changed", this.invalidate)
-        instanceCatalogs.delete(this.key)
       }
     }
   }

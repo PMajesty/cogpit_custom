@@ -74,7 +74,6 @@ const row = (sessionId: string, overrides: Partial<ActiveSessionInfo> = {}): Act
 })
 const start = (sent = true) => ({
   defaultAgentKind: "claude" as const,
-  model: { selectedModel: "", onModelChange: vi.fn(), selectedEffort: "", onEffortChange: vi.fn() },
   onStart: vi.fn(async () => sent),
 })
 const projectChip = (name: string) => within(screen.getByRole("group", { name: "Projects" })).getByRole("button", { name })
@@ -127,7 +126,7 @@ describe("MissionHome", () => {
     expect(launch.onStart).toHaveBeenCalledExactlyOnceWith(instanceDirName("work", "-workspace"), "/workspace", "Read this", undefined, undefined, undefined)
     unmount()
     render(home())
-    expect(screen.getByRole("button", { name: /^Connection:/ })).not.toHaveTextContent("Work")
+    expect(screen.getByRole("button", { name: /^Connection:/ })).toHaveTextContent("Work")
   })
 
   it("waits for both chat lists before showing a new user's empty state", () => {
@@ -431,7 +430,7 @@ describe("MissionHome", () => {
     render(<MissionHome onOpenSession={vi.fn()} start={{
       ...starter,
       // Only a read of each agent's default: the home has no way to change the stored access.
-      model: { ...starter.model, permissionModeFor: () => "default" as const },
+      permissionModeFor: () => "default" as const,
     }} />)
 
     fireEvent.click(screen.getByRole("button", { name: "Access default" }))
@@ -451,7 +450,7 @@ describe("MissionHome", () => {
     const starter = start()
     render(<MissionHome onOpenSession={vi.fn()} start={{
       ...starter,
-      model: { ...starter.model, permissionModeFor: () => "default" as const },
+      permissionModeFor: () => "default" as const,
     }} />)
 
     fireEvent.click(screen.getByRole("button", { name: "Access default" }))

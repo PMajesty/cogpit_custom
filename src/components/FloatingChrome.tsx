@@ -8,6 +8,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip"
+import { SubagentMenu } from "@/components/stats/AgentsPanel"
 import { CrewParentPill } from "@/components/CrewParentPill"
 import { SessionTitle } from "@/components/SessionTitle"
 import { ShareButton } from "@/components/ShareButton"
@@ -178,6 +179,7 @@ export const FloatingChrome = memo(function FloatingChrome({
             />
           )}
 
+          {sessionId !== null && !isSubAgent && <SubagentMenu key={sessionId} />}
           {sessionId !== null && !isSubAgent && <CrewParentPill sessionId={sessionId} />}
 
           {sessionId !== null && onShowWorkflows && (workflowCount ?? 0) > 0 && (

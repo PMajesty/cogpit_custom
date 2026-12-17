@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useMemo, useState, type MouseEvent } from "react"
+import { Fragment, useCallback, useMemo, useState } from "react"
 import { Tooltip } from "@base-ui/react/tooltip"
 import { TooltipContent } from "@/components/ui/tooltip"
 import { History, Loader2 } from "lucide-react"
@@ -16,29 +16,21 @@ import { countCrew, crewActivityAt, crewSessionTitle, foldCrewRows, type MemberS
 import { recencyBucket } from "./recencyBuckets"
 import { createCardObserver, NearbySessionCard } from "./NearbySessionCard"
 import { SessionCard, type CardCrew, type CardLineage, type SessionCardHint } from "./SessionCard"
-import { SessionRow, type SessionRowProps } from "./SessionRow"
+import { SessionRow } from "./SessionRow"
+import type { SessionActions, SessionRowProps } from "./useSessionRow"
 import { sessionGroupKey, splitTeammates } from "./sessionListView"
 import type { ActiveSessionInfo, RunningProcess } from "./types"
 
 /** What the sidebar list needs to render and act on a session. */
-export interface SessionListSharedProps {
+export interface SessionListSharedProps extends SessionActions {
   activeSessionKey: string | null
   procBySession: Map<string, RunningProcess>
   killingPids: Set<number>
   newlyCompleted: Set<string>
   sessionNames: Record<string, string>
   projectNames: Record<string, string>
-  onSelectSession: (dirName: string, fileName: string) => void
-  onKill?: (pid: number, event: MouseEvent) => void
-  onDuplicateSession?: (dirName: string, fileName: string) => void
-  onDeleteSession?: (session: ActiveSessionInfo) => void
-  onArchiveSession?: (session: ActiveSessionInfo) => void
-  onUnarchiveSession?: (session: ActiveSessionInfo) => void
   isPinned?: (session: ActiveSessionInfo) => boolean
   onTogglePin?: (session: ActiveSessionInfo) => void
-  onRenameSession?: (sessionId: string, name: string) => void
-  onPrefetchSession?: (dirName: string, fileName: string) => void
-  onResumeSession?: (sessionId: string, cwd: string | undefined, dirName: string) => void
 }
 
 type SessionCardListProps = SessionListSharedProps & {

@@ -3,7 +3,16 @@ import { getActiveDeviceScope, getActiveIdentity } from "./device"
 import type { CommandReceipt, Conversation } from "../../shared/contracts/orchestration"
 
 /** `commands` holds the conversation's commands that have not settled, plus any `watch`ed ones. */
-export interface ConversationState { conversation: Conversation | null; commands: CommandReceipt[]; freshness: "waiting" | "current" | "stale"; error?: string; currentAddress?: { dirName: string; fileName: string }; pendingTransition?: { id: string; sessionId?: string } | null }
+type Address = { dirName: string; fileName: string }
+export interface ConversationState {
+  conversation: Conversation | null
+  commands: CommandReceipt[]
+  freshness: "waiting" | "current" | "stale"
+  error?: string
+  currentAddress?: Address
+  previousAddress?: Address
+  pendingTransition?: { id: string; sessionId?: string } | null
+}
 export const EMPTY_CONVERSATION: ConversationState = { conversation: null, commands: [], freshness: "waiting" }
 const states = new Map<string, ConversationStateOwner>()
 
@@ -75,13 +84,13 @@ class ConversationStateOwner {
         return
       }
       if (!response.ok) { denied = [401, 403, 404].includes(response.status); throw new Error(`Queue unavailable (${response.status})`) }
-      const data = await response.json() as { conversation: Conversation; commands: CommandReceipt[]; currentAddress?: ConversationState["currentAddress"]; pendingTransition?: ConversationState["pendingTransition"] }
+      const data = await response.json() as ConversationState
       if (controller.signal.aborted) return
       if (!data.conversation || !Array.isArray(data.commands)) throw new Error("Invalid queue snapshot")
       // A receipt admitted during this read can be newer than the server snapshot.
       const added = commandsAtStart === this.state.commands ? [] : this.state.commands.filter(command =>
         !commandsAtStart.some(old => old.id === command.id) && !data.commands.some(row => row.id === command.id))
-      this.apply({ conversation: data.conversation, commands: added.length ? [...data.commands, ...added] : data.commands, freshness: "current", currentAddress: data.currentAddress, pendingTransition: data.pendingTransition })
+      this.apply({ conversation: data.conversation, commands: added.length ? [...data.commands, ...added] : data.commands, freshness: "current", currentAddress: data.currentAddress, previousAddress: data.previousAddress, pendingTransition: data.pendingTransition })
       this.etag = added.length ? undefined : response.headers.get("ETag") ?? undefined
       this.attempts = 0
     } catch (error) {
@@ -130,4 +139,18 @@ export function admitReceipt(receipt: CommandReceipt): boolean {
   if (!owner?.watched) return false
   owner.admit(receipt)
   return true
+}
+
+export async function postConversationTransition(body: Record<string, unknown>) {
+  try {
+    const response = await authFetch("/api/conversation-transition", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+    })
+    const result = await response.json() as Partial<Address> & { sessionId?: string; error?: string }
+    if (!response.ok) throw new Error(result.error || "Could not switch connections")
+    return result
+  } finally {
+    // A lost response can still have created a session. Refresh its receipt.
+    window.dispatchEvent(new Event("cogpit-command-accepted"))
+  }
 }

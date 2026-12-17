@@ -1,5 +1,7 @@
 import { useMemo, useEffect, useRef } from "react"
-import { ChevronRight } from "lucide-react"
+import { ChevronRight, Users } from "lucide-react"
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
+import { useOpenSession, useSessionContext } from "@/contexts/SessionContext"
 import { Button } from "@/components/ui/button"
 import { SectionHeading } from "@/components/stats/SectionHeading"
 import { AgentCard, type AgentStatus } from "@/components/stats/AgentCard"
@@ -10,7 +12,7 @@ import type { BgAgent } from "@/hooks/useBackgroundAgents"
 import { authFetch } from "@/lib/auth"
 import { useStreamingOverlay } from "@/contexts/StreamingOverlayContext"
 import type { StreamingOverlay } from "@/lib/streamingOverlay"
-import { orderAgentsByParent } from "@/components/timeline/agent-utils"
+import { agentParentId, canOpenAgent, orderAgentsByParent } from "@/components/timeline/agent-utils"
 
 // ── Inline Agent Extraction ─────────────────────────────────────────────────
 
@@ -100,6 +102,31 @@ function extractInlineAgents(session: SessionView, streamingOverlay: StreamingOv
   return [...seen.values()]
 }
 
+// Only mount the detailed list and its streaming subscription while the menu is open.
+function SessionAgentList() {
+  const { session, sessionSource, actions } = useSessionContext()
+  return session && <AgentsPanel session={session} sessionSource={sessionSource}
+    bgAgents={[]} canStop={false} onLoadSession={actions.handleLoadSession} />
+}
+
+export function SubagentMenu() {
+  const hasAgents = useOpenSession(session => session?.turns.some(turn => turn.contentBlocks?.some(block =>
+    (block.kind === "sub_agent" || block.kind === "background_agent") && block.messages.length > 0)))
+  if (!hasAgents) return null
+  return (
+    <Popover modal={false}>
+      <PopoverTrigger render={<Button type="button" variant="ghost" size="xs" aria-label="Subagents in this chat"
+        title="Subagents in this chat" className="h-8 shrink-0 gap-1 text-muted-foreground sm:h-7" />}>
+        <Users className="size-3.5" />
+        <span className="hidden sm:inline">Agents</span>
+      </PopoverTrigger>
+      <PopoverContent aria-label="Subagents in this chat" className="w-80 max-w-[calc(100vw-1rem)] overflow-y-auto p-3">
+        <SessionAgentList />
+      </PopoverContent>
+    </Popover>
+  )
+}
+
 // ── Props ───────────────────────────────────────────────────────────────────
 
 interface AgentsPanelProps {
@@ -147,14 +174,7 @@ export function AgentsPanel({
     : currentInlineAgents
 
   // Determine the parent session ID for constructing sub-agent paths
-  const parentSessionId = useMemo(() => {
-    if (subAgentView) return subAgentView.parentSessionId
-    if (sessionSource?.fileName) {
-      const match = sessionSource.fileName.match(/^([^/]+)\.jsonl$/)
-      if (match) return match[1]
-    }
-    return null
-  }, [subAgentView, sessionSource])
+  const parentSessionId = agentParentId(sessionSource)
 
   // Filter background agents to only those belonging to the current session
   const sessionBgAgents = useMemo(() => {
@@ -219,7 +239,7 @@ export function AgentsPanel({
         </Button>
       )}
 
-      <div className="flex max-h-[280px] flex-col gap-1.5 overflow-y-auto pr-0.5">
+      <div className="flex max-h-[min(60dvh,26rem)] flex-col gap-1.5 overflow-y-auto pr-0.5">
         {/* Background agents (sorted by latest modified) */}
         {sortedBgAgents.map((agent) => {
           const preview = firstLine(agent.preview ?? "")
@@ -245,7 +265,7 @@ export function AgentsPanel({
 
         {/* Inline agents (sorted by latest spawned) */}
         {sortedInlineAgents.map((agent) => {
-          const canNavigate = !!onLoadSession && !!parentSessionId && !!sessionSource && !agent.agentId.startsWith("tool:")
+          const canNavigate = !!onLoadSession && !!parentSessionId && !!sessionSource && canOpenAgent(agent.agentId)
           return (
             <AgentCard
               key={agent.agentId}

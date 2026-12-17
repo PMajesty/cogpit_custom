@@ -1,25 +1,35 @@
 import { createContext, useContext, useMemo, type ReactNode } from "react"
-import { Compass, History } from "lucide-react"
+import type { ActiveCuriosity, CuriousSession } from "../../shared/curiousMode"
+import { History } from "lucide-react"
 import { useDeviceScopedKey } from "@/contexts/DevicePaneContext"
 import { useStatusList } from "@/hooks/useWatchdogList"
-import { curiousChanged, curiousColor, recapColor, useRecapActive } from "@/lib/chatModeStatus"
+import { curiousChanged, curiosityStyles, recapColor, useRecapActive } from "@/lib/chatModeStatus"
 import { WatchdogBadge, WatchdogBadges } from "./WatchdogBadge"
 
-const CuriousSessions = createContext<ReadonlySet<string>>(new Set())
+const CuriousSessions = createContext<ReadonlyMap<string, ActiveCuriosity>>(new Map())
 
 export function ChatStatusProvider({ children }: { children: ReactNode }) {
-  const { items } = useStatusList<string>("/api/curious-mode/?summary=1", curiousChanged, "Curious status unavailable")
-  const sessions = useMemo(() => new Set(items), [items])
+  const { items } = useStatusList<CuriousSession | string>("/api/curious-mode/?summary=1&levels=1", curiousChanged, "Curious status unavailable")
+  const sessions = useMemo(() => {
+    const levels = new Map<string, ActiveCuriosity>()
+    for (const chat of items ?? []) {
+      if (typeof chat === "string") levels.set(chat, "curious")
+      else levels.set(chat.sessionId, chat.level)
+    }
+    return levels
+  }, [items])
   return <CuriousSessions.Provider value={sessions}><WatchdogBadges>{children}</WatchdogBadges></CuriousSessions.Provider>
 }
 
 export function ChatStatusBadges({ sessionId }: { sessionId: string }) {
-  const curious = useContext(CuriousSessions).has(sessionId)
+  const level = useContext(CuriousSessions).get(sessionId)
+  const { icon: Icon, label, color } = curiosityStyles[level ?? "off"]
+  const title = `Curiosity · ${label}`
   const key = useDeviceScopedKey(sessionId)
   const recap = useRecapActive(key)
   return <>
     <WatchdogBadge sessionId={sessionId} />
-    {curious && <span role="img" title="Curious mode on" aria-label="Curious mode on" className={curiousColor}><Compass className="size-3.5" aria-hidden="true" /></span>}
+    {level && <span role="img" title={title} aria-label={title} className={color}><Icon className="size-3.5" aria-hidden="true" /></span>}
     {recap && <span role="img" title="Catch me up active" aria-label="Catch me up active" className={recapColor}><History className="size-3.5" aria-hidden="true" /></span>}
   </>
 }

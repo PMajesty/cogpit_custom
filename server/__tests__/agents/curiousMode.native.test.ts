@@ -1,14 +1,15 @@
 // @vitest-environment node
+import { writeNativeFixture } from "./nativeFixture"
 import { createServer } from "node:http"
 import { spawn } from "node:child_process"
-import { mkdtemp, rm, writeFile } from "node:fs/promises"
+import { mkdtemp, rm } from "node:fs/promises"
 import { join } from "node:path"
 import { tmpdir } from "node:os"
 import { gunzipSync, inflateSync, brotliDecompressSync } from "node:zlib"
 import { expect, it, vi } from "vitest"
 import { CodexAppServer } from "../../agents/codexAppServer"
 import { setCuriousPreference } from "../../agents/curiousPreference"
-import { CURIOUS_PROMPT, CURIOUS_OFF } from "../../../shared/curiousMode"
+import { curiosityPrompt, CURIOUS_OFF } from "../../../shared/curiousMode"
 
 const configs = vi.hoisted(() => new Map<string, Record<string, unknown>>())
 vi.mock("../../lib/sessionConfigStore", () => ({
@@ -35,7 +36,7 @@ it.skipIf(!process.env.COGPIT_NATIVE_CODEX)("carries the mode into a native Goal
       if (requests.length === 1) await client.setGoal(thread, { objective: "Check the fixture", status: "active", tokenBudget: 5000 })
       if (requests.length === 2) {
         await client.setGoal(thread, { status: "complete" })
-        await setCuriousPreference(client, thread, false)
+        await setCuriousPreference(client, thread, "off")
       }
       const id = "resp_" + requests.length
       const item = { type: "message", id: "msg_" + requests.length, role: "assistant", status: "completed", content: [{ type: "output_text", text: "Done.", annotations: [] }] }
@@ -51,7 +52,7 @@ it.skipIf(!process.env.COGPIT_NATIVE_CODEX)("carries the mode into a native Goal
   })
   await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve))
   const port = (server.address() as { port: number }).port
-  await writeFile(join(home, "config.toml"), `model="gpt-6.2-sol"\nmodel_provider="fixture"\n[model_providers.fixture]\nname="Fixture"\nwire_api="responses"\nbase_url="http://127.0.0.1:${port}/v1"\nrequires_openai_auth=false\n`)
+  await writeNativeFixture(home, "gpt-6.2-sol", port)
   const client = new CodexAppServer({ command: process.env.COGPIT_NATIVE_CODEX, requestTimeoutMs: 10000,
     spawn: (cmd, args, opts) => spawn(cmd, args, { ...opts, env: { ...opts.env, CODEX_HOME: home, NO_PROXY: "*", HTTP_PROXY: "", HTTPS_PROXY: "", ALL_PROXY: "" } }),
   })
@@ -66,16 +67,16 @@ it.skipIf(!process.env.COGPIT_NATIVE_CODEX)("carries the mode into a native Goal
   }
   try {
     thread = (await client.startThread({ cwd: home })).thread.id
-    await setCuriousPreference(client, thread, true, true)
+    await setCuriousPreference(client, thread, "max", true)
     expect(client.getActiveTurnId(thread)).toBeUndefined()
     expect(requests).toHaveLength(0)
     await client.startTurn({ threadId: thread, input: [{ type: "text", text: "Check the fixture." }] })
     await wait(3)
     expect(turns).toBe(2)
     expect(requests[2]).toContain(CURIOUS_OFF)
-    for (const request of requests.slice(0, 2)) expect(request).toContain(JSON.stringify(CURIOUS_PROMPT).slice(1,-1))
+    for (const request of requests.slice(0, 2)) expect(request).toContain(JSON.stringify(curiosityPrompt("max")).slice(1,-1))
     expect((await client.getGoal(thread)).goal?.objective).toBe("Check the fixture")
-    await setCuriousPreference(client, thread, true)
+    await setCuriousPreference(client, thread, "deep")
     const rpc = vi.spyOn(client, "call")
     await client.call("thread/compact/start", { threadId: thread })
     await vi.waitFor(() => {
@@ -85,11 +86,11 @@ it.skipIf(!process.env.COGPIT_NATIVE_CODEX)("carries the mode into a native Goal
     const before = requests.length
     await client.startTurn({ threadId: thread, input: [{ type: "text", text: "Check again." }] })
     await wait(before + 1)
-    expect(requests.at(-1)).toContain(JSON.stringify(CURIOUS_PROMPT).slice(1,-1))
+    expect(requests.at(-1)).toContain(JSON.stringify(curiosityPrompt("deep")).slice(1,-1))
     await client.call("thread/unsubscribe", { threadId: thread })
     const loaded = async () => (await client.call<{ data: string[] }>("thread/loaded/list", {})).data.includes(thread)
     await vi.waitFor(async () => expect(await loaded()).toBe(false))
-    await setCuriousPreference(client, thread, false)
+    await setCuriousPreference(client, thread, "off")
     expect(await loaded()).toBe(false)
     expect(configs.get(thread)?.curiousModePending).toBe(true)
     await client.resumeThread(thread, { excludeTurns: true })

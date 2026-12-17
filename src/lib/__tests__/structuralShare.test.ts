@@ -1,19 +1,9 @@
 import { describe, expect, it } from "vitest"
-import { sameJson, shareList } from "@/lib/structuralShare"
+import { shareList } from "@/lib/structuralShare"
 
 interface Row { id: string; title: string; tags?: string[]; access?: { level: string } }
 
 const keyOf = (row: Row) => row.id
-
-describe("sameJson", () => {
-  it("compares nested JSON values by content", () => {
-    expect(sameJson({ a: [1, { b: "x" }] }, { a: [1, { b: "x" }] })).toBe(true)
-    expect(sameJson({ a: [1, { b: "x" }] }, { a: [1, { b: "y" }] })).toBe(false)
-    expect(sameJson({ a: 1 }, { a: 1, b: undefined })).toBe(false)
-    expect(sameJson([1], { 0: 1 })).toBe(false)
-    expect(sameJson(null, {})).toBe(false)
-  })
-})
 
 describe("shareList", () => {
   it("returns the previous array when a fetch brings the same rows", () => {

@@ -12,7 +12,8 @@ import type { SessionStatus, SessionStatusInfo } from "../../../shared/session/s
 import type { BackgroundAgent } from "../../../shared/session/types"
 import { Button } from "@/components/ui/button"
 import { AgentFailureNotice } from "@/components/AgentSetupHelp"
-import { agentKindForDirName } from "@/lib/agents"
+import { ContextFailure, contextFailureKind } from "./ContextFailure"
+import { agentKindForDirName, descriptorForDirName } from "@/lib/agents"
 import { signInTargetFor } from "@/lib/agents/signIn"
 
 function StatusIcon({ status }: { status: SessionStatus }) {
@@ -235,7 +236,7 @@ function CompletedAgentStatus({
 }
 
 export const AgentStatusIndicator = memo(function AgentStatusIndicator({ onTransfer }: { onTransfer?: () => void }) {
-  const { session, sessionSource, isLive, runtimeRunning, sseState, isCompacting, pendingInteraction } = useSessionContext()
+  const { session, sessionSource, isLive, runtimeRunning, sseState, isCompacting, pendingInteraction, permissions, isSubAgentView } = useSessionContext()
 
   // Suppress stale "completed" when isLive transitions false→true (new turn starting).
   // Without this, the old "Done" briefly flashes before the new user message arrives.
@@ -338,6 +339,11 @@ export const AgentStatusIndicator = memo(function AgentStatusIndicator({ onTrans
 
   if (failure) {
     const dirName = sessionSource?.dirName
+    const kind = contextFailureKind(failure)
+    if (kind && descriptorForDirName(dirName).capabilities.goals === "thread-api") {
+      const editable = permissions?.canInteract && !isSubAgentView
+      return <ContextFailure key={sessionId} sessionId={editable ? sessionId : undefined} kind={kind} detail={failure.message} />
+    }
     return <>
       <AgentFailureNotice target={signInTargetFor(agentKindForDirName(dirName), dirName)} failure={failure} />
       {failure.reason === "not_signed_in" && onTransfer && <Button type="button" variant="outline" size="xs" className="ml-4" onClick={onTransfer}>Continue via another connection…</Button>}

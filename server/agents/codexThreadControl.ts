@@ -1,22 +1,29 @@
 import { CodexAppServerError, CodexAppServerRpcError, type CodexAppServer } from "./codexAppServer"
 import { setCuriousPreference } from "./curiousPreference"
+import { isThreadLoaded } from "./codexLoadedThreads"
 import type { ThreadControl } from "./codexAppServerProtocol"
 
 export type CodexThreadClient = Pick<CodexAppServer,
   "resumeThread" | "getActiveTurnId" | "getGoal" | "setGoal" | "clearGoal" | "steerTurn" | "interruptTurn"
 >
 
-export function createCodexThreadControl(client: CodexThreadClient & Partial<Pick<CodexAppServer, "call">>): ThreadControl {
+type ThreadClient = CodexThreadClient & Partial<Pick<CodexAppServer, "call" | "hasProcess" | "hasActiveDescendantTurn">>
+
+export function createCodexThreadControl(client: ThreadClient): ThreadControl {
   return {
     async releaseAccountThread(id) {
-      if (!client.call || client.getActiveTurnId(id)) throw new CodexAppServerError("Finish the current turn before switching accounts")
+      if (client.getActiveTurnId(id) || client.hasActiveDescendantTurn?.(id)) {
+        throw new CodexAppServerError("Finish the active turn and its agents before changing this session")
+      }
+      if (client.hasProcess?.() === false) return
+      if (!client.call) throw new CodexAppServerError("Thread release is unavailable")
       const reply = await client.call<{ status: string }>("thread/unsubscribe", { threadId: id })
       if (reply.status === "notLoaded") return
       // Unsubscribing is asynchronous. Wait for the writer to flush and release
       // its in-memory thread so a rapid switch back resumes the latest history.
       const deadline = Date.now() + 10000
-      while ((await client.call<{ data: string[] }>("thread/loaded/list", {})).data.includes(id)) {
-        if (Date.now() >= deadline) throw new CodexAppServerError("The thread is still open in the previous account")
+      while (await isThreadLoaded({ call: client.call.bind(client) }, id)) {
+        if (Date.now() >= deadline) throw new CodexAppServerError("The session is still open. Wait for it to close and retry.")
         await new Promise(resolve => setTimeout(resolve, 50))
       }
     },
@@ -24,9 +31,9 @@ export function createCodexThreadControl(client: CodexThreadClient & Partial<Pic
       const result = await client.resumeThread(id, { path, excludeTurns: true })
       if (result.thread.id !== id) throw new CodexAppServerError("The account returned a different thread")
     },
-    async setCuriousMode(id, enabled) {
+    async setCuriousMode(id, level) {
       if (!client.call) throw new CodexAppServerError("Chat preferences are unavailable")
-      await setCuriousPreference({ call: client.call.bind(client), getActiveTurnId: client.getActiveTurnId.bind(client) }, id, enabled)
+      await setCuriousPreference({ call: client.call.bind(client), getActiveTurnId: client.getActiveTurnId.bind(client) }, id, level)
     },
     async compact(id) {
       if (!client.call) throw new CodexAppServerError("Compaction is unavailable")

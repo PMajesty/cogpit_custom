@@ -2,7 +2,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { collectRoutes, createMockReqRes, getRouteHandler } from "../http-fixtures"
 import { descriptorFor } from "../../../shared/session/agent-descriptors"
-import { __resetEditionForTest } from "../../edition"
+import { __resetEditionForTest, PERSONAL_EDITION } from "../../edition"
+import { installFakeEdition } from "../edition/fakeEdition"
 import { closeCommandDispatcher, commandDispatcher, ensureQueueConversation } from "../../lib/durableSend"
 import type { AgentRuntime } from "../../agents/runtimeTypes"
 import type { DispatcherLease } from "../../orchestration/store"
@@ -44,6 +45,25 @@ async function get(query: string, headers: Record<string, string> = {}) {
 }
 
 describe("GET /api/session-commands", () => {
+  it("only exposes the link to the previous chat while it can be viewed", async () => {
+    const { store } = commandDispatcher()
+    const previous = store.ensureConversation({ hostId: "local", agent: "claude", instanceId: "default", sessionId: "previous" })
+    const target = { ...previous.binding, sessionId: "continued", nativeSessionId: "continued" }
+    store.beginTransition("local", "transition-example", "hash", {}, previous.id, 1)
+    store.completeTransition("local", "transition-example", previous.id, 1, target, { mode: "continue" })
+    const read = async () => {
+      const fixture = createMockReqRes("GET", "/?sessionId=continued")
+      await handler(fixture.req, fixture.res, fixture.next)
+      return JSON.parse((fixture.res as unknown as { _getData(): string })._getData())
+    }
+    expect((await read()).previousAddress).toEqual({ dirName: "project", fileName: "session.jsonl" })
+    installFakeEdition({ access: { ...PERSONAL_EDITION.access, levelOf: async (_, id) => id === "previous" ? null : "own" } })
+    const denied = await read()
+    expect(denied.conversation.binding.sessionId).toBe("continued")
+    expect(denied.previousAddress).toBeUndefined()
+    expect(denied.conversation.binding).not.toHaveProperty("previousSessionId")
+  })
+
   it("keeps a lookup or delivery to a missing account thread from claiming its native id", () => {
     const store = commandDispatcher().store
     const thread = { hostId: "local", agent: "codex" as const, instanceId: "second", sessionId: "second/missing", nativeSessionId: "missing" }

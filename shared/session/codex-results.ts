@@ -19,10 +19,15 @@ function semantics(output: unknown): string {
 function visitImage(block: Record<string, unknown>, visit: ResultVisitor): Record<string, unknown> {
   const source = isPlainObject(block.source) ? { ...block.source } : null
   if (source) return visitField(source, "data", visit, "image") ? { ...block, source } : block
-  const image = toolImageDataUrl(block.image_url)
+  if (block.type === "image" && typeof block.data === "string" && typeof block.mimeType === "string" && block.mimeType.startsWith("image/")) {
+    const next = visit(block.data, "image")
+    return next === block.data ? block : { ...block, data: next }
+  }
+  const nested = isPlainObject(block.image_url) ? block.image_url : null
+  const image = toolImageDataUrl(nested ? nested.url : block.image_url)
   if (!image) return block
   const next = visit(image.data, "image")
-  return next === image.data ? block : { ...block, image_url: image.prefix + next }
+  return next === image.data ? block : { ...block, image_url: nested ? { ...nested, url: image.prefix + next } : image.prefix + next }
 }
 
 /** A block array as the parser reads it: its text parts joined without a separator into one body, its images one by one. */
@@ -41,6 +46,13 @@ function projectBlocks(blocks: readonly unknown[], visit: ResultVisitor): unknow
 /** An output value with its bodies elided: a block array, a JSON envelope around text or blocks, or plain text. */
 function projectValue(output: unknown, visit: ResultVisitor): unknown {
   if (Array.isArray(output)) return projectBlocks(output, visit)
+  if (isPlainObject(output)) {
+    const key = output.output != null ? "output" : "content"
+    const inner = output[key]
+    if (!Array.isArray(inner)) return output
+    const next = projectBlocks(inner, visit)
+    return next === inner ? output : { ...output, [key]: next }
+  }
   if (typeof output !== "string") return output
   const envelope = parseToolEnvelope(output)
   if (envelope && ("output" in envelope || "content" in envelope)) {
@@ -68,6 +80,43 @@ function projectOutput(payload: Record<string, unknown>, visit: ResultVisitor): 
 export function projectCodexResults(record: Record<string, unknown>, visit: ResultVisitor): boolean {
   const payload = isPlainObject(record.payload) ? record.payload : null
   if (!payload) return false
+  // A page needs the window boundary, never the duplicate model history.
+  if (record.type === "compacted" || record.type === "world_state") {
+    record.payload = {}
+    return true
+  }
+  if (record.type === "response_item" && payload.type === "reasoning" && "encrypted_content" in payload) {
+    delete payload.encrypted_content
+    return true
+  }
+  if (record.type === "event_msg" && payload.type === "user_message" && Array.isArray(payload.images)) {
+    let changed = false
+    payload.images = payload.images.map(url => {
+      const image = toolImageDataUrl(url)
+      if (!image) return url
+      const next = visit(image.data, "image")
+      if (next !== image.data) changed = true
+      return image.prefix + next
+    })
+    return changed
+  }
+  if (record.type === "response_item" && payload.role === "user" && Array.isArray(payload.content)) {
+    let changed = false
+    payload.content = payload.content.map(block => {
+      if (!isPlainObject(block) || block.type !== "input_image") return block
+      const next = visitImage(block, visit)
+      if (block !== next) changed = true
+      return next
+    })
+    return changed
+  }
+  if (record.type === "event_msg" && payload.type === "mcp_tool_call_end" && isPlainObject(payload.result) && isPlainObject(payload.result.Ok)) {
+    const ok = payload.result.Ok
+    const next = projectValue(ok, visit)
+    if (next === ok || semantics(next) !== semantics(ok)) return false
+    payload.result.Ok = next
+    return true
+  }
   if (record.type === "response_item" && OUTPUT_ITEMS.has(String(payload.type))) return projectOutput(payload, visit)
   if (record.type === "event_msg" && payload.type === "exec_command_end") {
     let changed = false

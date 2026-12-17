@@ -7,6 +7,7 @@ import { createInterface } from "node:readline"
 import { zstdCompressSync } from "node:zlib"
 import {
   openTranscript,
+  scanTranscriptLines,
   readTranscriptStart,
   readTranscriptText,
   statTranscript,
@@ -36,6 +37,22 @@ afterAll(async () => {
 })
 
 describe("transcript files", () => {
+  it("obeys prefix offsets, partial lines and per-record limits in both storage formats", async () => {
+    const start = LINES[0].length + 1
+    const end = LINES.slice(0, 10).join("\n").length + 1
+    for (const file of [plain, compressed]) {
+      const records: string[] = []
+      const scan = (from: number) => scanTranscriptLines(file, from, end, 256, line => records.push(line.toString()))
+      expect(await scan(start)).toBe(true)
+      expect(records.splice(0)).toEqual(LINES.slice(1, 10))
+      expect(await scan(start + 1)).toBe(true)
+      expect(records.splice(0)).toEqual(LINES.slice(2, 10))
+      const sizes: boolean[] = []
+      await scanTranscriptLines(file, start, end, 8, (_, oversized) => sizes.push(oversized))
+      expect(sizes).toEqual(Array(9).fill(true))
+    }
+  })
+
   it("names a compressed transcript by its plain name", () => {
     expect(uncompressedTranscriptName("a/rollout-x.jsonl.zst")).toBe("a/rollout-x.jsonl")
     expect(uncompressedTranscriptName("a/rollout-x.jsonl")).toBe("a/rollout-x.jsonl")

@@ -1,3 +1,4 @@
+import { transcriptImageSrc } from "@/lib/toolResultBodies"
 import { useState, useCallback, useEffect, useRef } from "react"
 import { MAX_ATTACHMENT_BYTES } from "./composerEditing"
 import type { ComposerAttachment } from "../../../shared/session/composerContext"
@@ -7,7 +8,7 @@ export type UploadedImage = ComposerAttachment
 
 /** Where an attachment's thumbnail reads its bytes from. */
 export function attachmentSrc(image: Pick<ComposerAttachment, "mediaType" | "data">): string {
-  return `data:${image.mediaType};base64,${image.data}`
+  return transcriptImageSrc(image.mediaType, image.data)
 }
 
 const MAX_DIMENSION = 1568
@@ -199,6 +200,7 @@ export function useImageUpload(enabled = true, initial: UploadedImage[] = []) {
     removeImage,
     clearImages,
     restoreImages,
+    addImageFiles,
     attachImages,
     removeContextImages,
     handleDragOver,

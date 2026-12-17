@@ -324,7 +324,12 @@ export class OrchestrationStore {
         this.db.prepare("SELECT 1 FROM transitions WHERE conversation_id=?").get(existing.id))
       throw new OrchestrationError(409, "The selected account already owns a separate conversation for this thread")
   }
-  transition(id: string, expectedRevision: number, binding: NativeBinding): Conversation {
+  previousSessionId(binding: NativeBinding): string | null {
+    const row = this.db.prepare("SELECT json_extract(data, '$.previousSessionId') AS previous FROM bindings WHERE native_key=?").get(this.nativeKey(binding))
+    return typeof row?.previous === "string" ? row.previous : null
+  }
+
+  transition(id: string, expectedRevision: number, binding: NativeBinding, continuing = false): Conversation {
     return this.transaction(() => {
       const current = this.conversation(id)
       if (!current) throw new OrchestrationError(404, "Conversation not found")
@@ -335,7 +340,9 @@ export class OrchestrationStore {
       const existing = this.findConversation(binding)
       if (existing && existing.id !== id) throw new OrchestrationError(409, "Native session already belongs to another conversation")
       const updated = { ...current, binding, revision: current.revision + 1, updatedAt: this.now() }
-      this.db.prepare("INSERT OR IGNORE INTO bindings VALUES(?,?,?)").run(key, id, JSON.stringify(binding))
+      // Keep navigation private until the viewer's access to the earlier session is checked.
+      const saved = continuing ? { ...binding, previousSessionId: current.binding.sessionId } : binding
+      this.db.prepare("INSERT OR IGNORE INTO bindings VALUES(?,?,?)").run(key, id, JSON.stringify(saved))
       this.db.prepare("UPDATE conversations SET native_key=?,data=? WHERE id=?").run(key, JSON.stringify(updated), id)
       this.db.prepare("UPDATE commands SET state='held',updated_at=? WHERE conversation_id=? AND state='queued'").run(this.now(), id)
       this.event(id, "binding", updated)
@@ -387,7 +394,7 @@ export class OrchestrationStore {
         }
         this.db.prepare("UPDATE transitions SET target_key=NULL WHERE conversation_id=?").run(conversationId)
       }
-      const conversation = this.transition(conversationId, revision, binding)
+      const conversation = this.transition(conversationId, revision, binding, result.mode === "continue")
       const completed = { ...result, conversation }
       this.finishOperation(scope, id, completed)
       this.releaseTransition(scope, conversationId, id)

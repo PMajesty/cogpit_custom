@@ -83,3 +83,12 @@ const FALLBACK_MODELS: Record<AgentKind, readonly ModelOption[]> = {
 export function fallbackModelsFor(kind: AgentKind): readonly ModelOption[] {
   return FALLBACK_MODELS[kind]
 }
+
+/** A named connection can expose several model families through one CLI.
+ * Use the family fallback only while the catalog lacks the active model. */
+export function sessionModelFor(kind: AgentKind, active: string | undefined, catalog: readonly ModelOption[]) {
+  if (!active) return undefined
+  if (kind === "copilot" || catalog.some(option => option.value === active)) return active
+  const isGpt = active.toLowerCase().startsWith("gpt-")
+  return isGpt === (kind === "codex") ? active : undefined
+}

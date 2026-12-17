@@ -25,6 +25,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { Separator } from "@/components/ui/separator"
 import { Spinner } from "@/components/ui/Spinner"
+import { SubagentMenu } from "@/components/stats/AgentsPanel"
 import { DeviceSwitcher } from "@/components/DeviceSwitcher"
 import { ContextMeter, LiveIndicator } from "@/components/header-shared"
 import { useSessionArchiveToggle } from "@/hooks/useSessionArchive"
@@ -116,6 +117,7 @@ export function MobileSessionInfoBar({
         {isLive && <LiveIndicator aria-label="Session is live" />}
       </div>
 
+      {!isSubAgentView && <SubagentMenu key={session.sessionId} />}
       {headerAccessory}
       <DropdownMenu>
         <DropdownMenuTrigger
@@ -156,7 +158,7 @@ export function MobileSessionInfoBar({
             {onProviderHandoff && !isSubAgentView && (
               <DropdownMenuItem onClick={onProviderHandoff}>
                 <ArrowRightLeft />
-                <span>Transfer task…</span>
+                <span>Switch connection…</span>
               </DropdownMenuItem>
             )}
             {archiveToggle && !isSubAgentView && (

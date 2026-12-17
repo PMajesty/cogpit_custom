@@ -1,3 +1,4 @@
+import type { CuriosityLevel } from "../../shared/curiousMode"
 import type { SpawnOptionsWithoutStdio } from "node:child_process"
 import type { Readable, Writable } from "node:stream"
 import type * as Generated from "./generated/codex-protocol"
@@ -14,7 +15,7 @@ export type JsonObject = Record<string, unknown>
 export interface ThreadControl {
   releaseAccountThread?(id: string): Promise<void>
   openAccountThread?(id: string, path: string): Promise<void>
-  setCuriousMode?(id: string, enabled: boolean): Promise<void>
+  setCuriousMode?(id: string, level: CuriosityLevel): Promise<void>
   compact?(id: string): Promise<JsonObject>
   getGoal(id: string): Promise<ThreadGoalResponse>
   setGoal(id: string, update: Omit<ThreadGoalSetParams, "threadId">, loadThread: boolean): Promise<ThreadGoalResponse>

@@ -1,3 +1,4 @@
+import { useSimpleMode } from "@/lib/simpleMode"
 import { useLayoutEffect, useRef, type ReactNode } from "react"
 import { GitBranch } from "lucide-react"
 import { McpPicker } from "./McpPicker"
@@ -16,7 +17,6 @@ import { cn } from "@/lib/utils"
 interface DesktopChatInputSettingsProps extends CommonSettingsControlProps {
   /** Additional desktop-only controls appended after the built-in chips. */
   trailingExtra?: ReactNode
-  connection?: ReactNode
 }
 
 /**
@@ -40,6 +40,8 @@ export function DesktopChatInputSettings({
   serviceTier,
   serviceTiers,
   onServiceTierChange,
+  subagentTier,
+  onSubagentTierChange,
   fastModeEnabled,
   onFastModeEnabledChange,
   isNewSession,
@@ -61,7 +63,7 @@ export function DesktopChatInputSettings({
   trailingExtra,
   connection,
 }: DesktopChatInputSettingsProps) {
-  const { worktrees: showWorktree } = capabilitiesFor(agentKind)
+  const { worktrees: showWorktree, configurableContextWindow } = capabilitiesFor(agentKind)
   const dirName = useSessionControlsOptional()?.sessionSource?.dirName
   const contextUsage = useOpenSession((session) => session ? sessionContextUsage(session, dirName) : null)
 
@@ -89,6 +91,23 @@ export function DesktopChatInputSettings({
     return () => { resize.disconnect(); changes.disconnect() }
   }, [])
 
+  const simple = useSimpleMode()
+  if (simple) {
+    const labels: Record<string,string> = { low:"Низкая",medium:"Средняя",high:"Высокая",xhigh:"Очень высокая",max:"Максимальная",ultra:"Ультра",minimal:"Минимальная",none:"Без рассуждений" }
+    const select = "h-8 max-w-full rounded-lg border bg-background px-2 text-sm text-foreground"
+    return <div className="flex min-w-0 flex-wrap items-end gap-2">
+      <label className="grid min-w-0 gap-1 text-xs text-muted-foreground">Модель
+        <select className={select} value={selectedModel} onChange={event=>onModelChange(event.target.value)}>
+          {modelOptions.map(option=><option key={option.value} value={option.value}>{option.value || resolvedDefaultName || "По умолчанию"}</option>)}
+        </select>
+      </label>
+      {!!effortOptions.length && <label className="grid gap-1 text-xs text-muted-foreground">Глубина рассуждений
+        <select className={select} value={selectedEffort} onChange={event=>onEffortChange(event.target.value)}>
+          {effortOptions.map(option=><option key={option.value} value={option.value}>{labels[option.value] ?? (option.value ? option.label : "Авто")}</option>)}
+        </select>
+      </label>}
+    </div>
+  }
   return (
     <div ref={toolbarRef} className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-1" role="group" aria-label="Session settings">
       <div
@@ -142,13 +161,14 @@ export function DesktopChatInputSettings({
       <div className="ml-auto flex min-h-8 min-w-0 max-w-full flex-wrap items-center justify-end gap-1">
         <ContextMeter usage={contextUsage} />
 
-        {capabilitiesFor(agentKind).configurableContextWindow && onContextWindowTokensChange && (
+        {configurableContextWindow && onContextWindowTokensChange && (
           <ContextWindowControl value={contextWindowTokens ?? null} onChange={onContextWindowTokensChange} isNewSession={isNewSession} />
         )}
 
-        {onServiceTierChange && !!serviceTiers?.length && (
+        {(onServiceTierChange || onSubagentTierChange) && !!serviceTiers?.length && (
           <SpeedPicker value={serviceTier ?? (fastModeEnabled ? fastTier?.value ?? "" : "")} options={serviceTiers}
-            onChange={tier => changeAndApply(() => onServiceTierChange(tier))} isNewSession={isNewSession} />
+            subagentTier={subagentTier} onSubagentTierChange={onSubagentTierChange}
+            onChange={onServiceTierChange && (tier => changeAndApply(() => onServiceTierChange(tier)))} isNewSession={isNewSession} />
         )}
 
         {connection}

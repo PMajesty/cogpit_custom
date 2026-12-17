@@ -1,7 +1,7 @@
 import { useState, useSyncExternalStore, useLayoutEffect, useRef, useCallback, useEffect, useMemo, memo, useImperativeHandle, forwardRef, type ReactNode } from "react"
 import { Sparkles, X } from "lucide-react"
 import { cn } from "@/lib/utils"
-import { useOpenSession, useSessionChatContext, useSessionControls } from "@/contexts/SessionContext"
+import { useOpenSession, useSessionChatContext, useSessionControls, type ChatState } from "@/contexts/SessionContext"
 import { WORKING_STATUSES } from "@/lib/sessionActivity"
 import { useComposerQueue } from "@/lib/composerQueue"
 import { SlashSuggestions } from "@/components/SlashSuggestions"
@@ -9,11 +9,13 @@ import { FileSuggestions } from "@/components/FileSuggestions"
 import type { SlashSuggestion } from "../../../shared/contracts/projectTools"
 import { PlanApprovalBar } from "./PlanApprovalBar"
 import { PermissionRequestBar } from "./PermissionRequestBar"
+import { useSimpleMode } from "@/lib/simpleMode"
+import { ImagePicker } from "./ImagePicker"
 import { useImageUpload } from "./useImageUpload"
 import { ImageDropOverlay, ImageNotice, ImageThumbnails } from "./ImageAttachments"
 import { useDeviceScopedKey } from "@/contexts/DevicePaneContext"
 import { combineContext } from "./composerEditing"
-import { unsentRecovery, downloadUnsentBackup } from "./unsentRecovery"
+import { unsentRecovery, shareAccountRecovery, downloadUnsentBackup } from "./unsentRecovery"
 import { ContextChips } from "./ContextChips"
 import { contextRefusal, validateContext, EMPTY_DRAFT, isDraftEmpty, sameComposerDraft, parseComposerMessage, renderComposerMessage, type ComposerAttachment, type ComposerContextItem, type ComposerDraft } from "../../../shared/session/composerContext"
 import { ActionButtons } from "./ActionButtons"
@@ -54,11 +56,20 @@ export interface ChatInputHandle {
   addContext: (item: ComposerContextItem, attachments?: ComposerAttachment[]) => string | null
   /** Everything the composer holds, serializable: text, context and image bytes. */
   getDraft: () => ComposerDraft
+  shareAccountDraft: (dirName: string, sessionId: string) => void
   /** Replace what the composer holds with `draft`. */
   setDraft: (draft: ComposerDraft) => void
 }
 
 interface ChatInputProps {
+  switchingAccount?: boolean
+  connectionSwitch?: {
+    label: string
+    busy: boolean
+    error: string
+    cancel: () => void
+    send: ChatState["sendMessage"]
+  }
   initialGoal?: string | null
   /** Whether the selected provider/model accepts image input. */
   allowImages?: boolean
@@ -170,7 +181,7 @@ export const ChatInput = memo(forwardRef<ChatInputHandle, ChatInputProps>(functi
   return <ScopedChatInput key={scope} {...props} scope={scope} ref={ref} />
 }))
 
-const ScopedChatInput = forwardRef<ChatInputHandle, ChatInputProps & { scope: string }>(function ScopedChatInput({ scope, allowImages = true, agentKind, projectCwd, leadingAccessory, footer, compact = false, composerIdentity, initialGoal }, ref) {
+const ScopedChatInput = forwardRef<ChatInputHandle, ChatInputProps & { scope: string }>(function ScopedChatInput({ scope, switchingAccount, connectionSwitch, allowImages = true, agentKind, projectCwd, leadingAccessory, footer, compact = false, composerIdentity, initialGoal }, ref) {
   const recovery = useMemo(() => unsentRecovery(scope), [scope])
   const snapshot = useSyncExternalStore(recovery.subscribe, recovery.getSnapshot)
   const initial = useRef(snapshot.draft).current
@@ -230,7 +241,8 @@ const ScopedChatInput = forwardRef<ChatInputHandle, ChatInputProps & { scope: st
     text, applySkill, textareaRef,
   )
 
-  const { images, isDragOver, imageError, hasUnsupportedAttachments, uploading, dismissImageError, removeImage, clearImages, restoreImages, attachImages, removeContextImages, handleDragOver, handleDragLeave, handleDrop, handlePaste: handleImagePaste } = useImageUpload(allowImages, initial.attachments)
+  const simple = useSimpleMode()
+  const { addImageFiles, images, isDragOver, imageError, hasUnsupportedAttachments, uploading, dismissImageError, removeImage, clearImages, restoreImages, attachImages, removeContextImages, handleDragOver, handleDragLeave, handleDrop, handlePaste: handleImagePaste } = useImageUpload(allowImages, initial.attachments)
   const imagesRef = useRef(images)
   imagesRef.current = images
   const [context, setContext] = useState<ComposerContextItem[]>(initial.context)
@@ -465,8 +477,10 @@ const ScopedChatInput = forwardRef<ChatInputHandle, ChatInputProps & { scope: st
   }, [fileMention, text, updateMultiline])
 
   const goalTooLong = initialGoal != null && goalObjectiveLength(initialGoal) > GOAL_OBJECTIVE_LIMIT
+  const switchWaiting = !!connectionSwitch && (isConnected || !!runtimeRunning || isCompacting || !!pendingInteraction || hasPermissions)
+  const switchBlocked = switchingAccount || switchWaiting || connectionSwitch?.busy
   const submitText = useCallback(async (message: string) => {
-    if (goalTooLong) return
+    if (goalTooLong || switchBlocked) return
     const trimmed = message.trim()
     if (!trimmed && images.length === 0 && context.length === 0) return
     // The CLI's own advice when it is signed out is "run /login", which only
@@ -508,13 +522,13 @@ const ScopedChatInput = forwardRef<ChatInputHandle, ChatInputProps & { scope: st
       const delivery = questionReply
         ? submitUserQuestion(trimmed).then(Boolean)
         : textResponse ? submitPlanResponse(false, undefined, trimmed)
-          : sessionId ? onSend(renderComposerMessage({ text: trimmed, context: sentContext }), imagePayload)
+          : sessionId ? (connectionSwitch?.send ?? onSend)(renderComposerMessage({ text: trimmed, context: sentContext }), imagePayload)
             : onSend(renderComposerMessage({ text: trimmed, context: sentContext }), imagePayload, (session) => emitComposerEvent(composer, { type: "created", sendId: entryId, session }))
       void delivery.then(settle, () => settle(false))
     } catch { settle(false) }
     updateMultiline(false)
     if (textareaRef.current) textareaRef.current.style.height = "auto"
-  }, [images, context, allowImages, onSend, updateMultiline, pendingInteraction, submitUserQuestion, submitPlanResponse, sessionId, uploading, recovery, draftNow, applyDraft, composer, composerScope, agentKind, signInTarget, goalTooLong])
+  }, [images, context, allowImages, onSend, updateMultiline, pendingInteraction, submitUserQuestion, submitPlanResponse, sessionId, uploading, recovery, draftNow, applyDraft, composer, composerScope, agentKind, signInTarget, goalTooLong, connectionSwitch, switchBlocked])
   const firstMessage = text.trim() ? text : initialGoal?.trim() || text
   const handleSubmit = useCallback(() => submitText(firstMessage), [submitText, firstMessage])
 
@@ -598,17 +612,21 @@ const ScopedChatInput = forwardRef<ChatInputHandle, ChatInputProps & { scope: st
     },
     addContext,
     getDraft: draftNow,
+    shareAccountDraft: (dirName, id) => {
+      const [device, cwd] = JSON.parse(scope) as [string, string, string]
+      shareAccountRecovery(scope, JSON.stringify([device, cwd, JSON.stringify([dirName, id])]))
+    },
     setDraft: (draft: ComposerDraft) => {
       applyDraft(draft)
       setFileSuggestionsDismissed(false)
       requestAnimationFrame(() => updateMultiline(autoResize(textareaRef.current, isMultilineRef.current)))
     },
-  }), [updateMultiline, addContext, draftNow, applyDraft])
+  }), [updateMultiline, addContext, draftNow, applyDraft, scope])
 
   // With session controls inside the card the message always gets its own
   // row, so the inline single-line grid only applies to the mobile composer.
   const stacked = Boolean(footer)
-  const hasContent = (firstMessage.trim().length > 0 || images.length > 0 || context.length > 0) && !hasUnsupportedAttachments && !goalTooLong
+  const hasContent = (firstMessage.trim().length > 0 || images.length > 0 || context.length > 0) && !hasUnsupportedAttachments && !goalTooLong && !switchBlocked
   const queueEnabled = useComposerQueue()
   const isQueuing = queueEnabled && canInterrupt
   const isSteering = !queueEnabled && capabilitiesFor(agentKind ?? DEFAULT_AGENT_KIND).midTurnSteering && canInterrupt
@@ -669,7 +687,19 @@ const ScopedChatInput = forwardRef<ChatInputHandle, ChatInputProps & { scope: st
           <Button type="button" variant="outline" size="xs" disabled={!isDraftEmpty(draftNow())} onClick={() => { const restored = recovery.restore(message.id); if (restored) applyDraft(restored) }}>Restore unsent message</Button>
           <Button type="button" variant="ghost" size="xs" onClick={() => downloadUnsentBackup(message.draft)}>Download unsent backup</Button>
         </div>)}
-        {!agentInstalled && <AgentInstallHelp kind={agentKind ?? DEFAULT_AGENT_KIND} className="mb-2" />}
+        {connectionSwitch && <div className="mb-2 flex min-w-0 items-center gap-2 rounded-lg bg-accent px-2.5 py-1.5 text-xs">
+          <div className="min-w-0 flex-1" role="status">
+            <div className="truncate font-medium" title={connectionSwitch.label}>
+              {connectionSwitch.busy ? "Switching to" : "Next message to"} {connectionSwitch.label}
+            </div>
+            {connectionSwitch.error ? <div role="alert" className="text-destructive">{connectionSwitch.error}</div>
+              : <div className="text-muted-foreground">{switchWaiting
+                ? "Finish the current turn or cancel the switch to reply here."
+                : "Includes recent chat text. Earlier files and tool output stay here."}</div>}
+          </div>
+          <Button type="button" variant="ghost" size="xs" aria-label="Cancel connection switch" disabled={connectionSwitch.busy} onClick={connectionSwitch.cancel}>Cancel</Button>
+        </div>}
+        {!connectionSwitch && !agentInstalled && <AgentInstallHelp kind={agentKind ?? DEFAULT_AGENT_KIND} className="mb-2" />}
         {signInHelp && <AgentSignInCard target={signInTarget} className="mb-2" onDismiss={() => setSignInHelp(false)} />}
         {signInEndsAt && signInEndsAt !== dismissedSignInEnd && !signInHelp && (
           <AgentSignInEndingNotice target={signInTarget} endsAt={signInEndsAt} className="mb-2" onDismiss={() => setDismissedSignInEnd(signInEndsAt)} />
@@ -760,6 +790,7 @@ const ScopedChatInput = forwardRef<ChatInputHandle, ChatInputProps & { scope: st
               getActionRowClass(stacked, isMultiline),
             )}>
               {snapshot.messages.some(message => message.pending) && <span role="status" className="shrink-0 px-1 text-xs text-muted-foreground">Sending…</span>}
+              {simple && allowImages && <ImagePicker add={addImageFiles} />}
               {footer}
               {dictation && dictationStatus !== "idle" ? <DictationBar dictation={dictation} /> : <>
                 <RuntimePluginActions />
@@ -779,7 +810,7 @@ const ScopedChatInput = forwardRef<ChatInputHandle, ChatInputProps & { scope: st
                 {dictation && <DictationButton dictation={dictation} onStart={() => textareaRef.current?.focus()} />}
               </>}
               <ActionButtons canInterrupt={canInterrupt} hasContent={recording || hasContent && !dictating} onSubmit={recording ? () => dictation?.finish(true) : handleSubmit}
-                submitLabel={recording ? "Transcribe and send" : isQueuing ? "Queue message" : isSteering ? "Steer active turn" : "Send message"} />
+                submitLabel={recording ? "Transcribe and send" : connectionSwitch ? `Send to ${connectionSwitch.label}` : isQueuing ? "Queue message" : isSteering ? "Steer active turn" : "Send message"} />
             </div>
           </div>
         </div>

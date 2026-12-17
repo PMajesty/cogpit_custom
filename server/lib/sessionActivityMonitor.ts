@@ -78,7 +78,7 @@ interface Candidate {
  * Last known result per file, so unchanged files need no re-read. `null`
  * remembers "not notifiable" (subagent, unreadable) without re-parsing.
  */
-const known = new Map<string, { mtimeMs: number; snapshot: SessionSnapshot | null }>()
+const known = new Map<string, { mtimeMs: number; size: number; snapshot: SessionSnapshot | null }>()
 const tracker = new SessionAlertTracker()
 let started = false
 let sweeping = false
@@ -199,15 +199,16 @@ async function collectRecentCandidates(minMtimeMs: number): Promise<Candidate[]>
   return candidates
 }
 
-async function snapshotCandidate(candidate: Candidate): Promise<SessionSnapshot | null> {
+export async function snapshotCandidate(candidate: Candidate): Promise<SessionSnapshot | null> {
   const previous = known.get(candidate.filePath)
-  if (previous && previous.mtimeMs === candidate.mtimeMs) {
-    // No write since last sweep → status unchanged; only liveness can differ.
+  if (previous && previous.mtimeMs === candidate.mtimeMs && previous.size === candidate.size) {
+    // Some Windows writers keep mtime stable while appending; compare size too.
+    // With neither changed, only liveness can differ.
     return previous.snapshot && { ...previous.snapshot, isActiveTurn: isActiveTurn(previous.snapshot) }
   }
 
   const snapshot = await loadSnapshot(candidate)
-  known.set(candidate.filePath, { mtimeMs: candidate.mtimeMs, snapshot })
+  known.set(candidate.filePath, { mtimeMs: candidate.mtimeMs, size: candidate.size, snapshot })
   return snapshot
 }
 

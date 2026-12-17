@@ -12,12 +12,13 @@ export const SESSION_SETTING_FIELDS = [
   "contextWindowTokens",
   "fastMode",
   "serviceTier",
+  "subagentTier",
   "ultracode",
 ] as const
 
 export type SessionSettingField = (typeof SESSION_SETTING_FIELDS)[number]
 
-/** Empty selects standard speed; undefined leaves the provider's tier unchanged. */
+/** Empty resets the override. Undefined leaves the provider setting unchanged. */
 export function isValidServiceTier(value: unknown): value is string | undefined {
   return value === undefined || typeof value === "string" && /^[a-zA-Z0-9_-]{0,64}$/.test(value)
 }

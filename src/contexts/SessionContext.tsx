@@ -104,7 +104,6 @@ export interface SessionContextValue {
     /** Load a session (or sub-agent session) by dirName + fileName — matches the sidebar behavior. */
     handleLoadSession: (dirName: string, fileName: string) => void
     handleProviderHandoff?: () => void
-    handleAccountHandoff?: (instanceId: string) => void
     /** Add typed context to the open composer; returns why it could not be added, or null. */
     handleAddComposerContext?: (item: ComposerContextItem, attachments?: ComposerAttachment[]) => string | null
     /** Jump to a quoted reply's source; false when it can no longer be found. */
@@ -152,6 +151,8 @@ interface OpenSessionProviderProps {
  */
 function storeTurnIndex(shown: SessionView | null, open: SessionView | null, index: number): number | null {
   if (!shown || !open || shown.sessionId !== open.sessionId) return null
+  // Branches before the first turn have no row to map.
+  if (index === -1) return -1
   const turn = shown.turns[index]
   if (!turn) return null
   // Batches add turns behind it and pages in front of it, so look there first.

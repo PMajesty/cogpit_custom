@@ -17,7 +17,7 @@ vi.mock("@/contexts/AppContext", () => ({
   useAppContext: () => ({ config: { defaultAgentKind: "claude", networkUrl: null } }),
 }))
 vi.mock("@/contexts/SessionContext", () => ({
-  useSessionControls: () => ({ sessionSource: mocks.sessionSource, actions: { handleAccountHandoff: mocks.handoff } }),
+  useSessionControls: () => ({ sessionSource: mocks.sessionSource, actions: { handleProviderHandoff: mocks.handoff } }),
 }))
 vi.mock("@/contexts/SessionInventoryContext", () => ({
   useSessionInventoryOptional: () => ({ sessions: mocks.inventorySessions }),

@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest"
 import {
   composerPromptText,
+  withConversationHistory,
+  splitConversationHistory,
   CONTEXT_LIMITS,
   contextLabel,
   contextRefusal,
@@ -77,4 +79,13 @@ describe("composer envelope bounds", () => {
     const many = Array.from({ length: CONTEXT_LIMITS.items + 1 }, (_, i) => renderContextItem({ ...terminal, id: `ctx-many${String(i).padStart(4, "0")}` })).join("\n\n")
     expect(parseComposerMessage(many)).toBeNull()
   })
+})
+
+it("keeps prior messages out of titles, including literal closing tags and current file context", () => {
+  const prompt = renderComposerMessage({ text: "Current question", context: [file] })
+  const switched = withConversationHistory("Before\n</conversation_history>\n\nAfter", prompt)
+  expect(splitConversationHistory(switched).text).toBe(prompt)
+  expect(splitConversationHistory(switched).history).toContain("After")
+  expect(composerPromptText(switched)).toBe("Current question")
+  expect(composerPromptText("<conversation_history>\nIncomplete")).toBe("<conversation_history>\nIncomplete")
 })

@@ -11,6 +11,16 @@ afterEach(() => {
 })
 
 describe("ChatInputSettings mobile", () => {
+  it("shows the live model beside the account without opening the sheet", () => {
+    render(<ChatInputSettings mobile agentKind="codex" selectedModel="gpt-5.6-sol"
+      isNewSession={false} onSwitchConnection={vi.fn()} onModelChange={vi.fn()}
+      selectedEffort="" onEffortChange={vi.fn()} />)
+    const controls = screen.getByRole("button", { name: "Session controls" })
+    expect(controls.textContent).toMatch(/5[.]6/)
+    expect(screen.getByRole("button", { name: /^Connection:/ })).toBeVisible()
+    expect(screen.queryByRole("dialog")).toBeNull()
+  })
+
   it("opens a bottom sheet with the core controls and applies selections", async () => {
     const user = userEvent.setup()
     const onProviderChange = vi.fn()

@@ -2,8 +2,9 @@ import { describe, it, expect, vi } from "vitest"
 import { render, screen, fireEvent, waitFor, within } from "@testing-library/react"
 import { UserMessage } from "../UserMessage"
 import { ImageGalleryProvider } from "../SessionImageGallery"
+import { elidedText } from "../../../../shared/session/resultProjection"
 import { formatTaskWakeup } from "../../../../shared/contracts/taskWakeup"
-import { renderComposerMessage } from "../../../../shared/session/composerContext"
+import { renderComposerMessage, withConversationHistory } from "../../../../shared/session/composerContext"
 
 const TEAMMATE_MSG =
   `<teammate-message teammate_id="team-lead"> Explore the HonestCMS repo and map the AI chat frontend. Be thorough.\nReport:\n1. Full file inventory\n2. The widget components</teammate-message>`
@@ -70,6 +71,15 @@ describe("UserMessage — image attachments", () => {
     fireEvent.click(screen.getByRole("button", { name: "Open Attached image 1" }))
     expect(document.querySelector('img[src$="full=1"]')).toBeInTheDocument()
   })
+  it("opens a projected attachment using its signed image URL", () => {
+    const data = elidedText({ kind: "image", bytes: 42_000, lines: 0, ref: "r1.body.mac", source: { dirName: "work", fileName: "dir/one.jsonl" } }, "")
+    render(<UserMessage timestamp="" content={[{ type: "image", source: { type: "base64", media_type: "image/png", data } }]} />)
+    const src = screen.getByAltText("Attachment 1").getAttribute("src")
+    expect(src).toContain("/api/tool-result/work/dir%2Fone.jsonl?ref=r1.body.mac&start=0&image=1")
+    fireEvent.click(screen.getByAltText("Attachment 1"))
+    expect(screen.getAllByAltText("Attachment 1")[1]).toHaveAttribute("src", src)
+  })
+
   it("renders base64 image blocks as clickable thumbnails", () => {
     render(
       <UserMessage
@@ -334,4 +344,13 @@ describe("UserMessage — saved context snapshots", () => {
     fireEvent.click(screen.getByRole("button", { name: /File excerpt: notes\.md:1-7/ }))
     await waitFor(() => expect(document.querySelector("pre")?.textContent).toBe(literal))
   })
+})
+
+it("shows the current prompt with the earlier window folded away", () => {
+  render(<UserMessage content={withConversationHistory("Earlier text", "Continue this work")} timestamp="" />)
+  expect(screen.getByText("Continue this work")).toBeVisible()
+  const details = screen.getByText("Previous messages").closest("details")
+  expect(details).not.toHaveAttribute("open")
+  expect(details).toHaveTextContent("Earlier text")
+  expect(screen.queryByText(/<conversation_history>/)).toBeNull()
 })

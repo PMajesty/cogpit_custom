@@ -2,16 +2,74 @@ import { writeOwnerOnlyJson } from "../atomicJsonFile"
 import { parse as parseToml } from "smol-toml"
 import { randomUUID } from "node:crypto"
 import { chmod, mkdir, readFile, writeFile } from "node:fs/promises"
-import { join } from "node:path"
+import { join, resolve } from "node:path"
 import { AGENT_KINDS, descriptorFor, type AgentKind } from "../../shared/session/agent-descriptors"
-import type { ProviderInstance } from "../../shared/contracts/orchestration"
-import { getDataRoot } from "../config"
+import type { ModelContextLimits, ProviderInstance } from "../../shared/contracts/orchestration"
+import { agentHomeDir, getDataRoot } from "../config"
 import { orchestrationStore } from "../orchestration/storage"
 import { OrchestrationError } from "../orchestration/store"
 import { findExecutableOnPath } from "../lib/binaryResolver"
 import { providerInstanceEnvironment } from "./instanceRuntime"
 
-export async function configuredModelProvider(instance: ProviderInstance): Promise<{ provider?: "refuseless" | "qcode"; teamHost?: string }> {
+interface ProviderDescription {
+  provider?: "refuseless" | "qcode"
+  teamHost?: string
+  modelLimits?: Record<string, ModelContextLimits>
+}
+
+function positive(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value > 0
+}
+
+// Read only this account's known catalog. Never expose instructions or the
+// rest of the model record to clients, or follow arbitrary TOML paths.
+async function qcodeLimits(home: string, config: Record<string, unknown>) {
+  const path = resolve(home, "qcode-models.json")
+  if (typeof config.model_catalog_json !== "string" || resolve(config.model_catalog_json) !== path) return
+  const catalog = JSON.parse(await readFile(path, "utf8"))
+  if (!Array.isArray(catalog?.models)) return
+  const limits: Record<string, ModelContextLimits> = Object.create(null)
+  for (const model of catalog.models) {
+    if (typeof model?.slug !== "string" || !positive(model.context_window)) continue
+    const maximum = positive(model.max_context_window) ? model.max_context_window : model.context_window
+    const autoCompact = config.model_auto_compact_token_limit ?? model.auto_compact_token_limit
+    limits[model.slug] = {
+      window: model.context_window, maximum,
+      ...(positive(autoCompact) && { autoCompact }),
+    }
+    if (model.slug === config.model) limits[""] = limits[model.slug]
+  }
+  return limits
+}
+
+// A native switch links the entire history. Check both profiles again on the
+// host in case the picker is stale or a custom endpoint has been configured.
+export async function isNativeAccount(agent: AgentKind, id: string) {
+  const instance = id === "default" ? null : providerInstance(id)
+  const home = instance?.homeDir ?? agentHomeDir(agent)
+  const read = async (name: string) => readFile(join(home, name), "utf8").catch(error => {
+    if (error.code === "ENOENT") return ""
+    throw new OrchestrationError(409, "Could not verify the account configuration")
+  })
+  let config: Record<string, unknown>
+  try { config = parseToml(await read("config.toml")) }
+  catch {
+    // A TOML error can quote a line containing credentials.
+    throw new OrchestrationError(409, "Could not verify the account configuration")
+  }
+  const profiles = config.profiles as Record<string, Record<string, unknown>> | undefined
+  const profile = typeof config.profile === "string" ? profiles?.[config.profile] : undefined
+  if ((instance && instance.agent !== agent) || (await read("refuseless-provider")).trim()) return false
+  return ![config, profile].some(value => value && ((value.model_provider !== undefined && value.model_provider !== "openai") || value.openai_base_url))
+}
+
+export async function requireNativeAccount(agent: AgentKind, id: string) {
+  if (!await isNativeAccount(agent, id)) {
+    throw new OrchestrationError(409, "Full history is only available between native accounts")
+  }
+}
+
+export async function configuredModelProvider(instance: ProviderInstance): Promise<ProviderDescription> {
   if (instance.agent !== "codex") return {}
   const marker = await readFile(join(instance.homeDir, "refuseless-provider"), "utf8").catch(() => "")
   if (marker.trim() === "refuseless") return { provider: "refuseless" }
@@ -20,7 +78,8 @@ export async function configuredModelProvider(instance: ProviderInstance): Promi
     if (config.model_provider === "qcode") {
       const base = (config.model_providers as { qcode?: { base_url?: unknown } } | undefined)?.qcode?.base_url
       const teamHost = typeof base === "string" ? /^https:\/\/(e-[a-z0-9-]+\.qcode\.cc)\/openai(?:\/v1)?\/?$/.exec(base.toLowerCase())?.[1] : undefined
-      return { provider: "qcode", ...(teamHost ? { teamHost } : {}) }
+      const modelLimits = await qcodeLimits(instance.homeDir, config).catch(() => undefined)
+      return { provider: "qcode", ...(teamHost && { teamHost }), ...(modelLimits && { modelLimits }) }
     }
   } catch { /* Missing or invalid config does not identify a gateway. */ }
   return {}

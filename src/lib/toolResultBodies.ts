@@ -1,4 +1,5 @@
-import { authFetch } from "@/lib/auth"
+import { readElided } from "../../shared/session/resultProjection"
+import { authFetch, authUrl } from "@/lib/auth"
 import { getActiveDeviceScope, getActiveIdentity } from "@/lib/device"
 import type { ToolResultBodyResponse, ToolResultUnavailable } from "../../shared/contracts/toolResults"
 import type { ElidedResult } from "../../shared/session/types"
@@ -26,6 +27,15 @@ function cacheKey(ref: string, start: number): string {
 
 function bodyUrl(stub: ElidedResult, start: number): string {
   return `/api/tool-result/${encodeURIComponent(stub.source.dirName)}/${encodeURIComponent(stub.source.fileName)}?ref=${encodeURIComponent(stub.ref)}&start=${start}`
+}
+
+/** Embedded images in old transcripts and lazy, signed images in projected pages. */
+export function transcriptImageSrc(mediaType: string, data: string): string {
+  const ref = readElided(data)?.stub
+  if (ref?.kind === "image" && typeof ref.source?.dirName === "string" && typeof ref.source.fileName === "string") {
+    return authUrl(bodyUrl(ref, 0) + "&image=1")
+  }
+  return `data:${mediaType};base64,${data}`
 }
 
 function remember(key: string, chunk: BodyChunk): void {

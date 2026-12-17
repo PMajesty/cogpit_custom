@@ -64,7 +64,7 @@ The source of desktop labels and styles is `shared/session/toolSummary.ts`. Nati
 
 Codex `exec` scripts are scanned for literal nested calls without executing JavaScript. Dynamic arguments stay available in source details. Shell argument arrays must preserve argument boundaries when displayed or copied.
 
-Native iOS follows the same operation and section meanings with SwiftUI controls; see [its UI spec](../ios/UI_SPEC.md) and [parity ledger](../ios/PARITY_STATUS.md). Native question history remains an expanded, answerable card when a live question is pending.
+Native iOS uses the same operations and sections with SwiftUI controls. The private iOS repository tracks them in `UI_SPEC.md` and `PARITY_STATUS.md`. Native question history remains an expanded, answerable card when a live question is pending.
 
 ## Transcript records
 

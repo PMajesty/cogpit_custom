@@ -499,6 +499,10 @@ export class CodexAppServer {
     if (this.resumedThreads.get(threadId) === thread && this.idleThreads.has(threadId) && !this.getActiveTurnId(threadId)) return thread
   }
 
+  hasProcess(): boolean {
+    return this.child !== null
+  }
+
   getActiveTurnId(threadId: string): string | undefined {
     return this.activeTurnIds.get(threadId)
   }

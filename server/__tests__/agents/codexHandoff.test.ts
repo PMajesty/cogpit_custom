@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { CodexHandoff, HANDOFF_MODEL, HANDOFF_PROMPT, EXTENDED_HANDOFF_PROMPT, HANDOFF_REPEAT_WINDOW_MS, REFUSAL_INSTRUCTION, refusalPrefix, withRefusalInstruction, handoffModelChanges, type HandoffReceipt } from "../../agents/codexHandoff"
+import { CodexHandoff, HANDOFF_PROMPT, EXTENDED_HANDOFF_PROMPT, HANDOFF_REPEAT_WINDOW_MS, REFUSAL_INSTRUCTION, refusalPrefix, withRefusalInstruction } from "../../agents/codexHandoff"
+import { HANDOFF_MODEL, handoffModelChanges, type HandoffReceipt } from "../../agents/handoffReceipt"
 
 function fixture() {
   let active: string | undefined = "first"

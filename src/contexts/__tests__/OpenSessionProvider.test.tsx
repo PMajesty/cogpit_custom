@@ -236,6 +236,13 @@ describe("OpenSessionProvider", () => {
       return { store, row: () => row, requestUndo, handleOpenBranches, handleBranchFromHere }
     }
 
+    it("can open branches at the start even with no turns left", () => {
+      const { store, row, handleOpenBranches } = setup()
+      load(store, session([]))
+      row().actions.handleOpenBranches?.(-1)
+      expect(handleOpenBranches).toHaveBeenCalledWith(-1)
+    })
+
     it("acts on the turn the row shows when pages went in front of it before the screen caught up", () => {
       const { store, row, requestUndo, handleOpenBranches, handleBranchFromHere } = setup()
       load(store, session([makeTurn({ id: "t1" }), makeTurn({ id: "t2" })]))
@@ -300,6 +307,7 @@ describe("OpenSessionProvider", () => {
         store.dispatch({ type: "LOAD_SESSION", session: session([makeTurn({ id: "b1" }), makeTurn({ id: "b2" })], "b"), source: source("b.jsonl"), isMobile: false })
         onScreen.undoRedo.requestUndo(1)
         onScreen.actions.handleOpenBranches?.(1)
+        onScreen.actions.handleOpenBranches?.(-1)
         onScreen.actions.handleBranchFromHere?.(1)
       })
       expect(requestUndo).not.toHaveBeenCalled()

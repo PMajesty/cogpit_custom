@@ -26,6 +26,27 @@ import {
 } from "@/components/ui/input-group"
 import { Skeleton } from "@/components/ui/skeleton"
 
+export function KillProcessButton({ pid, disabled, onKill }: {
+  pid: number
+  disabled: boolean
+  onKill: (pid: number, event: React.MouseEvent) => void
+}) {
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="icon-xs"
+      onClick={(event) => onKill(pid, event)}
+      disabled={disabled}
+      className="absolute right-0 top-0 text-destructive opacity-0 group-focus-within:opacity-100 group-hover:opacity-100"
+      title={`Kill PID ${pid}`}
+      aria-label={`Kill process ${pid}`}
+    >
+      <X data-icon="inline-start" />
+    </Button>
+  )
+}
+
 interface SessionSearchFieldProps {
   persistent?: boolean
   searchQuery: string

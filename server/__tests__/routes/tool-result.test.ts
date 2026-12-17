@@ -27,6 +27,8 @@ import { setDataRoot } from "../../config"
 import { __resetEditionForTest, PERSONAL_EDITION } from "../../edition"
 import { installFakeEdition } from "../edition/fakeEdition"
 import { shareRequestAllowed } from "../../share/allowlist"
+import { projectLine } from "../../agents/resultRefs"
+import { formatFor } from "../../../shared/session/agents"
 import { readElided } from "../../../shared/session/resultProjection"
 import { textAssistant, toJsonl, toolUseAssistant, userMsg } from "../../../src/__tests__/fixtures"
 
@@ -70,6 +72,24 @@ function refsIn(lines: string[]): string[] {
 }
 
 describe("transcript pages under result projection v1", () => {
+  it("serves signed raster images and rejects active content or stale references", async () => {
+    state.filePath = join(roots[0]!, "session.jsonl")
+    const make = (data: Buffer) => {
+      const line = JSON.stringify(userMsg([{ type: "tool_result", tool_use_id: "t", content: [
+        { type: "image", source: { type: "base64", media_type: "image/png", data: data.toString("base64") } },
+      ] }]))
+      writeFileSync(state.filePath, line + "\n")
+      const sent = projectLine(formatFor("claude"), line, { dirName: "proj-a", fileName: "session.jsonl" }, 0)
+      const ref = readElided(JSON.parse(sent).message.content[0].content[0].source.data)!.stub.ref
+      return `proj-a/session.jsonl?ref=${encodeURIComponent(ref)}&image=1`
+    }
+    const png = Buffer.concat([Buffer.from("89504e470d0a1a0a", "hex"), Buffer.alloc(20_000)])
+    const path = make(png)
+    expect((await body(path)).body).toEqual(png)
+    expect((await body(make(Buffer.from("<svg>" + "x".repeat(20_000))))).status).toBe(415)
+    expect((await body(path)).status).toBe(410)
+  })
+
   it("send the same native cursors and line counts as native pages, with heavy bodies left on the server", async () => {
     const lines = writeSession()
     const native = JSON.parse((await page("?tail=30&maxBytes=16777216")).body)

@@ -61,7 +61,7 @@ type DesktopViewProps = Pick<
   "navigation" | "sessionView" | "project"
 >
 
-function DesktopSessionContent({
+export function DesktopSessionContent({
   sessionView,
   floatingChrome,
 }: Pick<DesktopAppShellProps, "sessionView"> & { floatingChrome: ReactNode }) {

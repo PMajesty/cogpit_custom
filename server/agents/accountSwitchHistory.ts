@@ -43,6 +43,7 @@ async function attachSegment(targetRoot: string, name: string, sourcePath: strin
 }
 
 export async function currentAccountRollout(source: NativeBinding) {
+  if (source.agent !== "codex") return source.filePath
   let path = source.filePath
   const root = storeForPath(path)?.sessionsRoot()
   // The filename index can point to the first segment of a continued thread.

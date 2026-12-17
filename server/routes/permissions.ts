@@ -6,7 +6,6 @@ import {
   allRuntimes as defaultAllRuntimes,
   runtimeForSession as defaultRuntimeForSession,
   type AgentRuntime,
-  type ApprovalDecision,
   type PendingApproval,
 } from "../agents/runtimes"
 import type { PlanResponse } from "../agents/runtimeTypes"
@@ -178,108 +177,55 @@ export function registerPermissionRoutes(
       return
     }
 
-    // POST /api/permissions/:sessionId/respond — approve/deny a single tool
-    const respondMatch = path.match(/^\/([^/]+)\/respond$/)
-    if (req.method === "POST" && respondMatch) {
-      const sessionId = decodeURIComponent(respondMatch[1])
-      withJsonBody<unknown>(req, res, async (body) => {
-        let behavior: ApprovalDecision
-        let requestId: string
-        try {
-          const parsed = body as Record<string, unknown>
-          requestId = parsed.requestId as string
-          behavior = parsed.behavior as ApprovalDecision
-        } catch {
-          sendJson(res, 400, { error: "Invalid JSON body" })
-          return
-        }
-        if (typeof requestId !== "string" || !requestId) {
-          sendJson(res, 400, { error: "requestId is required" })
-          return
-        }
+    // Both endpoints validate and authorize the same decision. Only the URL selects a batch.
+    const respond = path.match(/^\/([^/]+)\/respond(-all)?$/)
+    if (req.method === "POST" && respond) {
+      const sessionId = decodeURIComponent(respond[1])
+      const batch = !!respond[2]
+      withJsonBody<{ behavior?: unknown; requestId?: unknown } | null>(req, res, async (body) => {
+        if (body === null) return sendJson(res, 400, { error: "Invalid JSON body" })
+        const requestId = typeof body.requestId === "string" ? body.requestId : ""
+        if (!batch && !requestId) return sendJson(res, 400, { error: "requestId is required" })
+        const { behavior } = body
         if (behavior !== "allow" && behavior !== "allow_always" && behavior !== "deny") {
-          sendJson(res, 400, { error: "behavior must be 'allow', 'allow_always', or 'deny'" })
-          return
+          return sendJson(res, 400, { error: "behavior must be 'allow', 'allow_always', or 'deny'" })
         }
         const authorized = await authorizeSession(req, res, { sessionId }, "interact")
         if (authorized === null) return
 
+        const missing = "Permission request not found or already resolved"
         const runtime = runtimes.runtimeForSession(sessionId)
         if (!runtime) {
-          sendJson(res, 404, {
-            error: persistentSessions.has(sessionId)
-              ? "Permission request not found or already resolved"
-              : "Session not found",
-          })
-          return
+          const error = !batch && persistentSessions.has(sessionId) ? missing : "Session not found"
+          return sendJson(res, 404, { error })
         }
-        const request = runtime
-          .listPendingApprovals(sessionId)
-          .find((pending) => pending.requestId === requestId)
-        try {
-          const handled = await runtime.respondToApproval(sessionId, requestId, behavior)
-          if (!handled) {
-            sendJson(res, 404, { error: "Permission request not found or already resolved" })
-            return
-          }
-        } catch (error) {
-          sendAgentError(res, error, "Failed to resolve the permission request")
-          return
-        }
-        reportSessionEvent(req, "session.permission", { sessionId: authorized.sessionId, agent: runtime.kind }, {
-          requestId,
-          toolUseId: request?.toolUseId,
-          toolName: request?.toolName,
-          behavior,
-        })
-        sendJson(res, 200, {
+
+        const session = { sessionId: authorized.sessionId, agent: runtime.kind }
+        const result = {
           success: true,
           action: behavior === "deny" ? "denied" : "allowed",
-          toolName: request?.toolName,
           ...(runtime.kind === "claude" ? {} : { shouldRetry: false }),
-        })
-      })
-      return
-    }
-
-    // POST /api/permissions/:sessionId/respond-all — batch approve/deny
-    const respondAllMatch = path.match(/^\/([^/]+)\/respond-all$/)
-    if (req.method === "POST" && respondAllMatch) {
-      const sessionId = decodeURIComponent(respondAllMatch[1])
-      withJsonBody<unknown>(req, res, async (body) => {
-        let behavior: ApprovalDecision
-        try {
-          behavior = (body as Record<string, unknown>).behavior as ApprovalDecision
-        } catch {
-          sendJson(res, 400, { error: "Invalid JSON body" })
-          return
-        }
-        if (behavior !== "allow" && behavior !== "allow_always" && behavior !== "deny") {
-          sendJson(res, 400, { error: "behavior must be 'allow', 'allow_always', or 'deny'" })
-          return
-        }
-        const authorized = await authorizeSession(req, res, { sessionId }, "interact")
-        if (authorized === null) return
-
-        const runtime = runtimes.runtimeForSession(sessionId)
-        if (!runtime) {
-          sendJson(res, 404, { error: "Session not found" })
-          return
         }
         try {
-          const resolved = await runtime.respondToAllApprovals(sessionId, behavior)
-          if (resolved.length > 0) {
-            reportSessionEvent(req, "session.permission", { sessionId: authorized.sessionId, agent: runtime.kind }, { behavior, resolved })
+          if (batch) {
+            const resolved = await runtime.respondToAllApprovals(sessionId, behavior)
+            if (resolved.length) reportSessionEvent(req, "session.permission", session, { behavior, resolved })
+            return sendJson(res, 200, {
+              ...result,
+              count: resolved.length,
+              toolNames: [...new Set(resolved.map(({ toolName }) => toolName))],
+            })
           }
-          sendJson(res, 200, {
-            success: true,
-            action: behavior === "deny" ? "denied" : "allowed",
-            count: resolved.length,
-            toolNames: [...new Set(resolved.map(({ toolName }) => toolName))],
-            ...(runtime.kind === "claude" ? {} : { shouldRetry: false }),
+
+          const request = runtime.listPendingApprovals(sessionId).find(pending => pending.requestId === requestId)
+          const handled = await runtime.respondToApproval(sessionId, requestId, behavior)
+          if (!handled) return sendJson(res, 404, { error: missing })
+          reportSessionEvent(req, "session.permission", session, {
+            requestId, behavior, toolUseId: request?.toolUseId, toolName: request?.toolName,
           })
+          sendJson(res, 200, { ...result, toolName: request?.toolName })
         } catch (error) {
-          sendAgentError(res, error, "Failed to resolve the permission requests")
+          sendAgentError(res, error, batch ? "Failed to resolve the permission requests" : "Failed to resolve the permission request")
         }
       })
       return

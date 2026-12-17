@@ -1,3 +1,4 @@
+import { transcriptImageSrc } from "@/lib/toolResultBodies"
 import { useState, useMemo, useCallback, memo, type ReactNode } from "react"
 import { DisclosureScope, useDisclosure, useDisclosureKey, useTimelineState } from "./disclosure"
 import { useTimelineRowFacts } from "./TimelineRowsProvider"
@@ -6,7 +7,7 @@ import { MessageMarkdown } from "./markdown-components"
 import type { UserContent } from "../../../shared/session/types"
 import { getUserMessageText, getUserMessageImages } from "../../../shared/session/parser"
 import { parseAgentEnvelope } from "../../../shared/session/agentEnvelope"
-import { parseComposerMessage } from "../../../shared/session/composerContext"
+import { parseComposerMessage, splitConversationHistory } from "../../../shared/session/composerContext"
 import { ContextChips } from "@/components/ChatInput/ContextChips"
 import {
   extractCommandArgs,
@@ -88,8 +89,9 @@ export const UserMessage = memo(function UserMessage({ content, timestamp, onEdi
   const rawText = useMemo(() => getUserMessageText(content), [content])
   // Context the composer attached is read first and kept exactly as saved: the
   // cleanup below is for what agents inject, and runs on the typed text alone.
-  const composed = useMemo(() => parseComposerMessage(rawText), [rawText])
-  const attachments = useMemo(() => nativeAttachmentContent(composed?.text ?? rawText), [composed, rawText])
+  const { text: prompt, history } = useMemo(() => splitConversationHistory(rawText), [rawText])
+  const composed = useMemo(() => parseComposerMessage(prompt), [prompt])
+  const attachments = useMemo(() => nativeAttachmentContent(composed?.text ?? prompt), [composed, prompt])
   const outerText = nativeReplyText(attachments.text)
   const openQuoteSource = useTimelineRowFacts()?.openQuoteSource
   const commandName = useMemo(() => extractCommandName(outerText), [outerText])
@@ -131,7 +133,7 @@ export const UserMessage = memo(function UserMessage({ content, timestamp, onEdi
 
   const images = useMemo(() => getUserMessageImages(content), [content])
   const imageUrls = useMemo(
-    () => images.map((img) => `data:${img.source.media_type};base64,${img.source.data}`),
+    () => images.map((img) => transcriptImageSrc(img.source.media_type, img.source.data)),
     [images]
   )
   const viewerImages = useMemo<ImageViewerItem[]>(
@@ -331,6 +333,12 @@ export const UserMessage = memo(function UserMessage({ content, timestamp, onEdi
           </div>
         )}
 
+        {!showRaw && history && (
+          <details className="mb-2 min-w-0 text-xs text-muted-foreground">
+            <summary className="cursor-pointer hover:text-foreground">Previous messages</summary>
+            <pre className="mt-2 max-h-72 overflow-auto whitespace-pre-wrap break-words rounded bg-muted p-2">{history}</pre>
+          </details>
+        )}
         {!showRaw && composed && <ContextChips items={composed.context} attachments={contextImages} onOpenQuoteSource={openQuoteSource} className="mb-2" />}
 
         {visibleText && (

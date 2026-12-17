@@ -7,6 +7,7 @@ import { handleThreadAction } from "./turns"
 import { registerCodexSidebarRoutes } from "./sidebar"
 import { registerCodexAttachmentRoutes } from "./attachments"
 import { registerCodexSkillRoutes } from "./skills"
+export { registerUsageResetRoutes } from "./usageReset"
 
 export const NATIVE_NAVIGATION_ROUTES = [
   { id: "codex-sidebar", register: (use: UseFn) => registerCodexSidebarRoutes(use) },

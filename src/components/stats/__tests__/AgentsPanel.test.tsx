@@ -1,6 +1,8 @@
 import { fireEvent, render, screen } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
-import { AgentsPanel } from "../AgentsPanel"
+import { AgentsPanel, SubagentMenu } from "../AgentsPanel"
+import { InSession } from "@/__tests__/InSession"
+import type { SessionControls } from "@/contexts/SessionContext"
 import { type SessionView, EMPTY_SESSION_DIGEST } from "../../../../shared/session/sessionDigest"
 
 function makeSession(): SessionView {
@@ -62,6 +64,20 @@ function makeSession(): SessionView {
 }
 
 describe("AgentsPanel", () => {
+  it("offers a quiet header shortcut to the agent list only in chats with agents", async () => {
+    const handleLoadSession = vi.fn()
+    const controls = { sessionSource: { dirName: "project", fileName: "main-session.jsonl" },
+      actions: { handleLoadSession } } as unknown as SessionControls
+    const session = makeSession()
+    const view = render(<InSession session={{ ...session, turns: [] }} controls={controls}><SubagentMenu /></InSession>)
+    expect(screen.queryByRole("button", { name: "Subagents in this chat" })).toBeNull()
+    view.rerender(<InSession session={session} controls={controls}><SubagentMenu /></InSession>)
+    expect(screen.queryByText("Agents (1)")).toBeNull()
+    fireEvent.click(screen.getByRole("button", { name: "Subagents in this chat" }))
+    fireEvent.click(await screen.findByRole("button", { name: /sim-harness/ }))
+    expect(handleLoadSession).toHaveBeenCalledWith("project", "main-session/subagents/agent-ad663a1cf11922085.jsonl")
+  })
+
   it("keeps agent context in the stats panel and opens its transcript", () => {
     const onLoadSession = vi.fn()
 

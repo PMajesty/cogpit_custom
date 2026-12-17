@@ -1,4 +1,5 @@
 import { getDataRoot } from "../config"
+import { withThreadHistory } from "./threadHistory"
 import { createInstanceRuntime } from "./instanceRuntime"
 import { providerInstances } from "./instanceConfigurations"
 import type { AgentRuntime } from "./runtimeTypes"
@@ -8,7 +9,10 @@ export function instanceRuntimes(): AgentRuntime[] {
   return providerInstances().map((instance) => {
     const key = JSON.stringify([instance.id, instance.homeDir, instance.agent])
     let runtime = cache.get(key)
-    if (!runtime) { runtime = createInstanceRuntime(instance, process.env.COGPIT_ORCHESTRATION_ROOT || getDataRoot()); cache.set(key, runtime) }
+    if (!runtime) {
+      runtime = withThreadHistory(createInstanceRuntime(instance, process.env.COGPIT_ORCHESTRATION_ROOT || getDataRoot()))
+      cache.set(key, runtime)
+    }
     return runtime
   })
 }

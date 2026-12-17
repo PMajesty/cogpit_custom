@@ -26,6 +26,7 @@ interface UsePtyChatOpts {
   contextWindowTokens?: number | null
   fastMode?: boolean
   serviceTier?: string
+  subagentTier?: string
   ultracode?: boolean
   /** The settings the user picked, which the send names so that they, not the session's stored ones, take effect. */
   settingsChange?: readonly SessionSettingField[]
@@ -45,7 +46,7 @@ interface UsePtyChatOpts {
 
 const NO_SETTINGS_CHANGE: readonly SessionSettingField[] = []
 
-export function usePtyChat({ sessionSource, parsedSessionId, cwd, permissions, onPermissionsApplied, model, effort, contextWindowTokens, fastMode, serviceTier, ultracode, settingsChange = NO_SETTINGS_CHANGE, onSettingsChangeSent, mcpConfig, onModelRejected, readOnly = false, onCreateSession }: UsePtyChatOpts) {
+export function usePtyChat({ sessionSource, parsedSessionId, cwd, permissions, onPermissionsApplied, model, effort, contextWindowTokens, fastMode, serviceTier, subagentTier, ultracode, settingsChange = NO_SETTINGS_CHANGE, onSettingsChangeSent, mcpConfig, onModelRejected, readOnly = false, onCreateSession }: UsePtyChatOpts) {
   const [status, setStatus] = useState<PtyChatStatus>("idle")
   const [error, setError] = useState<string | undefined>()
   const [pendingSends, setPendingMessages] = useState<{ id: string; text: string }[]>([])
@@ -181,6 +182,7 @@ export function usePtyChat({ sessionSource, parsedSessionId, cwd, permissions, o
           // Turned off, these go out only as a pick, to replace the stored setting.
           fastMode: fastMode || settingsChange.includes("fastMode") ? fastMode : undefined,
           serviceTier,
+          subagentTier,
           ultracode: ultracode || settingsChange.includes("ultracode") ? ultracode : undefined,
           mcpConfig: mcpConfig || undefined,
           settingsChange: settingsChange.length > 0 ? settingsChange : undefined,
@@ -225,7 +227,7 @@ export function usePtyChat({ sessionSource, parsedSessionId, cwd, permissions, o
         return false
       }
     },
-    [sessionId, agentKind, cwd, permissions, onPermissionsApplied, model, effort, contextWindowTokens, fastMode, serviceTier, ultracode, settingsChange, onSettingsChangeSent, mcpConfig, onModelRejected, readOnly, onCreateSession]
+    [sessionId, agentKind, cwd, permissions, onPermissionsApplied, model, effort, contextWindowTokens, fastMode, serviceTier, subagentTier, ultracode, settingsChange, onSettingsChangeSent, mcpConfig, onModelRejected, readOnly, onCreateSession]
   )
 
   /** Abort the in-flight HTTP request without stopping the server-side agent.

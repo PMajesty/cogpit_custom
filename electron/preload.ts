@@ -1,11 +1,17 @@
 /// <reference lib="dom" />
 import { contextBridge, ipcRenderer } from "electron"
 
+const workspace = process.argv.find(arg => arg.startsWith("--qcode-workspace="))?.slice("--qcode-workspace=".length)
+if (workspace) contextBridge.exposeInMainWorld("qcodeDesktop", {
+  workspace,
+  settings: () => ipcRenderer.send("qcode:settings"),
+})
+
 ipcRenderer.on("window:top-edge", (_event, visible: boolean) => {
   document.documentElement?.toggleAttribute("data-window-top-edge", visible)
 })
 
-contextBridge.exposeInMainWorld("electronUpdater", {
+if (!workspace) contextBridge.exposeInMainWorld("electronUpdater", {
   getState: () => ipcRenderer.invoke("update:get-state"),
   onState: (cb: (state: unknown) => void) => {
     const listener = (_event: unknown, state: unknown) => cb(state)

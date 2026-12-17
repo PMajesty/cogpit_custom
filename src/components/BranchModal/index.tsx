@@ -139,7 +139,7 @@ export function BranchModal({
           <div className="flex items-center justify-between gap-3">
             <DialogTitle className="flex items-center gap-2">
               <GitFork className="size-4" />
-              Branches from Turn {branchPointTurnIndex + 1}
+              {branchPointTurnIndex === -1 ? "Branches from the start" : `Branches from Turn ${branchPointTurnIndex + 1}`}
             </DialogTitle>
           </div>
           <DialogDescription>

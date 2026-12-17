@@ -1,5 +1,8 @@
+import { ImagePicker } from "@/components/ChatInput/ImagePicker"
+import { useSimpleMode } from "@/lib/simpleMode"
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react"
 import { ArrowUp, FolderOpen, LoaderCircle, MessageSquarePlus } from "lucide-react"
+import type { ActiveCuriosity, CuriosityLevel } from "../../../shared/curiousMode"
 import { CuriousModeButton } from "@/components/CuriousModeButton"
 import { InitialGoalField, InitialGoalTrigger } from "@/components/goal/InitialGoal"
 import { ChatInputSettings } from "@/components/ChatInput/ChatInputSettings"
@@ -10,7 +13,7 @@ import { ProjectSwitcherList, useProjectList, type ProjectSwitcherView } from "@
 import { Button } from "@/components/ui/button"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Textarea } from "@/components/ui/textarea"
-import { useModelCapabilities } from "@/hooks/useModelCapabilities"
+import { useComposerModel } from "@/hooks/useComposerSettings"
 import { useIsMobile } from "@/hooks/useIsMobile"
 import { useSkillAutocomplete } from "@/hooks/useSkillAutocomplete"
 import { SlashSuggestions } from "@/components/SlashSuggestions"
@@ -31,26 +34,16 @@ export interface HomeProject {
   name: string
 }
 
-/** The model, effort and access the next session starts with: the app's own selection, shared with the new-session composer. */
-export interface HomeModelControls {
-  selectedModel: string
-  onModelChange: (model: string) => void
-  selectedEffort: string
-  onEffortChange: (effort: string) => void
-  /** The access a new session of that agent starts with unless the home chooses another. */
-  permissionModeFor?: (agentKind: AgentKind) => PermissionMode
-}
-
 export interface HomeStart {
   defaultAgentKind: AgentKind
-  model: HomeModelControls
+  permissionModeFor?: (agentKind: AgentKind) => PermissionMode
   onUsageAccountChange?: (account: UsageAccountSelection | null) => void
   /**
    * Start a session in the project and send the message, with any pasted or
    * dropped images, as its first turn, with the access chosen on the home if
    * any. Resolves whether it was sent.
    */
-  onStart: (dirName: string, cwd: string | undefined, message: string, images?: Array<{ data: string; mediaType: string }>, permissionMode?: PermissionMode, goal?: string, curious?: boolean) => Promise<boolean>
+  onStart: (dirName: string, cwd: string | undefined, message: string, images?: Array<{ data: string; mediaType: string }>, permissionMode?: PermissionMode, goal?: string, curious?: ActiveCuriosity) => Promise<boolean>
 }
 
 /** What a getting-started guide above the composer can show and offer. */
@@ -80,7 +73,7 @@ export function HomeComposer({
   guide?: (controls: HomeGuideControls) => ReactNode
   examples?: readonly string[]
 }) {
-  const [curious, setCurious] = useState(false)
+  const [curious, setCurious] = useState<CuriosityLevel>("off")
   const [goal, setGoal] = useState<string | null>(null)
   const [picked, setPicked] = useState<HomeProject | null>(null)
   const [text, setText] = useState("")
@@ -94,11 +87,12 @@ export function HomeComposer({
   const project = picked ?? recent[0] ?? null
   const chips = (picked && !recent.some((candidate) => sameFolder(candidate, picked)) ? [picked, ...recent] : [...recent]).slice(0, MAX_CHIPS)
   const message = text.trim()
-  const { defaultConnection } = useConnectionPreferences(project?.cwd)
+  const { defaultConnection, lastConnection } = useConnectionPreferences(project?.cwd)
   const [connectionDraft, setConnectionDraft] = useState<{ kind: AgentKind; id: string; folder: string } | null>(null)
   const folder = project?.cwd ?? project?.dirName ?? ""
-  const selectedConnection = (connectionDraft?.folder === folder ? connectionDraft : null) ?? defaultConnection
-  const agentKind = (project?.cwd ? selectedConnection?.kind : null) ?? (project ? agentKindForDirName(project.dirName) : start.defaultAgentKind)
+  const simple = useSimpleMode()
+  const selectedConnection = simple ? {kind:start.defaultAgentKind,id:"default"} : (connectionDraft?.folder === folder ? connectionDraft : null) ?? defaultConnection ?? lastConnection
+  const agentKind = (!project || project.cwd ? selectedConnection?.kind : null) ?? (project ? agentKindForDirName(project.dirName) : start.defaultAgentKind)
   const { instanceId: projectInstanceId, nativeDirName } = splitInstanceDirName(project?.cwd && agentKind !== agentKindForDirName(project.dirName) ? projectDirNameFor(agentKind, project.cwd) : project?.dirName)
   const canChooseAccount = !project || Boolean(project.cwd) || !descriptorFor(agentKind).dirName.lossy
   const { instanceId: preferredInstanceId } = usePreferredAccountSelection(agentKind)
@@ -111,12 +105,15 @@ export function HomeComposer({
   const goalSupported = capabilitiesFor(agentKind).goals === "thread-api"
   const firstMessage = message || (goalSupported ? goal?.trim() ?? "" : "")
   const goalTooLong = goalSupported && goal !== null && goalObjectiveLength(goal) > GOAL_OBJECTIVE_LIMIT
-  const curiousControl = <CuriousModeButton enabled={curious} onChange={setCurious} disabled={starting} />
+  const curiousControl = <CuriousModeButton level={curious} onChange={setCurious} disabled={starting} />
   const goalTrigger = goalSupported && <InitialGoalTrigger goal={goal} onChange={setGoal} disabled={starting} />
   const skills = useSkillAutocomplete(Boolean(capabilitiesFor(agentKind).skillMentions), project?.cwd, instanceId, text, setText, fieldRef)
   const agentInstalled = isAgentInstalled(useAgentAvailability(), agentKind)
-  const { imageInput } = useModelCapabilities(agentKind, start.model.selectedModel, instanceId)
-  const { images, uploading, isDragOver, imageError, hasUnsupportedAttachments, dismissImageError, removeImage, clearImages, handleDragOver, handleDragLeave, handleDrop, handlePaste } = useImageUpload(imageInput)
+  const {
+    selectedModel, setSelectedModel, selectedEffort, setSelectedEffort,
+    subagentTier, setSubagentTier, capabilities: { imageInput },
+  } = useComposerModel(agentKind, instanceId)
+  const { addImageFiles, images, uploading, isDragOver, imageError, hasUnsupportedAttachments, dismissImageError, removeImage, clearImages, handleDragOver, handleDragLeave, handleDrop, handlePaste } = useImageUpload(imageInput)
   const canStart = Boolean(project && (firstMessage || images.length > 0)) && !uploading && !hasUnsupportedAttachments && !goalTooLong && !starting
 
   const choose = (dirName: string, cwd?: string) => {
@@ -141,14 +138,14 @@ export function HomeComposer({
     setStarting(true)
     setStartError(null)
     try {
-      const sent = await start.onStart(instanceDirName(instanceId, nativeDirName), project.cwd, firstMessage, images.length > 0 ? images.map(({ data, mediaType }) => ({ data, mediaType })) : undefined, accessDraft[agentKind], goalSupported ? goal?.trim() || undefined : undefined, ...(curious ? [true] as const : [] as const))
+      const sent = await start.onStart(instanceDirName(instanceId, nativeDirName), project.cwd, firstMessage, images.length > 0 ? images.map(({ data, mediaType }) => ({ data, mediaType })) : undefined, simple ? "default" : accessDraft[agentKind], goalSupported ? goal?.trim() || undefined : undefined, ...(curious !== "off" ? [curious] as const : [] as const))
       if (!sent) {
         setStartError("Could not start the chat. Your draft is still here.")
         return
       }
       setConnectionDraft(null)
       setGoal(null)
-      setCurious(false)
+      setCurious("off")
       setText("")
       clearImages()
     } catch (error) {
@@ -158,7 +155,7 @@ export function HomeComposer({
       setStarting(false)
     }
   }
-  const permissionModeFor = start.model.permissionModeFor
+  const permissionModeFor = start.permissionModeFor
   const fill = (example: string) => {
     holdProject()
     setText(example)
@@ -201,12 +198,12 @@ export function HomeComposer({
         aria-busy={starting}
       >
         <div className="flex flex-col gap-3 border-b px-4 py-3 sm:px-5">
-          <h2 className="flex items-center gap-2 text-sm font-semibold">
+          {!simple && <h2 className="flex items-center gap-2 text-sm font-semibold">
             <MessageSquarePlus className="size-4 text-muted-foreground" aria-hidden="true" />
             New chat
-          </h2>
+          </h2>}
           {showRow && <div className="flex min-w-0 flex-wrap items-center gap-1.5" role="group" aria-label="Projects">
-            <span className="mr-1 text-xs font-medium text-muted-foreground" aria-hidden="true">Project</span>
+            <span className="mr-1 text-xs font-medium text-muted-foreground" aria-hidden="true">{simple ? "Папка" : "Project"}</span>
             {chips.map((candidate) => {
               const selected = project !== null && sameFolder(candidate, project)
               return (
@@ -262,12 +259,13 @@ export function HomeComposer({
             }}
             onPaste={(event) => { if (!startingRef.current) { holdProject(); handlePaste(event) } }}
             onKeyDown={onKeyDown}
-            placeholder={project ? "What would you like to work on?" : "Choose a project folder to get started"}
+            placeholder={simple ? "Напишите сообщение…" : project ? "What would you like to work on?" : "Choose a project folder to get started"}
             rows={2}
             className="max-h-36 min-h-16 w-full resize-none border-0 bg-transparent px-2 py-2 text-base shadow-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/60 sm:text-sm"
           />
           {startError && <p role="alert" className="px-2 text-xs wrap-anywhere text-destructive">{startError}</p>}
-          <div className="flex min-w-0 flex-wrap items-center justify-between gap-1.5 border-t border-border/70 pt-2">
+          <div className="flex min-w-0 flex-wrap items-end justify-between gap-1.5 border-t border-border/70 pt-2">
+            {simple && imageInput && <ImagePicker add={addImageFiles} />}
             <ChatInputSettings
               mobileExtra={<>{goalTrigger}{curiousControl}</>}
               trailingExtra={<>{goalTrigger}{curiousControl}</>}
@@ -283,16 +281,18 @@ export function HomeComposer({
               canChangeAgent={Boolean(switchAgent)}
               connectionDisabled={starting}
               projectPath={project?.cwd}
-              selectedModel={start.model.selectedModel}
-              onModelChange={start.model.onModelChange}
-              selectedEffort={start.model.selectedEffort}
-              onEffortChange={start.model.onEffortChange}
+              selectedModel={selectedModel}
+              onModelChange={setSelectedModel}
+              selectedEffort={selectedEffort}
+              onEffortChange={setSelectedEffort}
+              subagentTier={subagentTier}
+              onSubagentTierChange={descriptorFor(agentKind).serviceTier ? setSubagentTier : undefined}
               permissionMode={accessDraft[agentKind] ?? permissionModeFor?.(agentKind)}
               onPermissionModeChange={permissionModeFor && ((mode) => setAccessDraft((draft) => ({ ...draft, [agentKind]: mode })))}
             />
             <Button type="submit" size="sm" className="ml-auto shrink-0" disabled={!canStart} title={mobile ? undefined : "Enter to send, Shift+Enter for a new line"}>
               {starting ? <LoaderCircle data-icon="inline-start" className="animate-spin motion-reduce:animate-none" /> : <ArrowUp data-icon="inline-start" />}
-              {starting ? "Starting…" : "Start chat"}
+              {simple ? (starting ? "Отправляем…" : "Отправить") : starting ? "Starting…" : "Start chat"}
             </Button>
           </div>
         </div>

@@ -1,10 +1,27 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from "vitest"
-import { probeQCodeTeam, qcodeTeamProfile } from "../../agents/instanceConfigurations"
+import { mkdtemp, writeFile, rm } from "node:fs/promises"
+import { join } from "node:path"
+import { tmpdir } from "node:os"
+import { configuredModelProvider, probeQCodeTeam, qcodeTeamProfile } from "../../agents/instanceConfigurations"
 
 const sample = { host: "e-fixture.qcode.cc", key: "cr_unusedTestFixture" }
 
 describe("QCode Team setup", () => {
+  it.each([160000, 240000])("reads the owning catalog threshold %i without exposing prompts", async (autoCompact) => {
+    const homeDir = await mkdtemp(join(tmpdir(), "cogpit-limits-"))
+    const catalog = join(homeDir, "qcode-models.json")
+    const instance = { homeDir, agent: "codex" as const, id: String(autoCompact), label: "fixture", createdAt: 0 }
+    try {
+      await writeFile(join(homeDir, "config.toml"), `model_provider="qcode"\nmodel="demo"\nmodel_catalog_json='${catalog}'`)
+      await writeFile(catalog, JSON.stringify({ models: [{ slug: "demo", context_window: 500000, max_context_window: 800000, auto_compact_token_limit: autoCompact, base_instructions: "secret" }] }))
+      const info = await configuredModelProvider(instance)
+      const limits = { window: 500000, maximum: 800000, autoCompact }
+      expect(info.modelLimits).toEqual({ demo: limits, "": limits })
+      await writeFile(catalog, "{")
+      expect(await configuredModelProvider(instance)).toEqual({ provider: "qcode" })
+    } finally { await rm(homeDir, { recursive: true, force: true }) }
+  })
   it.each(["http://e-fixture.qcode.cc", "e-fixture.qcode.cc.evil.tld", "e-fixture.qcode.cc/openai", "127.0.0.1"])("refuses a non-team hostname: %s", (host) => {
     expect(() => qcodeTeamProfile({ ...sample, host })).toThrow("Team hostname")
   })

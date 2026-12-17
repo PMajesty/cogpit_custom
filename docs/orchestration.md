@@ -37,16 +37,30 @@ answer keeps the corresponding question and command linked.
 
 ## Continuing a conversation
 
-Click the session’s title above the conversation and choose **Continue with another provider…**.
-The option is available only for existing conversations you can drive.
+Choose the connection beside the model, or use **Switch connection…** in
+the chat menu. Finish or stop the active turn and wait for its agents first.
 
-Native resume requires a compatible provider and account instance. Cross-provider
-continuation creates a new native session with the last twelve text turns, capped
-at 24,000 characters. Attachments and tool payloads are excluded from that briefing.
-The source history remains accessible. An uncertain creation holds the transition
-until its reported native session is attached, or the user confirms no session was
-created after checking native history. Retrying a resolved transition returns the
-same native session.
+Between native Codex accounts, selecting the account immediately resumes the
+same thread without sending a message. The two profiles share its history
+through hard links on the same drive, including tool output and attachments.
+The profiles keep their own sign-ins and permissions. If a switch fails, check
+the active account and retry. Cogpit never falls back to a text excerpt for
+that switch. If an older window tries to send an excerpt between native
+accounts, the server refuses the request before creating a thread or sending
+the message. Reload the window and select the account again. Normal Codex
+context limits and compaction still apply.
+
+For other providers, including QCode and Refuseless, pick a model and send
+your next message or cancel to keep the current connection. Changing the
+connection starts a session in the same folder and keeps the
+conversation ID. The first message includes recent visible text since the
+last compaction and any readable summary. Earlier attachments, tool output
+and private instructions stay behind. The server caps the excerpt at 128 KiB
+and reserves space for the new prompt. **Previous chat** opens the original.
+
+If delivery is uncertain, check the destination history and attach the
+reported session or confirm that none was created. Retrying the same switch
+returns the existing session.
 
 ## Delegation and tools
 
@@ -74,15 +88,17 @@ require a stable `commandId`. Hosts supporting these operations advertise
 
 ## Provider accounts and ACP
 
-Open Settings → Agent accounts to add a named profile for a provider, then use
-Sign in to complete that profile's CLI login. When the sign-in terminal is
-unavailable, copy the sign-in command and run it on the Cogpit host. Choose the
-account when starting a chat from Home or in the new chat composer. The desktop
-Codex usage meter also lists accounts you can switch to. In an open chat, it
-preselects the account in the provider handoff dialog for confirmation.
-Each profile has its own home, settings, history and worker process. Retiring a
-profile keeps its history and login files for when you restore it. Finish its
-active work before retiring it.
+Open **Settings → Model connections** to add a named CLI profile. Sign in
+there or copy the sign-in command to the host. Each connection owns its home,
+settings, login, history and worker. Finish active work before retiring a
+profile. Retirement retains the files for later restoration.
+
+New chats reuse the last connection selected in a new chat on this device.
+**Make project default** pins a connection for that folder. **Clear project
+default** resumes following the last selection. Each connection remembers
+its model and each model remembers its reasoning level. Existing sessions
+keep their own settings. The usage meter reports the open connection. See [Continuing a conversation](#continuing-a-conversation).
+
 Workers publish current activity and pending requests before reporting a turn's
 completion, so completed turns cannot leave the parent displaying stale busy state.
 

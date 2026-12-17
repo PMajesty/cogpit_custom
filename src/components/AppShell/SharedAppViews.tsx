@@ -7,7 +7,7 @@ import { SessionBrowser } from "@/components/session-browser"
 import { Spinner } from "@/components/ui/Spinner"
 import { useAppContext } from "@/contexts/AppContext"
 import { useSessionControls } from "@/contexts/SessionContext"
-import type { HomeModelControls, HomeStart } from "@/components/home/HomeComposer"
+import type { HomeStart } from "@/components/home/HomeComposer"
 import type { EditionMainView } from "@/edition/contract"
 import type { PendingSessionInfo } from "@/components/session-browser/types"
 import type { useAppHandlers } from "@/hooks/useAppHandlers"
@@ -43,8 +43,7 @@ interface ShellNavigation {
   onStartNewSession: (dirName: string, cwd?: string) => void
   /** Start a session and send its first message in one step. */
   onStartNewSessionWith: HomeStart["onStart"]
-  /** The model and effort a session started from the home uses. */
-  newSessionModel: HomeModelControls
+  permissionModeFor?: HomeStart["permissionModeFor"]
   onStartNewFolder: (cwd: string) => void
   onSelectProject: (dirName: string | null) => void
   liveSessionsRefreshRef: MutableRefObject<(() => void) | null>
@@ -132,7 +131,7 @@ export function MissionControlView({ navigation, showProjectHistory = false, onU
             onOpenSession={navigation.actions.handleDashboardSelect}
             onPrefetchSession={navigation.onPrefetchSession}
             onBrowseProjects={() => setBrowsing(true)}
-            start={{ defaultAgentKind: config.defaultAgentKind, model: navigation.newSessionModel, onStart: navigation.onStartNewSessionWith, onUsageAccountChange }}
+            start={{ defaultAgentKind: config.defaultAgentKind, permissionModeFor: navigation.permissionModeFor, onStart: navigation.onStartNewSessionWith, onUsageAccountChange }}
             freshInstall={config.freshInstall}
           />
         )}

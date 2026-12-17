@@ -58,15 +58,17 @@ function commandLine(target: SignInTarget, platform: NodeJS.Platform = process.p
   return [...(prefix.length > 0 ? ["env", ...prefix] : []), byName ? target.binName : bare(binary.path), ...target.args].join(" ")
 }
 
+export const accountResumeAgent = descriptorFor("codex")
+
 /** Resume a named Codex thread in its account's CLI, from the terminal panel or the clipboard. */
-export function codexAccountResume(instance: ProviderInstance, nativeId: unknown, cwd: unknown) {
-  if (instance.agent !== "codex" || instance.retired || typeof nativeId !== "string" || !isSessionUuid(nativeId)) return null
+export function accountResumeCommand(instance: ProviderInstance, nativeId: unknown, cwd: unknown) {
+  if (instance.agent !== accountResumeAgent.kind || instance.retired || typeof nativeId !== "string" || !isSessionUuid(nativeId)) return null
   const windows = process.platform === "win32"
   const quote = windows ? powershellQuote : posixQuote
   if (cwd != null && (typeof cwd !== "string" || cwd.length > 32767 || cwd.includes("\0"))) return null
   const directory = cwd ? quote(cwd) : null
   const env = { ...instanceAuthEnvironment(instance), CODEX_API_KEY: "", OPENAI_API_KEY: "", CODEX_ACCESS_TOKEN: "" }
-  const cli = commandLine({ binName: "codex", binary: accountBinary("codex", instance), env, args: ["resume", nativeId] })
+  const cli = commandLine({ binName: accountResumeAgent.kind, binary: accountBinary(accountResumeAgent.kind, instance), env, args: ["resume", nativeId] })
   if (windows) {
     const script = directory ? `Set-Location -LiteralPath ${directory} -ErrorAction Stop; ${cli}` : cli
     return {

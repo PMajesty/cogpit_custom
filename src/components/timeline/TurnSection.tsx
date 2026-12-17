@@ -1,3 +1,4 @@
+import { useSimpleMode } from "@/lib/simpleMode"
 import { memo, useMemo } from "react"
 import { ChevronRight, Flag, RotateCcw } from "lucide-react"
 import { ReaderBubble } from "./ReaderBubble"
@@ -214,6 +215,7 @@ const TurnSectionInner = memo(function TurnSectionInner({
   onExpandCommand,
   openQuestionId,
 }: TurnSectionInnerProps) {
+  const simple = useSimpleMode()
   const hasFileChanges =
     hasEditToolCalls(turn.toolCalls, cwd) ||
     turn.subAgentActivity.some((msg) => hasEditToolCalls(msg.toolCalls, cwd))
@@ -233,6 +235,7 @@ const TurnSectionInner = memo(function TurnSectionInner({
 
   const contentBlockProps: ContentItemsProps = {
     turnId: turn.id,
+    turnCalls: turn.toolCalls,
     blockIndex,
     lastTextIndex: lastText,
     liveOnCallRow,
@@ -329,7 +332,7 @@ const TurnSectionInner = memo(function TurnSectionInner({
         )}
 
         <WindowedItems id="blocks" items={items} pinned={pinned} className="flex flex-col gap-1.5" />
-        {isTurnDone && turn.providerReasoningRecorded && !turn.thinking.some((part) => part.providerSummary) && (
+        {!simple && isTurnDone && turn.providerReasoningRecorded && !turn.thinking.some((part) => part.providerSummary) && (
           <p className="px-2 text-xs text-muted-foreground">No reasoning summary was shared for this turn.</p>
         )}
 
@@ -678,6 +681,7 @@ function blockKeyer(blockIndex: ReadonlyMap<TurnContentBlock, number>): KeyFor {
 }
 
 type ContentItemsProps = ActivityProps & {
+  turnCalls: ToolCall[]
   turnId: string
   /** Each block's index in the turn. */
   blockIndex: ReadonlyMap<TurnContentBlock, number>
@@ -696,6 +700,7 @@ type ContentItemsProps = ActivityProps & {
  */
 function contentItems(blocks: TurnContentBlock[], keyFor: KeyFor, {
   turnId,
+  turnCalls,
   blockIndex,
   lastTextIndex,
   liveOnCallRow,
@@ -780,6 +785,7 @@ function contentItems(blocks: TurnContentBlock[], keyFor: KeyFor, {
           <div data-scroll-anchor="">
             <AgentPanel
               messages={block.messages}
+              turnCalls={turnCalls}
               expandAll={activity.expandAll}
               noun={block.kind === "sub_agent" ? "Sub-agent" : "Background agent"}
               liveOnCallRow={liveOnCallRow}

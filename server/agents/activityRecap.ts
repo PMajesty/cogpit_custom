@@ -1,14 +1,13 @@
-import { createReadStream } from "node:fs"
 import { mkdtemp, readFile, rm, stat } from "node:fs/promises"
 import { tmpdir } from "node:os"
-import { join, resolve } from "node:path"
+import { join } from "node:path"
 import { checkCommandCaption } from "../../shared/commandCaption"
 import { getCodexExecCalls, isCodexExecCall } from "../../shared/session/codex-exec"
 import { getCommandText, getToolPresentation } from "../../shared/session/toolSummary"
 import { descriptorFor } from "../../shared/session/agent-descriptors"
 import { isRecord } from "../../shared/objects"
-import { isCompressedTranscript, readTranscriptStart, transcriptReadStream, uncompressedTranscriptName } from "./transcriptFile"
-import { instanceSessionId } from "../../shared/session/instances"
+import { isCompressedTranscript, scanTranscriptLines, transcriptReadStream } from "./transcriptFile"
+import { transcriptHistory as recapHistory } from "./transcriptHistory"
 import { storeForPath } from "./index"
 import { getDataRoot } from "../config"
 import { providerInstanceEnvironment } from "./instanceRuntime"
@@ -19,6 +18,8 @@ import { resolveAgentCommand } from "../lib/binaryResolver"
 import { runManagedCommand } from "../lib/managedCommand"
 
 import { DEFAULT_RECAP_MINUTES, recapPeriods, type RecapMinutes } from "../../shared/contracts/activityRecap"
+
+export { recapHistory }
 
 const READ_LIMIT = 32 * 1024 * 1024
 const LINE_LIMIT = 64 * 1024
@@ -81,42 +82,6 @@ function recordActivity(row: Record<string, unknown>, bucket: Bucket) {
   if (row.type === "tool.execution_complete" && data.success === false) bucket.errors++
 }
 
-// A paginated rollout inherits only the prefix identified by its native history_base.
-export async function recapHistory(file: string, mayRead?: (id: string) => Promise<boolean>, store = storeForPath(file)) {
-  const segments: { file: string; end?: number }[] = [{ file }]
-  if (store?.kind !== "codex" || !store.listThreadRollouts) return { segments, incomplete: false }
-  let candidates: string[] | undefined
-  const seen = new Set([resolve(file)])
-  for (;;) {
-    let limit = 64 * 1024
-    let bytes = await readTranscriptStart(file, limit)
-    while (bytes.length === limit && bytes.indexOf(10) < 0 && limit < READ_LIMIT) {
-      limit *= 4
-      bytes = await readTranscriptStart(file, Math.min(limit, READ_LIMIT))
-    }
-    const newline = bytes.indexOf(10)
-    let header: unknown
-    try { header = JSON.parse(bytes.subarray(0, newline < 0 ? bytes.length : newline).toString()) }
-    catch { return { segments, incomplete: bytes.length === READ_LIMIT && newline < 0 } }
-    if (!isRecord(header) || header.type !== "session_meta" || !isRecord(header.payload)) break
-    const base = header.payload.history_base
-    if (!base) break
-    if (!isRecord(base) || typeof header.payload.id !== "string" || typeof base.thread_id !== "string"
-      || typeof base.end_byte_offset !== "number" || !Number.isSafeInteger(base.end_byte_offset) || base.end_byte_offset < 0)
-      return { segments, incomplete: true }
-    if (!base.end_byte_offset) break
-    if (mayRead && !await mayRead(instanceSessionId(store.instanceId ?? "default", base.thread_id))) return { segments, incomplete: true }
-    candidates ??= await store.listThreadRollouts(header.payload.id)
-    const codec = descriptorFor("codex").sessionFile
-    const parents = candidates.filter(path => codec.sessionId(uncompressedTranscriptName(path)) === base.thread_id && !seen.has(resolve(path)))
-    if (parents.length !== 1) return { segments, incomplete: true }
-    file = parents[0]
-    seen.add(resolve(file))
-    segments.push({ file, end: base.end_byte_offset })
-  }
-  return { segments, incomplete: false }
-}
-
 export async function recapEvidence(file: string, now: number, minutes: RecapMinutes = DEFAULT_RECAP_MINUTES, history?: Awaited<ReturnType<typeof recapHistory>>) {
   const buckets = Array.from({ length: 12 }, (): Bucket => ({ updates: [], tools: Object.create(null), errors: 0 }))
   const duration = minutes * 60_000
@@ -141,18 +106,13 @@ export async function recapEvidence(file: string, now: number, minutes: RecapMin
     }
     if (end === 0) continue
     const start = Math.max(0, end - remaining)
-    ranges.push({ ...segment, start, end, compressed })
+    ranges.push({ file: segment.file, start, end })
     remaining -= end - start
     if (start > 0) { partial = true; break }
   }
-  for (const { file, start, end, compressed } of ranges.reverse()) {
-    // Include the preceding byte so a complete line at the budget boundary survives.
-    const from = Math.max(0, start - 1)
-    const stream = compressed ? transcriptReadStream(file) : createReadStream(file, { start: from, end: end - 1 })
-    let offset = compressed ? 0 : from
-    let skip = start > 0
-    let tail = Buffer.alloc(0)
-    function consume(line: Buffer) {
+  for (const { file, start, end } of ranges.reverse()) {
+    const complete = await scanTranscriptLines(file, start, end, LINE_LIMIT, (line, oversized) => {
+      if (oversized) return
       let row: unknown
       try { row = JSON.parse(line.toString("utf8")) } catch { return }
       if (!isRecord(row) || typeof row.timestamp !== "string") return
@@ -160,27 +120,8 @@ export async function recapEvidence(file: string, now: number, minutes: RecapMin
       if (time < cutoff) partial = false
       if (!Number.isFinite(time) || time < cutoff || time > now) return
       recordActivity(row, buckets[Math.min(11, Math.floor((time - cutoff) * buckets.length / duration))]!)
-    }
-    for await (const raw of stream) {
-      if (offset >= end) break
-      const bytes = raw as Buffer
-      const chunk = bytes.subarray(Math.max(0, from - offset), Math.max(0, end - offset))
-      offset += bytes.length
-      let pos = 0
-      while (pos < chunk.length) {
-        const nl = chunk.indexOf(10, pos)
-        const piece = chunk.subarray(pos, nl < 0 ? chunk.length : nl)
-        if (tail.length + piece.length > LINE_LIMIT) skip = true
-        if (!skip) tail = tail.length ? Buffer.concat([tail, piece]) : piece
-        if (nl < 0) break
-        if (!skip && tail.length) consume(tail)
-        tail = Buffer.alloc(0)
-        skip = false
-        pos = nl + 1
-      }
-    }
-    if (offset < end) truncated = true
-    if (!skip && tail.length) consume(tail)
+    })
+    if (!complete) truncated = true
   }
   const activity = buckets.flatMap((b, index) => b.updates.length || Object.keys(b.tools).length || b.errors
     ? [{ minutesAgo: Math.ceil((buckets.length - index) * minutes / buckets.length), ...b }] : [])

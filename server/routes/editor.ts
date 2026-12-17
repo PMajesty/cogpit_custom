@@ -159,22 +159,16 @@ interface ActionRequest {
 async function readActionRequest(
   req: Parameters<typeof readJsonBody>[0],
   res: Parameters<typeof sendJson>[0],
-): Promise<ActionRequest | null> {
+) {
+  let body: ActionRequest | null
   try {
-    const body = await readJsonBody<ActionRequest | null>(req)
+    body = await readJsonBody<ActionRequest | null>(req)
     if (body === null) throw new HttpBodyError("Invalid JSON body", 400)
-    return body
   } catch (error) {
     if (!(error instanceof HttpBodyError)) throw error
     sendJson(res, error.statusCode, { error: error.message })
     return null
   }
-}
-
-async function resolveExistingActionPath(
-  body: ActionRequest,
-  res: Parameters<typeof sendJson>[0],
-): Promise<string | null> {
   const path = await resolveActionPath(body)
   if (!path) {
     sendJson(res, 400, { error: "path or dirName required" })
@@ -183,7 +177,7 @@ async function resolveExistingActionPath(
 
   try {
     await stat(path)
-    return path
+    return { body, path }
   } catch {
     sendJson(res, 400, { error: "Path does not exist" })
     return null
@@ -206,10 +200,9 @@ export function registerEditorRoutes(use: UseFn) {
   use("/api/reveal-in-folder", async (req, res, next) => {
     if (req.method !== "POST") return next()
 
-    const body = await readActionRequest(req, res)
-    if (!body) return
-    const path = await resolveExistingActionPath(body, res)
-    if (!path) return
+    const action = await readActionRequest(req, res)
+    if (!action) return
+    const { path } = action
 
     const os = platform()
     try {
@@ -232,10 +225,9 @@ export function registerEditorRoutes(use: UseFn) {
   use("/api/open-terminal", async (req, res, next) => {
     if (req.method !== "POST") return next()
 
-    const body = await readActionRequest(req, res)
-    if (!body) return
-    const path = await resolveExistingActionPath(body, res)
-    if (!path) return
+    const action = await readActionRequest(req, res)
+    if (!action) return
+    const { body, path } = action
 
     // Optional command to run in the terminal (e.g. "claude /mcp")
     // Sanitize: only allow alphanumeric, spaces, slashes, hyphens, dots, underscores, colons
@@ -279,10 +271,9 @@ end tell`
   use("/api/open-in-editor", async (req, res, next) => {
     if (req.method !== "POST") return next()
 
-    const body = await readActionRequest(req, res)
-    if (!body) return
-    const path = await resolveExistingActionPath(body, res)
-    if (!path) return
+    const action = await readActionRequest(req, res)
+    if (!action) return
+    const { body, path } = action
 
     const mode = body.mode ?? "file"
     const line = Number.isInteger(body.line) && Number(body.line) > 0 ? Number(body.line) : undefined

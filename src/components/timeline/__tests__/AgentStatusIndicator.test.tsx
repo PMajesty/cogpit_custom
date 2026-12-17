@@ -5,9 +5,14 @@ import type { SessionControls } from "@/contexts/SessionContext"
 import { StreamingOverlayProvider } from "@/contexts/StreamingOverlayContext"
 import { EMPTY_OVERLAY } from "@/lib/streamingOverlay"
 import { AgentStatusIndicator, LiveElapsed } from "../AgentStatusIndicator"
+import { compactThread } from "@/lib/agents/compactThread"
+import { permissionsForAccess } from "@/lib/sessionAccessPermissions"
+import { instanceSessionId } from "../../../../shared/session/instances"
 import { registerSignInRunner } from "@/lib/agents/signIn"
 import { computeSessionDigest, type SessionDigest, type SessionView } from "../../../../shared/session/sessionDigest"
 import type { RawRecord } from "../../../../shared/session/types"
+
+vi.mock("@/lib/agents/compactThread", () => ({ compactThread: vi.fn() }))
 
 interface MockSession {
   digest: SessionDigest
@@ -80,7 +85,9 @@ function indicatorWithContext({
   pendingInteraction = null,
   agentProgress,
   dirName,
+  canInteract = false,
 }: {
+  canInteract?: boolean
   session?: MockSession
   isLive?: boolean
   isCompacting?: boolean
@@ -90,6 +97,7 @@ function indicatorWithContext({
   dirName?: string
 } = {}) {
   const controls = {
+    permissions: permissionsForAccess(canInteract ? "interact" : "view"),
     sessionSource: dirName ? { dirName, fileName: "s.jsonl", watchOffset: 0, loadId: 1 } : null,
     isLive,
     sseState: "connected",
@@ -278,6 +286,22 @@ describe("AgentStatusIndicator failed turns", () => {
   const apiError = (error: string, status: number, text: string) => ({
     type: "assistant", error, isApiErrorMessage: true, apiErrorStatus: status,
     message: { model: "<synthetic>", stop_reason: "stop_sequence", content: [{ type: "text", text }] },
+  })
+
+  it.each(["work", "other"])("offers compaction in the correct account %s", async (account) => {
+    const sessionId = instanceSessionId(account, "same-thread")
+    const session = { ...failedWith(apiError("other", 400, "stream disconnected before completion: Request body size 16.96 MB exceeds the 16 MB limit.")), sessionId }
+    const dirName = `instance__${account}__codex__L3RtcA`
+    const view = render(indicatorWithContext({ session, dirName }))
+    expect(screen.getByText(/upload limit/)).toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Compact context now" })).toBeNull()
+    view.rerender(indicatorWithContext({ session, dirName, canInteract: true }))
+    vi.mocked(compactThread).mockRejectedValueOnce(new Error("Busy"))
+    fireEvent.click(screen.getByRole("button", { name: "Compact context now" }))
+    expect(await screen.findByRole("alert")).toHaveTextContent("Busy")
+    fireEvent.click(screen.getByRole("button", { name: "Compact context now" }))
+    expect(await screen.findByRole("button", { name: "Compaction requested" })).toBeDisabled()
+    expect(compactThread).toHaveBeenLastCalledWith(sessionId)
   })
 
   it("asks to sign in instead of thinking forever, even on a session opened later", () => {

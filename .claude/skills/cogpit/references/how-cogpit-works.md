@@ -9,21 +9,18 @@
   that was mid-turn.
 - **Apps.** The desktop app, a browser tab (`npx cogpit`) and a phone all show
   the same server, and the user may be on any of them.
-- **Agents.** Claude Code, Codex and GitHub Copilot CLI, each with the user's
-  own login. Transcripts stay where each CLI writes them (`~/.claude/projects`,
-  `~/.codex/sessions`, `~/.copilot/session-state`); Cogpit reads them in place.
-  When one is missing or signed out, point the user at Settings → Agents or
-  ⌘K → "Check agent setup", which show each CLI's state and the command that
-  fixes it. `GET /api/agent-check` returns the same as JSON, read from local
-  state without calling a model.
+- **Agents.** Cogpit reads native history where the CLIs store it. Settings →
+  Agents, Ctrl+K → Check agent setup and `GET /api/agent-check` show local
+  installation and login status without calling a model.
 - **Accounts.** In Settings → Model connections, add a named profile and sign in
-  through the agent's CLI. Each profile keeps its own login, settings and
-  history. Model connections checks each named CLI login. New chats choose one
-  connection separately from the model; choosing it does not change another
-  chat or a project default. Set project defaults explicitly in the picker.
-  The usage meter reports the open connection or says why it has no data.
-  Transfer task previews what a new connection receives without copying the
-  native transcript; Invite to review sends a frozen diff, with results in Crew.
+  through the agent's CLI. Choose a connection beside the model. Switching
+  between native Codex accounts immediately reopens the same idle thread.
+  Both profiles share its transcript, including attachments and tool output.
+  Logins and permissions stay separate. For other providers, the next message
+  carries recent text into a new session in the same folder. Previous chat
+  opens the original. New chats reuse the last connection selected in a new
+  chat unless the folder has a project default. Each connection remembers
+  its model and each model remembers its reasoning level on this device.
 - **Devices.** One Cogpit can switch between other machines that run Cogpit,
   from the device menu, ⌃⌘1–9 (Ctrl+Alt+1–9) or a two-finger sideways swipe. Machines already
   opened stay loaded, so switching back finds them as they were. Each session
@@ -33,38 +30,32 @@
 
 ## What the user sees
 
-With `COGPIT_CODEX_SIDEBAR=1`, the local custom build uses native Codex
-projects/pins, muted sent bubbles and labeled cross-chat deliveries.
-Projects → Add project opens a folder picker and saves the chosen folder in the
-sidebar without starting a chat. The picker can also create a new folder.
-Crew workers appear under the chat that started them. The Crew panel names its
-lead chat, and each worker has a Reports to link to its parent, including when
-filters hide that parent. Agent status summary is an agent-maintained snapshot
-of a crew's work; it names its owner and update time and does not control execution.
-Managed chats on every account support automatic model handoff with
-independent settings and restoration; switching a worker does not switch its parent.
-A first handoff asks the temporary model to finish the current segment and checks.
-A repeat within five minutes of the last confirmed handoff in that chat asks it
-to finish and verify the whole current subtask, using commentary for intermediate
-progress. The repeat window survives ordinary turns and receipt recovery, expires
-after five minutes without a confirmed handoff, and does not change model restoration.
-Restore only reverts captured file changes; edits inside dynamic scripts may
-remain. Paths and errors wrap or scroll within the restore confirmation.
-The Curious button in the chat composer toggles an ongoing exploration preference for that chat. It works alongside a Goal and does not start a turn.
-Automatic goal-continuation prompts are hidden; goal changes appear as expandable
-session events without internal tags. Compaction has a persistent composer
-indicator, and supported context-window overrides have their own picker.
-Work after a reader's mid-turn follow-up starts expanded, and the reader can
-collapse each section independently. The agent's written updates, answers, and pending questions
-stay visible. In a written answer, Enter submits and Shift+Enter adds a line.
-Native screenshot
-attachments, including images sent during a running turn, use lazy previews
-and open their originals on click.
-Cogpit sends a "Ready for your input" notification after a final reply when the
-chat is ready for you. Agent-to-agent turns and automatic continuations stay
-quiet. Questions and approvals still notify you. See `CUSTOMIZATIONS.md` in the
-source checkout for the local setup and its limits.
+In the local Windows build, `COGPIT_CODEX_SIDEBAR=1` enables native projects
+and pins. Projects → Add project saves a folder without starting a chat.
+See `CUSTOMIZATIONS.md` in the source checkout for setup and recovery.
 
+- The compass sets Curiosity per chat. All levels consider what the user
+  might find useful. Curious follows clues, Deep revisits the problem and
+  tests alternatives, and Max explores unexpected directions. Off restores
+  ordinary guidance. Changes work alongside a Goal and do not start a turn.
+- Goal changes appear as events. Automatic continuations stay hidden.
+  Context shows window overrides and compaction progress.
+- The sidebar groups workers under their lead. Crew → Reports to opens the
+  parent even across filters. A status summary reports progress only.
+  [Temporary handoff](sessions.md#temporary-model-handoff) is per chat.
+- In a Codex chat, the speed picker sets Subagent speed separately from the
+  main response. Inherit uses the parent speed. Standard, Fast and Ultrafast
+  depend on the model. The home composer remembers the choice per model and
+  account. A chat override applies to new subagents from the next turn.
+  The speed preference only applies when delegation is already requested.
+- Agents in the chat header lists subagents in the loaded conversation.
+  Expand a subagent in the timeline for its task, status and requested speed.
+  Recent activity shows messages, tool activity and any provider-supplied
+  reasoning summaries. Open chat shows the transcript. Main returns to the parent.
+- Users can expand or collapse work, see answers and pending questions,
+  and open original attachments from previews. Enter submits a written
+  answer and Shift+Enter inserts a line break.
+- Restore reverts captured edits. Changes inside dynamic scripts may remain.
 - Your replies render as Markdown. Your tool calls, command output and diffs
   appear in the timeline under each turn, so a reply does not need to repeat
   them.
@@ -73,9 +64,9 @@ source checkout for the local setup and its limits.
   [`cogpit-view` block](views.md) runs as a live page. Enabled Cogpit plugins can
   add their own fenced blocks; their instructions appear in your context while
   they are installed.
-- Finishing a turn, or asking through your CLI's own question and approval
-  tools, notifies the user, and pushes to their phone when they set that up.
-  Those questions appear above the composer until answered.
+- Final replies, questions and approvals notify the user. Background
+  continuations and agent-to-agent turns stay quiet. Requests appear above
+  the composer until answered.
 - The user can send messages while you work. Depending on the agent, a message
   joins your running turn or waits for it to end.
 - The Library panel keeps what your replies share, per session, project or
@@ -90,14 +81,13 @@ source checkout for the local setup and its limits.
   integrations such as GitHub pull requests, ClickUp, Vercel and Cloudflare.
   Select terminal text and use Copy selection, Ctrl+C on Windows or Linux,
   or Cmd+C on macOS. Ctrl+C still interrupts a process when no text is selected.
-- On desktop, the **+** button in the project sidebar opens a general chat. Its arrow opens folder and recent-chat choices. Type in **Search chats** to filter the sidebar. Project folders can be collapsed or expanded together.
-- The desktop rail labels the workspace panels. Dragging its divider remembers the split. Hiding Files in the same project keeps the open editor and its unsaved text. In Files, Enter in a filter opens the first matching file, and Escape clears the filter. Settings opens directly from the rail or Ctrl+, on Windows and remembers the last section. Model connections lists the profiles on this machine.
-- Search in the sidebar and in a
-  project’s dashboard filters session names immediately.
-  With at least two characters, **In conversations** also finds stored conversation
-  text. Select a snippet to open its turn; archived text opens read-only. Meaning
-  matches have a small marker. Without embeddings, keyword matches still work.
-  Older devices may show only the session list.
+- Desktop **+** opens a general chat. Its arrow offers folders and recent
+  chats. Search filters names immediately. **In conversations** searches
+  stored text from two characters, with semantic matches when available.
+  Archived chats open read-only.
+- The desktop rail opens Settings (Ctrl+, on Windows). Drag the divider to
+  resize panels. Files retains unsaved edits within the same project.
+  Enter opens the first filter result and Escape clears the filter.
 - Sessions you start with `cogpit-session` are linked to yours and appear as
   your crew.
 

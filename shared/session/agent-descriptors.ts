@@ -29,8 +29,6 @@ export const NATIVE_NAVIGATION_ENV = "COGPIT_CODEX_SIDEBAR"
  */
 export interface AgentCapabilities {
   readonly nativeAccountSwitch?: true
-  /** The plan permission mode enforces a read-only shell sandbox. */
-  readonly readOnlyReview?: true
   readonly modelHandoff?: boolean
   /** Launch a session in a worktree managed by its CLI. */
   readonly worktrees: boolean
@@ -973,7 +971,6 @@ const codex: AgentDescriptor = {
     skillMentions: true,
     sharing: true,
     nativeAccountSwitch: true,
-    readOnlyReview: true,
     goals: "thread-api",
     undo: true,
     redo: true,

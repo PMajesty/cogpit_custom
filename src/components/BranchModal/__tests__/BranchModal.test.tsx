@@ -40,6 +40,20 @@ vi.mock("../TurnCards", () => ({
 import { BranchModal } from "../index"
 
 describe("BranchModal", () => {
+  it("describes a full restore without referring to a turn zero", () => {
+    const { getByText } = render(
+      <BranchModal
+        branches={[]}
+        branchPointTurnIndex={-1}
+        currentTurns={[]}
+        onClose={vi.fn()}
+        onRedoToTurn={vi.fn()}
+        onRedoEntireBranch={vi.fn()}
+      />,
+    )
+    expect(getByText("Branches from the start")).toBeTruthy()
+  })
+
   it("stays mounted while closed and reports when its exit finishes", () => {
     const onClose = vi.fn()
     const onCloseComplete = vi.fn()

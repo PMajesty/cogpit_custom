@@ -30,11 +30,11 @@ Use HTTPS for remote hosts. Browser-recognized trustworthy loopback origins such
 
 ## Executed checks and platform limits
 
-| Environment actually exercised | Evidence |
+| Tested environment | Checks |
 | --- | --- |
-| Chrome for Testing 145.0.7632.6 on macOS | [Generated ClickUp package and trusted setup QA](../artifacts/runtime-plugins/clickup-runtime-qa.md) |
-| Playwright WebKit 26.6, cached build 2359 on macOS | [Installed signed sample and browser API checks](../artifacts/runtime-plugins/webkit-runtime.md) |
-| Electron 41.10.4, Chromium 146.0.7680.216, Node 24.18.0 on macOS | [Actual preload and frame navigation isolation](../artifacts/runtime-plugins/electron-navigation.md) |
+| Chrome for Testing 145.0.7632.6 on macOS | Generated ClickUp package and trusted setup QA |
+| Playwright WebKit 26.6, cached build 2359 on macOS | Installed signed sample and browser API checks |
+| Electron 41.10.4, Chromium 146.0.7680.216, Node 24.18.0 on macOS | Actual preload and frame navigation isolation |
 | Browser gate/client/store focused tests on macOS | 92 tests passed, including missing APIs, insecure context, StrictMode, session descriptor requests, process ownership, and crash recovery |
 
 These current-engine probes do not establish QA coverage for Chrome 116, Firefox 128, Safari 17.4, or physical iOS devices. There was no Windows host available for this local slice.

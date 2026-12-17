@@ -216,7 +216,7 @@ const subagentCache = new Map<string, SubAgentMessage[]>()
  * fired at a guaranteed 403, and `unavailable` reports it so the caller can say
  * so instead of expanding to nothing.
  */
-export function useSubagentContent(messages: SubAgentMessage[], enabled: boolean): {
+export function useSubagentContent(messages: SubAgentMessage[], enabled: boolean, parentSessionId?: string | null): {
   enrichedMessages: SubAgentMessage[]
   isLoading: boolean
   unavailable: boolean
@@ -241,7 +241,8 @@ export function useSubagentContent(messages: SubAgentMessage[], enabled: boolean
   )
 
   const dirName = sessionSource?.dirName
-  const sessionId = session?.sessionId
+  // The account is already part of dirName. Its subagent folder uses the native parent ID.
+  const sessionId = parentSessionId ?? session?.sessionId
 
   const sharedSession = isSharedPath(window.location.pathname)
 

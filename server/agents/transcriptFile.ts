@@ -143,6 +143,56 @@ export async function readTranscriptStart(filePath: string, byteLimit: number): 
   return Buffer.concat(chunks).subarray(0, byteLimit)
 }
 
+/** Whole JSONL records in [start, end), measured in uncompressed bytes.
+ * Skip a partial first record. Oversized records keep only their header so
+ * callers can still recognise a boundary without buffering large tool output. */
+export async function scanTranscriptLines(
+  file: string, start: number, end: number, limit: number,
+  consume: (line: Buffer, oversized: boolean) => void,
+): Promise<boolean> {
+  if (end <= start) return true
+  const compressed = isCompressedTranscript(file)
+  const from = Math.max(0, start - 1)
+  const stream = compressed ? transcriptReadStream(file)
+    : createReadStream(file, { start: from, end: end - 1, highWaterMark: 256 * 1024 })
+  let offset = compressed ? 0 : from
+  let partial = start > 0
+  let oversized = false
+  let parts: Buffer[] = []
+  let length = 0
+
+  function finish() {
+    if (!partial && parts.length) consume(parts.length === 1 ? parts[0] : Buffer.concat(parts), oversized)
+    partial = oversized = false
+    parts = []
+    length = 0
+  }
+  for await (const raw of stream) {
+    const bytes = raw as Buffer
+    const chunk = bytes.subarray(Math.max(0, from - offset), Math.max(0, end - offset))
+    offset += bytes.length
+    let pos = 0
+    while (pos < chunk.length) {
+      const nl = chunk.indexOf(10, pos)
+      const piece = chunk.subarray(pos, nl < 0 ? chunk.length : nl)
+      if (!partial && !oversized && piece.length) {
+        parts.push(piece)
+        length += piece.length
+        if (length > limit) {
+          oversized = true
+          parts = [parts[0].subarray(0, 2048)]
+        }
+      }
+      if (nl < 0) break
+      finish()
+      pos = nl + 1
+    }
+    if (offset >= end) break
+  }
+  finish()
+  return offset >= end || end === Infinity
+}
+
 /** The transcript's content as a stream, for readers that never hold it whole. */
 export function transcriptReadStream(filePath: string): Readable {
   const source = createReadStream(filePath)

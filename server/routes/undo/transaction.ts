@@ -9,7 +9,9 @@ import {
   UndoOperationError,
 } from "./fileOperations"
 import { enqueueUndoMutation } from "./mutationQueue"
-import { resolveUndoSessionPath, resolveUndoStatePath } from "./paths"
+import { resolveUndoSession, resolveUndoStatePath } from "./paths"
+import { runtimeFor } from "../../agents/runtimes"
+import { AgentRuntimeError } from "../../agents/runtimeTypes"
 import { isCompressedTranscript, readTranscriptText, uncompressedTranscriptName } from "../../agents/transcriptFile"
 import { UNDO_TRANSACTION_MAX_BYTES, UNDO_TRANSACTION_PATH, type UndoSessionMutation } from "../../../shared/contracts/undo"
 
@@ -59,9 +61,26 @@ async function removeIfPresent(filePath: string): Promise<void> {
   }
 }
 
-async function restoreSnapshot(filePath: string, snapshot: FileSnapshot): Promise<void> {
-  if (snapshot.existed) await writeOwnerOnlyText(filePath, snapshot.content)
-  else await removeIfPresent(filePath)
+// A native writer can disappear from the loaded list just before Windows
+// releases its handle. Never truncate in place or overwrite a concurrent edit.
+async function replaceSnapshot<T>(filePath: string, expected: FileSnapshot, write: () => Promise<T>): Promise<T> {
+  const delays = [50, 150, 400]
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await write()
+    } catch (error) {
+      const failure = error as NodeJS.ErrnoException
+      if (failure?.syscall !== "rename" || !["EPERM", "EACCES", "EBUSY"].includes(failure.code ?? "")) throw error
+      if (attempt >= delays.length) {
+        throw new UndoOperationError(409, "Cannot replace the session file. Close other programs using it, check write access and retry.")
+      }
+      await new Promise(resolve => setTimeout(resolve, delays[attempt]))
+      const current = await readSnapshot(filePath)
+      if (current.existed !== expected.existed || current.content !== expected.content) {
+        throw new UndoOperationError(409, "Session changed while restoring history. Reload and retry.")
+      }
+    }
+  }
 }
 
 /** The transcript as it stands: its plain file, else the compressed one beside it. */
@@ -145,10 +164,23 @@ function applySessionMutation(content: string, mutation: UndoSessionMutation): s
   return nextLines.length > 0 ? `${nextLines.join("\n")}\n` : ""
 }
 
-async function executeTransaction(request: UndoTransactionRequest): Promise<number> {
-  const resolvedPath = await resolveUndoSessionPath(request.session.dirName, request.session.fileName)
+async function executeTransaction(request: UndoTransactionRequest): Promise<{ applied: number; historyReleased?: boolean }> {
+  const target = await resolveUndoSession(request.session.dirName, request.session.fileName)
   const statePath = resolveUndoStatePath(request.state.sessionId)
-  if (!resolvedPath || !statePath) throw new UndoOperationError(403, "Access denied")
+  if (!target || !statePath) throw new UndoOperationError(403, "Access denied")
+  const { filePath, store } = target
+  const runtime = runtimeFor(store.kind, store.instanceId)
+  const edit = () => commitTransaction(request, filePath, statePath)
+  if (!runtime.withHistoryEdit) return { applied: await edit() }
+
+  // Use the owning store's scoped identity, including continuation segments
+  // whose filename ends in a different UUID. Never detach a client-supplied id.
+  const id = (await store.readIdentity(filePath))?.sessionId || store.descriptor.sessionFile.sessionId(filePath)
+  if (!id || id !== request.state.sessionId) throw new UndoOperationError(409, "Session does not match the selected transcript")
+  return { applied: await runtime.withHistoryEdit(id, edit), historyReleased: true }
+}
+
+async function commitTransaction(request: UndoTransactionRequest, resolvedPath: string, statePath: string): Promise<number> {
   // A compressed transcript is rewritten as the plain file beside it, which
   // the CLI reads in preference to the compressed one.
   const compressedPath = isCompressedTranscript(resolvedPath) ? resolvedPath : null
@@ -180,6 +212,10 @@ async function executeTransaction(request: UndoTransactionRequest): Promise<numb
   }
   await mkdir(dirs.UNDO_DIR, { recursive: true })
 
+  // Only successful atomic replacements need compensation. A native
+  // checkpoint may itself append to the transcript before the replacement.
+  let sessionWritten = false
+  let stateContent: string | undefined
   try {
     // Files first, in both arms. A cold session is rewound by resuming its
     // transcript, and the checkpoint is only found while the target message is
@@ -194,8 +230,9 @@ async function executeTransaction(request: UndoTransactionRequest): Promise<numb
     } else {
       await commitFileOperations(batch)
     }
-    await writeOwnerOnlyText(sessionPath, nextSessionContent)
-    await writeOwnerOnlyJson(statePath, request.state)
+    await replaceSnapshot(sessionPath, sessionSnapshot, () => writeOwnerOnlyText(sessionPath, nextSessionContent))
+    sessionWritten = true
+    stateContent = await replaceSnapshot(statePath, stateSnapshot, () => writeOwnerOnlyJson(statePath, request.state))
     if (compressedPath) await removeIfPresent(compressedPath)
     return useCheckpoint ? 0 : batch.operationCount
   } catch (error) {
@@ -203,16 +240,17 @@ async function executeTransaction(request: UndoTransactionRequest): Promise<numb
     // a native rewind can change part of the project before failing, and the
     // batch's captured originals are what restore those paths.
     const rollbackErrors: string[] = []
-    for (const [filePath, snapshot] of [
-      [sessionPath, sessionSnapshot],
-      [statePath, stateSnapshot],
-    ] as const) {
+    async function restore(filePath: string, before: FileSnapshot, content: string) {
       try {
-        await restoreSnapshot(filePath, snapshot)
+        if (before.existed) {
+          await replaceSnapshot(filePath, { existed: true, content }, () => writeOwnerOnlyText(filePath, before.content))
+        } else await removeIfPresent(filePath)
       } catch (rollbackError) {
         rollbackErrors.push(`${filePath}: ${rollbackError instanceof Error ? rollbackError.message : String(rollbackError)}`)
       }
     }
+    if (sessionWritten || request.checkpoint) await restore(sessionPath, sessionSnapshot, nextSessionContent)
+    if (stateContent !== undefined) await restore(statePath, stateSnapshot, stateContent)
     rollbackErrors.push(...await rollbackFileOperations(batch))
     const suffix = rollbackErrors.length > 0
       ? `; rollback incomplete: ${rollbackErrors.join("; ")}`
@@ -234,10 +272,10 @@ export function registerUndoTransactionRoute(use: UseFn): void {
           : error
       }
       const request = parseTransaction(body)
-      const applied = await enqueueUndoMutation(() => executeTransaction(request))
-      sendJson(res, 200, { success: true, applied })
+      const result = await enqueueUndoMutation(() => executeTransaction(request))
+      sendJson(res, 200, { success: true, ...result })
     } catch (error) {
-      const status = error instanceof UndoOperationError ? error.status : 500
+      const status = error instanceof UndoOperationError || error instanceof AgentRuntimeError ? error.status : 500
       sendJson(res, status, { error: error instanceof Error ? error.message : String(error) })
     }
   })

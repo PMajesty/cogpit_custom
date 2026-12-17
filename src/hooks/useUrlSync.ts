@@ -216,7 +216,10 @@ export function useUrlSync({
 
     const newPath = stateToPath(state)
     if (newPath !== lastPushedRef.current) {
-      window.history.pushState(null, "", newPath)
+      const previous = state.sessionSource?.replaces
+      if (previous && sessionPath(previous.dirName, previous.fileName) === lastPushedRef.current) {
+        window.history.replaceState(null, "", newPath)
+      } else window.history.pushState(null, "", newPath)
       lastPushedRef.current = newPath
       saveLastPath(getActiveDeviceId(), newPath)
     }

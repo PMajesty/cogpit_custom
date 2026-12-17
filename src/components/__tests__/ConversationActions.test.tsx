@@ -1,169 +1,168 @@
-import { startTransition, useState, type ComponentProps } from "react"
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { beforeEach, describe, expect, it, vi } from "vitest"
+import { act, fireEvent, render, renderHook, screen } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
+import { AgentAccountPicker } from "../AgentAccountPicker"
 import { ConversationActions } from "../ConversationActions"
+import { useConnectionSwitch } from "@/hooks/useConnectionSwitch"
 import type { ConversationState } from "@/lib/conversationState"
 
-const animationsDescriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "getAnimations")
-const mocks = vi.hoisted(() => ({ events: [] as string[], navigationPopups: [] as boolean[], fetch: vi.fn(), navigate: vi.fn(), state: null as ConversationState | null }))
-vi.mock("@/lib/auth", () => ({ authFetch: mocks.fetch }))
+const mocks = vi.hoisted(() => ({ send: vi.fn(), navigate: vi.fn(), state: null as ConversationState | null }))
 vi.mock("@/lib/conversationState", () => {
-  const state: ConversationState = {
-    conversation: { id: "conversation", revision: 1, createdAt: 1, updatedAt: 1, binding: { hostId: "local", agent: "acp", instanceId: "account", sessionId: "source", cwd: "/workspace", filePath: "/workspace/source.jsonl", nativeSessionId: "native" } },
-    commands: [], freshness: "current",
-  }
-  mocks.state = state
   const owner = { subscribe: () => () => {}, snapshot: () => mocks.state! }
-  return { conversationStateFor: () => owner }
+  return { conversationStateFor: () => owner, postConversationTransition: mocks.send }
 })
-vi.mock("@/components/ui/dialog", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/components/ui/dialog")>()
-  return { ...actual, Dialog: (props: ComponentProps<typeof actual.Dialog>) => <actual.Dialog {...props} onOpenChangeComplete={(open) => {
-    mocks.events.push(open ? "opened" : "closed")
-    props.onOpenChangeComplete?.(open)
-  }} /> }
-})
-
-function HandoffActions(props: Omit<ComponentProps<typeof ConversationActions>, "open" | "onOpenChange">) {
-  const [open, setOpen] = useState(false)
-  return <><button onClick={() => setOpen(true)}>Open provider handoff</button><ConversationActions {...props} open={open} onOpenChange={setOpen} /></>
-}
+vi.mock("@/lib/agents/providerAccounts", async actual => ({
+  ...await actual<typeof import("@/lib/agents/providerAccounts")>(),
+  useProviderAccounts: () => ({ listing: { instances: [
+    { agent: "codex", id: "personal", label: "Personal" },
+    { agent: "codex", id: "second", label: "Second" },
+    { agent: "codex", id: "work", label: "API", provider: "qcode" },
+  ] } }),
+}))
+vi.mock("@/hooks/useModelCapabilities", () => ({
+  useModelCapabilities: () => ({ imageInput: true, normalizeEffort: (effort: string) => effort }),
+}))
 
 beforeEach(() => {
-  localStorage.clear()
-  mocks.events.length = 0
-  mocks.navigationPopups.length = 0
+  mocks.send.mockReset()
   mocks.navigate.mockReset()
-  mocks.state!.pendingTransition = null
-  mocks.fetch.mockReset().mockImplementation(async (url: string) => ({ ok: true, json: async () => url === "/api/provider-instances" ? { instances: [] } : { dirName: "target", fileName: "target.jsonl" } }))
+  mocks.state = {
+    conversation: { id: "conversation", revision: 3, createdAt: 1, updatedAt: 1, binding: { hostId: "local", agent: "codex", instanceId: "default", sessionId: "source" } },
+    commands: [], freshness: "current",
+  }
 })
 
-afterEach(() => {
-  if (animationsDescriptor) Object.defineProperty(HTMLElement.prototype, "getAnimations", animationsDescriptor)
-  else Reflect.deleteProperty(HTMLElement.prototype, "getAnimations")
-})
-
-async function preparePackage() {
-  const input = await screen.findByRole("textbox", { name: "Package to send" })
-  fireEvent.change(input, { target: { value: "Goal: add a test. Next: run the suite." } })
-  return screen.findByRole("button", { name: /^Transfer to / })
+function setup() {
+  const hook = renderHook((id: string) => useConnectionSwitch(id, "codex", "default", mocks.navigate, mocks.navigate), { initialProps: "source" })
+  act(() => hook.result.current.select("codex", "work", "QCode"))
+  return hook
 }
 
-describe("conversation handoff navigation", () => {
-  it("preselects the account from the meter and waits for confirmation to start", async () => {
-    const originalFetch = mocks.fetch.getMockImplementation()!
-    mocks.fetch.mockImplementation((url: string, init?: RequestInit) => url === "/api/provider-instances"
-      ? Promise.resolve(Response.json({ instances: [{ id: "work", agent: "codex", label: "Work" }] }))
-      : originalFetch(url, init))
-    render(<HandoffActions sessionId="source" initialTarget="work" onOpen={mocks.navigate} />)
-    fireEvent.click(screen.getByRole("button", { name: "Open provider handoff" }))
-    await waitFor(() => expect(screen.getByRole("combobox", { name: "Destination connection" })).toHaveTextContent("Work"))
-    expect(mocks.fetch.mock.calls.some(([url]) => url === "/api/conversation-transition")).toBe(false)
-    expect(localStorage.getItem("cogpit-preferred-agent-account:codex")).toBeNull()
-    fireEvent.click(await preparePackage())
-    await waitFor(() => expect(mocks.navigate).toHaveBeenCalledOnce())
-    const request = mocks.fetch.mock.calls.find(([url]) => url === "/api/conversation-transition")
-    expect(JSON.parse(String(request?.[1]?.body))).toMatchObject({ agent: "codex", instanceId: "work", mode: "handoff", message: "Goal: add a test. Next: run the suite." })
-    expect(localStorage.getItem("cogpit-preferred-agent-account:codex")).toBeNull()
+describe("switching from the composer", () => {
+  it.each(["default", "personal"])("immediately reopens the same thread from %s without a prompt", async source => {
+    const { result } = renderHook(() => useConnectionSwitch("source", "codex", source, mocks.navigate, mocks.navigate))
+    mocks.send.mockResolvedValue({ sessionId: "destination", dirName: "project", fileName: "same.jsonl" })
+    const user = userEvent.setup()
+    render(<AgentAccountPicker kind="codex" instanceId={source} isNewSession={false}
+      picker={{ ...result.current.picker, open: true }} onChange={result.current.select} />)
+    await user.click(await screen.findByRole("radio", { name: /Second/ }))
+    expect(mocks.send).toHaveBeenCalledExactlyOnceWith({
+      sessionId: "source", mode: "switch-account", expectedRevision: 3, agent: "codex", instanceId: "second", commandId: expect.any(String),
+    })
+    expect(mocks.navigate).toHaveBeenCalledWith("project", "same.jsonl", "destination")
+    expect(result.current.target).toBeNull()
   })
 
-  it("keeps the previous preference when a handoff fails", async () => {
-    localStorage.setItem("cogpit-preferred-agent-account:codex", "work")
-    const originalFetch = mocks.fetch.getMockImplementation()!
-    mocks.fetch.mockImplementation((url: string, init?: RequestInit) => url === "/api/conversation-transition"
-      ? Promise.resolve(Response.json({ error: "Could not switch" }, { status: 409 }))
-      : originalFetch(url, init))
-    render(<HandoffActions sessionId="source" initialTarget="codex" onOpen={mocks.navigate} />)
-    fireEvent.click(screen.getByRole("button", { name: "Open provider handoff" }))
-    fireEvent.click(await preparePackage())
-    expect(await screen.findByText("Could not switch")).toBeInTheDocument()
-    expect(localStorage.getItem("cogpit-preferred-agent-account:codex")).toBe("work")
+  it("keeps configured API connections on the explicit text continuation path", async () => {
+    const { result } = renderHook(() => useConnectionSwitch("source", "codex", "personal", mocks.navigate, mocks.navigate))
+    render(<AgentAccountPicker kind="codex" instanceId="personal" isNewSession={false}
+      picker={{ ...result.current.picker, open: true }} onChange={result.current.select} />)
+    await userEvent.setup().click(await screen.findByRole("radio", { name: /QCode/ }))
+    expect(mocks.send).not.toHaveBeenCalled()
+    expect(result.current.target?.instanceId).toBe("work")
   })
 
-  it.each([false, true])("finishes closing the dialog before navigating and replacing its session (browser animations: %s)", async (browserAnimations) => {
-    if (browserAnimations) {
-      Object.defineProperty(HTMLElement.prototype, "getAnimations", { configurable: true, value: () => [] })
-    }
-    function Host() {
-      const [sessionId, setSessionId] = useState("source")
-      return <HandoffActions key={sessionId} sessionId={sessionId} initialTarget="codex" onOpen={async (dirName, fileName) => {
-        mocks.events.push("navigate")
-        mocks.navigationPopups.push(Boolean(document.querySelector('[data-slot="dialog-content"]')))
-        mocks.navigate(dirName, fileName)
-        await Promise.resolve()
-        startTransition(() => setSessionId("target"))
-      }} />
-    }
-    render(<Host />)
-    expect(mocks.fetch).not.toHaveBeenCalled()
-    fireEvent.click(screen.getByRole("button", { name: "Open provider handoff" }))
-    mocks.events.length = 0
-    fireEvent.click(await preparePackage())
-    await waitFor(() => expect(mocks.navigate).toHaveBeenCalledOnce())
-    expect(mocks.events.indexOf("closed")).toBeLessThan(mocks.events.indexOf("navigate"))
-    expect(mocks.navigate).toHaveBeenCalledWith("target", "target.jsonl")
-    expect(mocks.navigationPopups).toEqual([false])
-    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument())
-    expect(screen.getAllByRole("button", { name: "Open provider handoff" })).toHaveLength(1)
-  })
-
-  it("does not navigate or create a session when the user closes the dialog", async () => {
-    render(<HandoffActions sessionId="source" initialTarget="codex" onOpen={mocks.navigate} />)
-    fireEvent.click(screen.getByRole("button", { name: "Open provider handoff" }))
-    fireEvent.click(await screen.findByRole("button", { name: "Close" }))
-    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument())
-    expect(mocks.navigate).not.toHaveBeenCalled()
-    expect(mocks.fetch.mock.calls.some(([url]) => url === "/api/conversation-transition")).toBe(false)
-  })
-
-  it("navigates once if the dialog closes before the handoff response arrives", async () => {
-    const originalFetch = mocks.fetch.getMockImplementation()!
-    let completeRequest!: () => void
-    mocks.fetch.mockImplementation((url: string) => url === "/api/conversation-transition" ? new Promise((resolve) => {
-      completeRequest = () => resolve({ ok: true, json: async () => ({ dirName: "target", fileName: "target.jsonl" }) })
-    }) : originalFetch(url))
-    render(<HandoffActions sessionId="source" initialTarget="codex" onOpen={mocks.navigate} />)
-    fireEvent.click(screen.getByRole("button", { name: "Open provider handoff" }))
-    fireEvent.click(await preparePackage())
-    await waitFor(() => expect(completeRequest).toBeTypeOf("function"))
-    fireEvent.click(screen.getByRole("button", { name: "Close" }))
-    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument())
-    completeRequest()
-    await waitFor(() => expect(mocks.navigate).toHaveBeenCalledOnce())
-    expect(mocks.navigate).toHaveBeenCalledWith("target", "target.jsonl")
-  })
-
-  it.each([false, true])("does not navigate from an old owner after switching sessions (replace: %s)", async (replace) => {
-    const originalFetch = mocks.fetch.getMockImplementation()!
-    let completeRequest!: () => void
-    mocks.fetch.mockImplementation((url: string) => url === "/api/conversation-transition" ? new Promise((resolve) => {
-      completeRequest = () => resolve({ ok: true, json: async () => ({ dirName: "target", fileName: "target.jsonl" }) })
-    }) : originalFetch(url))
-    const { rerender } = render(<HandoffActions key="source" sessionId="source" initialTarget="codex" onOpen={mocks.navigate} />)
-    fireEvent.click(screen.getByRole("button", { name: "Open provider handoff" }))
-    fireEvent.click(await preparePackage())
-    await waitFor(() => expect(completeRequest).toBeTypeOf("function"))
-    fireEvent.click(screen.getByRole("button", { name: "Close" }))
-    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument())
-    rerender(<HandoffActions key={replace ? "another" : "source"} sessionId="another-session" onOpen={mocks.navigate} />)
-    await act(async () => completeRequest())
-    expect(mocks.fetch.mock.calls.filter(([url]) => url === "/api/provider-instances")).toHaveLength(1)
+  it("ignores duplicate account clicks and late responses after leaving the chat", async () => {
+    const { result, rerender } = setup()
+    let finish!: () => void
+    mocks.send.mockReturnValue(new Promise(resolve => { finish = () => resolve({ dirName: "d", fileName: "f", sessionId: "next" }) }))
+    let pending!: Promise<void>
+    act(() => {
+      const picker = result.current.picker.nativeAccount!
+      pending = picker.switchAccount("second", "Second")
+      void picker.switchAccount("third", "Third")
+    })
+    await act(async () => { await Promise.resolve() })
+    expect(mocks.send).toHaveBeenCalledOnce()
+    rerender("another")
+    await act(async () => { finish(); await pending })
     expect(mocks.navigate).not.toHaveBeenCalled()
   })
 
-  it.each([false, true])("does not redirect from late handoff reconciliation (unmount: %s)", async (unmountOwner) => {
-    mocks.state!.pendingTransition = { id: "recover-command", sessionId: "recover-native" }
-    const originalFetch = mocks.fetch.getMockImplementation()!
-    let completeRequest!: () => void
-    mocks.fetch.mockImplementation((url: string) => url === "/api/conversation-transition" ? new Promise((resolve) => {
-      completeRequest = () => resolve({ ok: true, json: async () => ({ dirName: "target", fileName: "target.jsonl" }) })
-    }) : originalFetch(url))
-    const { rerender, unmount } = render(<HandoffActions sessionId="source" initialTarget="codex" onOpen={mocks.navigate} />)
-    fireEvent.click(screen.getByRole("button", { name: "Attach recovered session" }))
-    await waitFor(() => expect(completeRequest).toBeTypeOf("function"))
-    if (unmountOwner) unmount()
-    else rerender(<HandoffActions sessionId="another-session" onOpen={mocks.navigate} />)
-    await act(async () => completeRequest())
+  it("never downgrades a failed native switch to a new session", async () => {
+    const { result } = setup()
+    mocks.send.mockRejectedValue(new Error("Thread busy"))
+    await act(async () => { await result.current.picker.nativeAccount!.switchAccount("second", "Second") })
+    expect(result.current.error).toBe("Thread busy")
+    expect(result.current.target).toBeNull()
+    expect(await result.current.send("Continue")).toBe(false)
+    expect(mocks.send).toHaveBeenCalledOnce()
     expect(mocks.navigate).not.toHaveBeenCalled()
+  })
+
+  it("only sends on submit and opens the destination with the chosen account, model and effort", async () => {
+    const { result } = setup()
+    act(() => result.current.setModel("gemini"))
+    act(() => result.current.setEffort("high"))
+    expect(mocks.send).not.toHaveBeenCalled()
+    mocks.send.mockResolvedValue({ dirName: "project", fileName: "next.jsonl" })
+    const images = [{ mediaType: "image/png", data: "eA==" }]
+    await act(async () => { expect(await result.current.send("Check", images)).toBe(true) })
+    expect(mocks.send).toHaveBeenCalledWith({
+      sessionId: "source", mode: "continue", expectedRevision: 3, agent: "codex", instanceId: "work",
+      model: "gemini", effort: "high", message: "Check", images, commandId: expect.any(String),
+    })
+    expect(mocks.navigate).toHaveBeenCalledWith("project", "next.jsonl")
+    expect(result.current.target).toBeNull()
+  })
+
+  it("preserves the selection and reuses the same receipt only for the same retry", async () => {
+    const { result } = setup()
+    mocks.send.mockRejectedValue(new Error("Offline"))
+    for (const text of ["One", "One", "Two"]) await act(async () => { expect(await result.current.send(text)).toBe(false) })
+    expect(mocks.send.mock.calls[0][0].commandId).toBe(mocks.send.mock.calls[1][0].commandId)
+    expect(mocks.send.mock.calls[1][0].commandId).not.toBe(mocks.send.mock.calls[2][0].commandId)
+    expect(result.current.error).toBe("Offline")
+    expect(result.current.target?.instanceId).toBe("work")
+    expect(mocks.navigate).not.toHaveBeenCalled()
+  })
+
+  it("cancels by picking the source, or by cancelling explicitly", () => {
+    const { result } = setup()
+    act(() => result.current.select("codex", "default", "Personal"))
+    expect(result.current.target).toBeNull()
+    act(() => result.current.select("claude", "default", "Claude"))
+    act(() => result.current.cancel())
+    expect(result.current.target).toBeNull()
+    expect(mocks.send).not.toHaveBeenCalled()
+  })
+
+  it("ignores double submit and never navigates away from a different chat", async () => {
+    const { result, rerender } = setup()
+    let finish!: () => void
+    mocks.send.mockReturnValue(new Promise(resolve => { finish = () => resolve({ dirName: "new", fileName: "a" }) }))
+    let sent!: Promise<boolean>
+    act(() => { sent = result.current.send("Check") })
+    await act(async () => { expect(await result.current.send("Check")).toBe(false) })
+    expect(mocks.send).toHaveBeenCalledOnce()
+    rerender("another")
+    await act(async () => { finish(); expect(await sent).toBe(true) })
+    expect(result.current.target).toBeNull()
+    expect(result.current.busy).toBe(false)
+    expect(mocks.navigate).not.toHaveBeenCalled()
+  })
+
+  it("holds the draft if a previous operation is unresolved or the session is stale", async () => {
+    const { result } = setup()
+    mocks.state!.pendingTransition = { id: "pending" }
+    await act(async () => { expect(await result.current.send("Next")).toBe(false) })
+    mocks.state!.pendingTransition = null
+    mocks.state!.freshness = "stale"
+    await act(async () => { expect(await result.current.send("Next")).toBe(false) })
+    expect(mocks.send).not.toHaveBeenCalled()
+  })
+
+  it("offers a route back and resolves an interrupted switch without starting another turn", async () => {
+    mocks.state!.previousAddress = { dirName: "previous", fileName: "b" }
+    mocks.state!.pendingTransition = { id: "receipt", sessionId: "next" }
+    mocks.send.mockResolvedValue({ dirName: "current", fileName: "a" })
+    const view = render(<ConversationActions sessionId="source" onOpen={mocks.navigate} switching />)
+    expect(screen.queryByRole("button", { name: "Attach recovered session" })).toBeNull()
+    view.rerender(<ConversationActions sessionId="source" onOpen={mocks.navigate} />)
+    fireEvent.click(screen.getByRole("button", { name: "Previous chat" }))
+    expect(mocks.navigate).toHaveBeenCalledWith("previous", "b")
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Attach recovered session" })) })
+    expect(mocks.send).toHaveBeenCalledWith({ action: "resolve", sessionId: "source", targetSessionId: "next", commandId: "receipt", confirmNotCreated: false })
+    expect(mocks.navigate).toHaveBeenLastCalledWith("current", "a")
   })
 })

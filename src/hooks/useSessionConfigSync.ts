@@ -21,6 +21,7 @@ export interface ComposerConfigValues {
   contextWindowTokens: number | null
   fastMode: boolean
   serviceTier?: string
+  subagentTier?: string
   ultracode: boolean
   permissionMode: SessionConfig["permissionMode"]
 }
@@ -47,6 +48,7 @@ function storedValues(config: SessionConfig, known: ComposerConfigValues): Compo
     contextWindowTokens: config.contextWindowTokens ?? null,
     fastMode: config.fastMode ?? known.fastMode,
     serviceTier: config.serviceTier ?? (config.fastMode !== undefined ? undefined : known.serviceTier),
+    subagentTier: config.subagentTier ?? known.subagentTier,
     ultracode: config.ultracode ?? known.ultracode,
     permissionMode: config.permissionMode ?? known.permissionMode,
   }

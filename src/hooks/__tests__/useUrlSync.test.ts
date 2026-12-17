@@ -75,6 +75,18 @@ describe("useUrlSync", () => {
     window.history.replaceState(null, "", "/")
   })
 
+  it("replaces the history entry when the current thread changes accounts", () => {
+    const first = loadedSession("one", "same.jsonl").source
+    const next = { ...loadedSession("two", "same.jsonl").source, replaces: first }
+    const { rerender } = renderHook((state: SessionState) => useUrlSync({
+      state, dispatch, isMobile: false, resetTurnCount, scrollToBottomInstant, sessions,
+    }), { initialProps: makeState({ sessionSource: first }) })
+    const length = window.history.length
+    rerender(makeState({ sessionSource: next }))
+    expect(window.location.pathname).toBe("/two/same")
+    expect(window.history.length).toBe(length)
+  })
+
   it("does not load from URL when at root path", () => {
     renderUrlSync()
 

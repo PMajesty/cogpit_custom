@@ -43,9 +43,10 @@ describe("Codex reader-facing completion metadata", () => {
   const user = (text: string) => JSON.stringify({
     type: "response_item", payload: { type: "message", role: "user", content: [{ type: "input_text", text }] },
   })
-  const final = (text: string, phase = "final_answer") => JSON.stringify({
+  const assistant = (text: string, phase?: string | null) => JSON.stringify({
     type: "response_item", payload: { type: "message", role: "assistant", phase, content: [{ type: "output_text", text }] },
   })
+  const final = (text: string, phase = "final_answer") => assistant(text, phase)
   const complete = (text: string, details: Record<string, unknown> = {}) =>
     event("task_complete", { last_agent_message: text, ...details })
 
@@ -79,12 +80,26 @@ describe("Codex reader-facing completion metadata", () => {
     expect(extractCodexMetadataFromLines([...records, event("task_started", { turn_id: "next" })]).userCompletion).toBeUndefined()
   })
 
+  it.each([undefined, null])("recognizes a matching last reply with phase %s", (phase) => {
+    const records = [
+      event("task_started"), user("Check the output"), assistant("The output passed.", phase),
+      event("token_count"), complete("The output passed."),
+    ]
+    expect(extractCodexMetadataFromLines(records).userCompletion).toEqual({ turnId: "turn-1", at: Date.parse(timestamp) })
+  })
+
   it.each([
     ["a native peer delegation", [event("task_started", { turn_attribution: { turn_trigger: "app_tool_send_message" } }), final("Done."), complete("Done.")]],
     ["a peer envelope", [event("task_started"), user("<codex_delegation>Peer asks for a check</codex_delegation>"), final("Done."), complete("Done.")]],
     ["the quiet sentinel", [event("task_started"), final("skip_notification"), complete("skip_notification")]],
     ["a commentary-only completion", [event("task_started"), final("Still checking.", "commentary"), complete("Still checking.")]],
     ["commentary after a final reply", [event("task_started"), final("Done."), final("Still checking.", "commentary"), complete("Still checking.")]],
+    ["an unphased update that does not match completion", [event("task_started"), assistant("Checking."), complete("Finished.")]],
+    ["an unphased update before more tool work", [event("task_started"), assistant("Checking."), JSON.stringify({ type: "response_item", payload: { type: "function_call", name: "inspect" } }), complete("Checking.")]],
+    ["an unphased update after a final reply", [event("task_started"), final("Done."), assistant("Checking."), complete("Checking.")]],
+    ["an unphased reply to a peer", [event("task_started"), user("<codex_delegation>Peer asks for a check</codex_delegation>"), assistant("Done."), complete("Done.")]],
+    ["an unphased quiet sentinel", [event("task_started"), assistant("skip_notification"), complete("skip_notification")]],
+    ["an unphased reply from a failed turn", [event("task_started"), assistant("Interrupted."), complete("Interrupted.", { error: { message: "Failed" } })]],
     ["a failed turn", [event("task_started"), final("Interrupted."), complete("Interrupted.", { error: { message: "Failed" } })]],
   ])("keeps %s quiet", (_label, records) => {
     expect(extractCodexMetadataFromLines(records).userCompletion).toBeUndefined()

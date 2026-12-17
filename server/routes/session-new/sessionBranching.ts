@@ -1,3 +1,4 @@
+import { curiosityLevel } from "../../../shared/curiousMode"
 import {
   dirname,
   mkdir,
@@ -71,8 +72,8 @@ export function registerBranchSessionRoute(use: UseFn) {
         }
         // Whoever branches owns the copy, whoever owns the source.
         const recordBranch = async (sessionId: string) => {
-          const { curiousMode } = await readSessionConfig(sessionConfigKey(source.sessionId))
-          if (typeof curiousMode === "boolean") {
+          const curiousMode = curiosityLevel((await readSessionConfig(sessionConfigKey(source.sessionId))).curiousMode)
+          if (curiousMode) {
             await updateSessionConfig(sessionConfigKey(sessionId), () => ({ curiousMode, curiousModePending: true }))
           }
           recordSessionOwner(req, sessionId, descriptor.kind)

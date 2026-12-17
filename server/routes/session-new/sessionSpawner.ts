@@ -1,3 +1,4 @@
+import { curiosityLevel } from "../../../shared/curiousMode"
 import { assertWorktreeStartAccess } from "../../sessionStartup/authorization"
 import type { IncomingMessage, ServerResponse } from "node:http"
 import { AGENT_KINDS, type AgentKind } from "../../../shared/session/agent-descriptors"
@@ -33,7 +34,8 @@ interface NewSessionBody {
   contextWindowTokens?: number | null
   fastMode?: boolean
   serviceTier?: string
-  curiousMode?: boolean
+  subagentTier?: string
+  curiousMode?: unknown
   ultracode?: boolean
   worktreeName?: string
   mcpConfig?: string | null
@@ -81,7 +83,7 @@ export function registerCreateAndSendRoute(use: UseFn) {
       const receivedAt = Date.now()
       const {
         requestId, dirName, cwd, agent, instanceId, parentSessionId, message, images, permissions,
-        model, effort, contextWindowTokens, fastMode, serviceTier, ultracode, worktreeName, mcpConfig, name,
+        model, effort, contextWindowTokens, fastMode, serviceTier, subagentTier, ultracode, worktreeName, mcpConfig, name,
       } = body
       if (!message && (!images || !images.length)) {
         sendError(res, new RouteError(
@@ -93,6 +95,11 @@ export function registerCreateAndSendRoute(use: UseFn) {
       }
       if (agent !== undefined && !AGENT_KINDS.includes(agent)) {
         sendError(res, new RouteError(400, ErrorCodes.INVALID_REQUEST, `agent must be one of ${AGENT_KINDS.join(", ")}`))
+        return
+      }
+      const curiousMode = curiosityLevel(body.curiousMode)
+      if (body.curiousMode !== undefined && !curiousMode) {
+        sendError(res, new RouteError(400, ErrorCodes.INVALID_REQUEST, "Invalid curiosity level"))
         return
       }
       const refusal = imagesRefusal(images)
@@ -119,8 +126,9 @@ export function registerCreateAndSendRoute(use: UseFn) {
         contextWindowTokens,
         fastMode,
         serviceTier,
+        subagentTier,
         ultracode,
-        ...(body.curiousMode === true ? { curiousMode: true } : {}),
+        ...(curiousMode && curiousMode !== "off" ? { curiousMode } : {}),
         worktreeName,
         mcpConfig,
         name,

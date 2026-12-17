@@ -6,7 +6,7 @@ import { RecapButton } from "../RecapButton"
 import { jsonFetch } from "@/lib/auth"
 
 vi.mock("@/lib/auth", () => ({
-  authFetch: async (url: string) => Response.json(url.includes("curious-mode") ? ["first"] : []),
+  authFetch: async (url: string) => Response.json(url.includes("curious-mode") ? ["first", { sessionId: "third", level: "max" }] : []),
   jsonFetch: vi.fn(),
 }))
 
@@ -17,11 +17,13 @@ it("shows independent chat badges while a recap is open or any request is pendin
   render(<ChatStatusProvider>
     <div data-testid="first"><ChatStatusBadges sessionId="first" /></div>
     <div data-testid="second"><ChatStatusBadges sessionId="second" /></div>
+    <ChatStatusBadges sessionId="third" />
     <RecapButton dirName="project" fileName="thread.jsonl" sessionId="first" />
   </ChatStatusProvider>)
   const first = within(screen.getByTestId("first"))
-  await first.findByRole("img", { name: "Curious mode on" })
+  await first.findByRole("img", { name: "Curiosity · Curious" })
   expect(screen.getByTestId("second")).toBeEmptyDOMElement()
+  expect(screen.getByTitle("Curiosity · Max")).toBeInTheDocument()
   const trigger = screen.getByRole("button", { name: "Catch me up" })
   expect(trigger).toHaveTextContent(/^$/)
   await user.click(trigger)
@@ -32,5 +34,5 @@ it("shows independent chat badges while a recap is open or any request is pendin
   expect(screen.getByTestId("second")).toBeEmptyDOMElement()
   await act(async () => finish(Response.json({ text: "Summary." })))
   expect(first.queryByTitle("Catch me up active")).toBeNull()
-  expect(first.getByTitle("Curious mode on")).toBeInTheDocument()
+  expect(first.getByTitle("Curiosity · Curious")).toBeInTheDocument()
 })

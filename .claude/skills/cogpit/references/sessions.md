@@ -4,30 +4,24 @@
 
 Use `cogpit-session watchdog add 180 "Review development progress"` to send an instruction to this chat every 180 minutes. List its watchdogs with `cogpit-session watchdog list` and remove one with `cogpit-session watchdog remove ID`. The user can manage the same reminders with the clock button in the composer controls. A small clock beside a chat in the session list marks a scheduled watchdog. After downtime each watchdog catches up once and keeps its interval. A pending delivery waits for the chat and suppresses further reminders from that watchdog.
 
-
 ## Temporary model handoff
 
-Every signed-in Codex account has the same automatic handoff support; no
-account has privileged capabilities. Logins and native histories stay separate.
-For native Codex root chats controlled by Cogpit, the composer has a compact
-two-arrow handoff indicator beside the session controls. Open it for status,
-the on/off action and Continue with fallback. A deliberate
-`TASK_REFUSED` assistant-message prefix can temporarily select GPT-6.1 Sol.
-The original model remains the preferred model for the next turn, including
-native goal continuations. The generated continuation is labelled as a Cogpit
-message. History and workspace changes are retained.
-Changing the model picker updates the preferred model for future turns without
-interrupting the current temporary segment.
+The two-arrow control shows the setting and status for each managed Codex chat,
+including Crew workers. Each connection owns its settings, history and recovery
+receipts. Native attached subagents and legacy `codex exec` sessions are excluded.
 
-Finish the current task segment and its checks before yielding. Preserve active
-skills (including their selected levels), permissions and the existing goal;
-do not reset a goal or mark it complete just to return to the preferred model.
-Questions keep the temporary segment open. User input and Stop take precedence.
-The marker is best-effort model output, not a guarantee of refusal detection.
-Activation can remain pending until an existing chat is safely resumed.
-The icon stays neutral until then, turns green when ready and amber during a
-temporary segment. Confirmed switches and returns raise one notification each:
-an in-app toast for the focused chat, or a clickable desktop notification.
+The indicator is neutral while pending, green when ready and amber during a
+temporary segment. A live assistant reply starting with `TASK_REFUSED` can
+trigger a switch. Detection is best effort. Use the control for manual
+continuation. Confirmed switches and returns notify the user once.
+
+The first switch covers the current segment and checks. Another confirmed
+switch in the same chat within five minutes covers the whole subtask.
+The picker sets the preferred model for the next turn, including Goal
+continuations. Questions keep the segment open. Preserve active skills,
+permissions and the goal. User input and Stop take precedence.
+
+## Session CLI
 
 Use `cogpit-session`; it is on PATH inside Cogpit. Outside Cogpit, use
 `~/.cogpit/bin/cogpit-session`. The server must be running. Run

@@ -1,6 +1,7 @@
 import "@testing-library/jest-dom/vitest"
 import { afterAll, beforeEach, vi } from "vitest"
-import { mkdtempSync, rmSync } from "node:fs"
+import { mkdtempSync } from "node:fs"
+import { rm } from "node:fs/promises"
 import { join } from "node:path"
 import { tmpdir } from "node:os"
 
@@ -17,20 +18,29 @@ vi.mock("../../server/orchestration/database", async (original) => {
   } }
 })
 
-const orchestrationRoots = new Set<string>()
-const initialOrchestrationRoot = mkdtempSync(join(tmpdir(), "cogpit-vitest-orchestration-"))
-orchestrationRoots.add(initialOrchestrationRoot)
-process.env.COGPIT_ORCHESTRATION_ROOT = initialOrchestrationRoot
-// A server a test boots starts indexing session text; it must never reach the live memory store or the library beside it.
-process.env.COGPIT_MEMORY_DIR = join(initialOrchestrationRoot, "memory")
-beforeEach(() => { const root = mkdtempSync(join(tmpdir(), "cogpit-vitest-orchestration-")); orchestrationRoots.add(root); process.env.COGPIT_ORCHESTRATION_ROOT = root })
+const orchestrationRoots: string[] = []
+function resetOrchestrationRoot() {
+  const root = mkdtempSync(join(tmpdir(), "cogpit-vitest-orchestration-"))
+  orchestrationRoots.push(root)
+  process.env.COGPIT_ORCHESTRATION_ROOT = root
+  return root
+}
+
+// Keep indexing away from the live memory store, including during module imports.
+const initialRoot = resetOrchestrationRoot()
+process.env.COGPIT_MEMORY_DIR = join(initialRoot, "memory")
+beforeEach(() => { resetOrchestrationRoot() })
+
 afterAll(async () => {
   if (typeof window === "undefined") {
     const { closeOrchestrationStore } = await import("../../server/orchestration/storage")
     closeOrchestrationStore()
   }
   for (const close of databaseClosers) close()
-  for (const root of orchestrationRoots) rmSync(root, { recursive: true, force: true })
+  // Windows can briefly retain SQLite handles after a native worker exits.
+  for (const root of orchestrationRoots) {
+    await rm(root, { recursive: true, force: true, maxRetries: 5 })
+  }
 })
 
 // No power fails under test, and a real flush costs milliseconds per durable

@@ -105,6 +105,12 @@ export function countDelegatedTasks(tasks: Iterable<Pick<DelegatedTask, "state" 
   return counts
 }
 
+export interface ModelContextLimits {
+  window: number
+  maximum: number
+  autoCompact?: number
+}
+
 export interface ProviderInstance {
   setupCommand?: string
   retired?: boolean

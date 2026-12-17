@@ -10,9 +10,9 @@ afterEach(closeTaskMonitor)
 async function refreshUntil(predicate: () => boolean) { const until = Date.now() + 1000; while (!predicate()) { if (Date.now() > until) throw new Error("Delegation did not settle"); await refreshDelegatedTasks(); await new Promise((resolve) => setTimeout(resolve, 5)) } }
 async function until(predicate: () => boolean) { const until = Date.now() + 1000; while (!predicate()) { if (Date.now() > until) throw new Error("Delegation did not settle"); await new Promise((resolve) => setTimeout(resolve, 5)) } }
 describe("durable delegated results", () => {
-  it("stores a snapshot review for Crew without calling the lead runtime", async () => {
+  it("keeps historical crew-only tasks from waking the lead runtime", async () => {
     const store = orchestrationStore()
-    const task = store.putTask("owner", { sourceId: "review-fixture", parentSessionId: "parent", childSessionId: "child", deliveryDisposition: "crew-only" })
+    const task = store.putTask("owner", { sourceId: "crew-only-fixture", parentSessionId: "parent", childSessionId: "child", deliveryDisposition: "crew-only" })
     const host = { state: async () => ({ outcome: "completed" }), result: async () => ({ reply: "Review complete" }), send: vi.fn(), stop: async () => true }
     const lookup = vi.fn(async () => host)
     attachTaskAuthority("owner", "parent", { authorize: async () => true, host: lookup })

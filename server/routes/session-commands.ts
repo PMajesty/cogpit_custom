@@ -4,13 +4,12 @@ import { createHash } from "node:crypto"
 import { initializeAllowanceRecovery, recoveryStatus, optInRecovery, cancelRecovery, reauthorizeRecovery } from "../lib/allowanceRecovery"
 import { resolveConversationTransition, transitionConversation, type TransitionInput, type TransitionResolution } from "../lib/conversationTransition"
 import type { IncomingMessage, ServerResponse } from "node:http"
-import { authorizeSession } from "../edition"
+import { accessLevelOf, authorizeSession } from "../edition"
 import { commandDispatcher, commandScope } from "../lib/durableSend"
 import { applyQueueAction, queueContext } from "../lib/sessionQueue"
 import { MAX_REQUEST_BODY_BYTES, sendJson, withJsonBody, type UseFn } from "../http"
 import { sendAgentError } from "./agentErrors"
 import { localHost } from "../sessionHosts/localHost"
-import { startSnapshotReview, snapshotForReview } from "../lib/snapshotReview"
 import { OrchestrationError } from "../orchestration/store"
 
 /** Sends `data` with a weak ETag of its body, or a bodiless 304 when the client already holds that body. */
@@ -85,12 +84,11 @@ export function registerSessionCommandRoutes(use: UseFn): void {
   })
   use("/api/conversation-transition", (req, res, next) => {
     if (req.method !== "POST") return next()
-    withJsonBody<TransitionInput & TransitionResolution & { action?: string; reviewPackage?: string }>(req, res, async (body) => {
+    withJsonBody<TransitionInput & TransitionResolution & { action?: string }>(req, res, async (body) => {
       try {
         if (!await context(req, res, body.sessionId, true)) return
         if (body.targetSessionId && await authorizeSession(req, res, { sessionId: body.targetSessionId }, "interact") === null) return
-        if (body.action === "review-preview") return sendJson(res, 200, await snapshotForReview(req, body.sessionId))
-        if (body.action === "review-start") return sendJson(res, 200, await startSnapshotReview(req, body))
+        if (body.action !== undefined && body.action !== "resolve") throw new OrchestrationError(400, "Unknown conversation action")
         sendJson(res, 200, body.action === "resolve" ? await resolveConversationTransition(req, body) : await transitionConversation(req, body))
       } catch (error) { sendAgentError(res, error, "Conversation transition failed") }
     }, { maxBytes: MAX_REQUEST_BODY_BYTES })
@@ -103,10 +101,13 @@ export function registerSessionCommandRoutes(use: UseFn): void {
         if (!ctx) return
         const { dispatcher, conversation, scope } = ctx
         // Only older clients send a cursor, and they wait to see each receipt finish in the full list.
+        const previous = conversation.revision > 1 && ctx.requestedBinding && dispatcher.store.previousSessionId(ctx.requestedBinding)
+        const previousAddress = previous && await accessLevelOf(req, previous) ? await localHost.address(previous).catch(() => null) : null
         const after = query.get("after")
         sendTagged(req, res, {
           conversation,
           currentAddress: await localHost.address(conversation.binding.sessionId),
+          ...(previousAddress && { previousAddress }),
           pendingTransition: dispatcher.store.pendingTransition(conversation.id, scope),
           ...(after === null
             ? { commands: dispatcher.store.openCommands(conversation.id, scope, query.getAll("commandId")) }

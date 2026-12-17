@@ -1,6 +1,7 @@
 import { act, renderHook, waitFor } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import type { SessionSource } from "@/lib/sessionSource"
+import { instanceDirName } from "../../../shared/session/instances"
 import type { AgentKind } from "@/lib/agents"
 import type { ModelOption } from "@/lib/utils"
 
@@ -31,7 +32,7 @@ vi.mock("@/hooks/useModelOptions", () => ({
   useModelOptions: (agentKind: AgentKind) => modelOptions[agentKind],
 }))
 
-import { useComposerSettings } from "@/hooks/useComposerSettings"
+import { useComposerModel, useComposerSettings } from "@/hooks/useComposerSettings"
 import { type SessionView, computeSessionDigest, EMPTY_SESSION_DIGEST } from "../../../shared/session/sessionDigest"
 
 const sessionSource: SessionSource = {
@@ -87,6 +88,40 @@ function renderSettings(initial: {
 }
 
 describe("useComposerSettings", () => {
+  it("shares the home speed with the first turn for the chosen model and account only", () => {
+    const home = renderHook(() => useComposerModel("codex", "one"))
+    act(() => home.result.current.setSelectedModel("gpt-5.6-sol"))
+    act(() => home.result.current.setSubagentTier("ultrafast"))
+    const draft = (id: string) => ({ agentKind: "codex" as const, pendingDirName: instanceDirName(id, "-repo") })
+    const { result, rerender } = renderSettings(draft("one"))
+    expect(result.current.subagentTier).toBe("ultrafast")
+    rerender(draft("two"))
+    expect(result.current.subagentTier).toBeUndefined()
+    rerender({ agentKind: "codex", source: sessionSource })
+    expect(result.current.subagentTier).toBeUndefined()
+    act(() => result.current.setSubagentTier("default"))
+    rerender(draft("one"))
+    expect(result.current.subagentTier).toBe("ultrafast")
+    act(() => result.current.setSelectedModel(""))
+    expect(result.current.subagentTier).toBeUndefined()
+    act(() => result.current.setSelectedModel("gpt-5.6-sol"))
+    expect(result.current.subagentTier).toBe("ultrafast")
+    act(() => home.result.current.setSubagentTier(""))
+    expect(result.current.subagentTier).toBeUndefined()
+  })
+
+  it("isolates subagent speed by account even for the same rollout", () => {
+    const source = (id: string) => ({ ...sessionSource, dirName: instanceDirName(id, "-repo") })
+    const { result, rerender } = renderSettings({ agentKind: "codex", source: source("one") })
+    act(() => { result.current.setSelectedModel("gpt-5.6-sol"); result.current.setSubagentTier("ultrafast") })
+    expect(result.current.subagentTier).toBe("ultrafast")
+    rerender({ agentKind: "codex", source: source("two") })
+    act(() => result.current.setSelectedModel("gpt-5.6-sol"))
+    expect(result.current.subagentTier).toBeUndefined()
+    rerender({ agentKind: "codex", source: source("one") })
+    expect(result.current.subagentTier).toBe("ultrafast")
+  })
+
   it("preserves the exact advertised tier and falls back when a model does not offer it", () => {
     const { result } = renderSettings({ agentKind: "codex" })
     act(() => result.current.setSelectedModel("gpt-5.6-sol"))
@@ -100,6 +135,7 @@ describe("useComposerSettings", () => {
   })
 
   beforeEach(() => {
+    localStorage.clear()
     vi.useRealTimers()
   })
 
@@ -196,13 +232,73 @@ describe("useComposerSettings", () => {
     rerender(b)
     expect(result.current.selectedModel).toBe("")
     act(() => result.current.setSelectedModel("gpt-6.2-sol"))
-    act(() => result.current.setDraftModel("draft"))
+    rerender({ agentKind: a.agentKind, source: null, pendingDirName: "-repo" })
+    act(() => result.current.setSelectedModel("gpt-5.6-sol"))
+    act(() => result.current.setSelectedEffort("low"))
     rerender(a)
     expect(result.current.selectedModel).toBe("gpt-6.2-astra")
     rerender(b)
     act(() => rejectA("gpt-6.2-sol"))
     expect(result.current.selectedModel).toBe("gpt-6.2-sol")
-    expect(result.current.draftModel).toBe("draft")
+    act(() => result.current.setSelectedEffort("max"))
+    rerender({ agentKind: a.agentKind, source: null, pendingDirName: "-repo" })
+    expect(result.current.selectedModel).toBe("gpt-5.6-sol")
+    expect(result.current.effectiveEffort).toBe("low")
+  })
+
+  it("restores each connection and model after switching and remounting", () => {
+    const work = { agentKind: "claude" as const, pendingDirName: instanceDirName("work", "-repo") }
+    const other = { ...work, pendingDirName: instanceDirName("other", "-repo") }
+    const { result, rerender, unmount } = renderSettings(work)
+    act(() => result.current.setSelectedModel("opus"))
+    act(() => result.current.setSelectedEffort("max"))
+    act(() => result.current.setSelectedModel("haiku"))
+    act(() => result.current.setSelectedEffort("low"))
+    rerender(other)
+    expect(result.current.selectedModel).toBe("")
+    expect(result.current.selectedEffort).toBe("")
+    act(() => result.current.setSelectedModel("opus"))
+    act(() => result.current.setSelectedEffort("medium"))
+    rerender(work)
+    expect(result.current.selectedModel).toBe("haiku")
+    expect(result.current.effectiveEffort).toBe("low")
+    act(() => result.current.setSelectedModel("opus"))
+    expect(result.current.effectiveEffort).toBe("max")
+    unmount()
+    const restored = renderSettings(work)
+    expect(restored.result.current.selectedModel).toBe("opus")
+    expect(restored.result.current.effectiveEffort).toBe("max")
+    restored.rerender(other)
+    expect(restored.result.current.effectiveEffort).toBe("medium")
+    act(() => restored.result.current.setSelectedModel(""))
+    restored.unmount()
+    expect(renderSettings(other).result.current.selectedModel).toBe("")
+  })
+
+  it("keeps a saved choice through catalog refreshes and clears a rejected model only for its owner", () => {
+    const work = { agentKind: "claude" as const, pendingDirName: instanceDirName("work", "-repo") }
+    const other = { ...work, pendingDirName: "-repo" }
+    const { result, rerender } = renderSettings(work)
+    act(() => result.current.setSelectedModel("opus"))
+    act(() => result.current.setSelectedEffort("low"))
+    const reject = result.current.handleModelRejected
+    const original = modelOptions.claude
+    try {
+      modelOptions.claude = [{ value: "", label: "Loading" }]
+      rerender(work)
+      expect(result.current.selectedModel).toBe("opus")
+      modelOptions.claude = original.filter(option => option.value !== "opus")
+      rerender(work)
+      expect(result.current.selectedModel).toBe("")
+    } finally { modelOptions.claude = original }
+    rerender(work)
+    expect(result.current.effectiveEffort).toBe("low")
+    rerender(other)
+    act(() => result.current.setSelectedModel("opus"))
+    act(() => reject("opus"))
+    expect(result.current.selectedModel).toBe("opus")
+    rerender(work)
+    expect(result.current.selectedModel).toBe("")
   })
 
   it("clears a selected model when the active provider does not offer it", async () => {

@@ -46,6 +46,22 @@ export function registerToolResultRoutes(use: UseFn) {
       sendJson(res, 413, { error: "This output is too large to show here", state: "too_large" })
       return
     }
+    // Serve only recognized raster data from an authorized, signed reference.
+    // The URL carries no MIME type supplied by the transcript or caller.
+    if (url.searchParams.get("image") === "1") {
+      const bytes = body.kind === "image" ? Buffer.from(body.body, "base64") : Buffer.alloc(0)
+      const mime = bytes.subarray(0, 8).equals(Buffer.from("89504e470d0a1a0a", "hex")) ? "image/png"
+        : bytes.subarray(0, 3).equals(Buffer.from([255, 216, 255])) ? "image/jpeg"
+        : /^GIF8[79]a/.test(bytes.toString("latin1", 0, 6)) ? "image/gif"
+        : bytes.toString("latin1", 0, 4) === "RIFF" && bytes.toString("latin1", 8, 12) === "WEBP" ? "image/webp" : null
+      if (!mime) return sendJson(res, 415, { error: "Unsupported image" })
+      res.setHeader("Content-Type", mime)
+      res.setHeader("Content-Length", bytes.length)
+      res.setHeader("X-Content-Type-Options", "nosniff")
+      res.setHeader("Cross-Origin-Resource-Policy", "same-origin")
+      res.end(bytes)
+      return
+    }
     const text = body.kind === "image" ? body.body : body.body.slice(start, start + BODY_CHUNK_CHARS)
     const end = body.kind === "image" ? body.body.length : start + text.length
     sendJson(res, 200, { kind: body.kind, text, start: body.kind === "image" ? 0 : start, end, total: body.body.length } satisfies ToolResultBodyResponse)

@@ -1,3 +1,4 @@
+import type { ActiveCuriosity } from "../../shared/curiousMode"
 import type { PermissionRequest } from "../../shared/contracts/permissions"
 import type { SlashSuggestion } from "../../shared/contracts/projectTools"
 import { isRecord } from "../../shared/objects"
@@ -47,15 +48,15 @@ export interface AgentTurnSettings {
   fastMode?: boolean
   /** Exact provider tier; an empty string explicitly selects standard speed. */
   serviceTier?: string
-  curiousMode?: boolean
+  /** New Codex subagents only. Empty inherits, "default" requests standard speed. */
+  subagentTier?: string
+  curiousMode?: ActiveCuriosity
   ultracode?: boolean
   mcpConfig?: string | null
 }
 
 export interface StartSessionRequest extends AgentTurnSettings {
   parentSessionId?: string
-  /** A one-shot diff review, without host or external tools. Set by the host, never from a public start body. */
-  snapshotReview?: boolean
   /** Project dirName the session is being created under. */
   dirName: string
   /** Absolute working directory the agent runs in. */
@@ -236,6 +237,8 @@ export interface AgentRuntime {
   restoreConfig?(path: string): Promise<import("../../shared/session/agentFailures").InvalidAgentConfig & { backupPath: string }>
   /** Direct operations for runtimes exposing a native thread API. */
   threadControl?: import("./codexAppServerProtocol").ThreadControl
+  /** Release the idle writer and prevent sends until the history edit settles. */
+  withHistoryEdit?<T>(sessionId: string, edit: () => Promise<T>): Promise<T>
   modelHandoff?: {
     status(sessionId: string): import("../../shared/contracts/modelHandoff").ModelHandoffStatus
     refresh?(sessionId: string): Promise<import("../../shared/contracts/modelHandoff").ModelHandoffStatus>

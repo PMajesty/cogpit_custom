@@ -121,6 +121,59 @@ describe("Codex turn boundaries", () => {
     expect(cutLineForTurnCount(codex, lines, 1)).toBe(4)
   })
 
+  it("archives the native start with its task so a restored chat is no longer processing", () => {
+    const rollout = jsonl([
+      { type: "session_meta", payload: { id: "s1" } },
+      ...["a", "b"].flatMap(id => [
+        { type: "event_msg", payload: { type: "task_started", turn_id: id } },
+        { type: "response_item", payload: { type: "message", role: "developer", content: [] } },
+        { type: "world_state", payload: {} },
+        { type: "turn_context", payload: { turn_id: id } },
+        { type: "event_msg", payload: { type: "user_message", message: id } },
+        { type: "event_msg", payload: { type: "task_complete", turn_id: id } },
+      ]),
+    ])
+    const cuts = turnBoundaryLines(codex, rollout)
+    expect(cuts).toEqual([1, 7])
+    expect(cuts.map(cut => codex.status(rollout.slice(0, cut).map(line => JSON.parse(line))).status))
+      .toEqual(["idle", "completed"])
+    expect(turnBoundaryLines(codex, rollout.slice(cuts[1]))).toEqual([0])
+    assertBoundaryRoundTrip(codex, rollout)
+  })
+
+  it("keeps resume settings with the branch so switching restores the exact record sequence", () => {
+    const prefix = [
+      { type: "session_meta", payload: { id: "s1" } },
+      { type: "event_msg", payload: { type: "task_started", turn_id: "a" } },
+      { type: "turn_context", payload: { turn_id: "a" } },
+      { type: "event_msg", payload: { type: "user_message", message: "first" } },
+      { type: "event_msg", payload: { type: "task_complete", turn_id: "a" } },
+    ]
+    const continuation = (id: string, count: number) => jsonl([
+      ...prefix,
+      ...Array.from({ length: count }, () => ({ type: "event_msg", payload: { type: "thread_settings_applied" } })),
+      { type: "event_msg", payload: { type: "task_started", turn_id: id } },
+      { type: "turn_context", payload: { turn_id: id } },
+      { type: "event_msg", payload: { type: "user_message", message: id } },
+      { type: "event_msg", payload: { type: "task_complete", turn_id: id } },
+    ].map((record, ordinal) => ({ ...record, ordinal })))
+    const original = continuation("b", 1)
+    const resumed = continuation("c", 2)
+    const archived = original.slice(cutLineForTurnCount(codex, original, 1))
+    const retained = resumed.slice(0, cutLineForTurnCount(codex, resumed, 1))
+    expect(retained).toHaveLength(prefix.length)
+    expect([...retained, ...archived]).toEqual(original)
+    expect(turnBoundaryLines(codex, archived)).toEqual([0])
+  })
+
+  it("keeps an unrelated or already closed task in the retained history", () => {
+    const previous = { type: "event_msg", payload: { type: "task_started", turn_id: "a" } }
+    const next = { type: "turn_context", payload: { turn_id: "b" } }
+    const prompt = { type: "event_msg", payload: { type: "user_message", message: "b" } }
+    expect(turnBoundaryLines(codex, jsonl([previous, next, prompt]))).toEqual([1])
+    expect(turnBoundaryLines(codex, jsonl([previous, { type: "event_msg", payload: { type: "turn_aborted" } }, next, prompt]))).toEqual([2])
+  })
+
   it("cuts by the parser's turn id, which no Codex record carries as a uuid", () => {
     const labelled = jsonl([1, 2, 3].flatMap((n) => [
       { timestamp: `2026-01-01T00:0${n}:00Z`, type: "turn_context", payload: { cwd: "/tmp", turn_id: `t-${n}` } },
