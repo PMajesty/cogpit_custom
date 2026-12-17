@@ -127,7 +127,7 @@ describe("planTurnFold", () => {
     expect(plan.foldedIndices).not.toContain(1)
   })
 
-  it("folds nested agent transcripts and hook events", () => {
+  it("keeps agent rows visible while folding hook events", () => {
     const blocks: TurnContentBlock[] = [
       { kind: "sub_agent", messages: [] },
       { kind: "background_agent", messages: [] },
@@ -137,7 +137,8 @@ describe("planTurnFold", () => {
 
     const plan = planTurnFold(blocks)
 
-    expect(plan.foldedIndices).toEqual([0, 1, 2])
+    expect(plan.foldedIndices).toEqual([2])
+    expect(planTurnFold(blocks, "working").foldedIndices).toEqual([2])
   })
 
   it("counts tool calls across every folded block", () => {

@@ -10,6 +10,8 @@ const sizes = new Map<string, ImageSize | null>()
 const HEADER_BASE64_CHARS = 87_384
 
 function remember(src: string, size: ImageSize | null): void {
+  // Map keys are strong references. Never pin hundreds of full screenshots.
+  if (src.length > 8192) return
   if (sizes.size >= REMEMBERED_SIZES) sizes.delete(sizes.keys().next().value!)
   sizes.set(src, size)
 }
@@ -25,7 +27,7 @@ export function rememberImageSize(src: string, width: number, height: number): v
  */
 export function knownImageSize(src: string | undefined): ImageSize | null {
   if (!src) return null
-  const cached = sizes.get(src)
+  const cached = src.length <= 8192 ? sizes.get(src) : undefined
   if (cached !== undefined) return cached
   if (!src.startsWith("data:")) return null
   const size = dataUrlImageSize(src)
@@ -38,7 +40,8 @@ function dataUrlImageSize(src: string): ImageSize | null {
   if (comma < 0 || !src.slice(0, comma).endsWith(";base64")) return null
   let bytes: Uint8Array
   try {
-    const head = src.slice(comma + 1, comma + 1 + HEADER_BASE64_CHARS)
+    const length = /^data:image\/(png|gif|webp);/i.test(src) ? 48 : HEADER_BASE64_CHARS
+    const head = src.slice(comma + 1, comma + 1 + length)
     const binary = atob(head.slice(0, head.length - (head.length % 4)))
     bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0))
   } catch {

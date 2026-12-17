@@ -4,7 +4,6 @@ import type { SessionTeamContext } from "./useSessionTeam"
 import type { TeamMember } from "@/lib/team-types"
 import type { MobileTab } from "@/hooks/useSessionState"
 import { authFetch } from "@/lib/auth"
-import { descriptorForDirName } from "@/lib/agents"
 import { cacheTurnCount } from "@/lib/turnCountCache"
 import type { LoadedSession, SessionController } from "@/lib/sessionLoader"
 
@@ -52,14 +51,7 @@ export function useSessionActions({
       onBeforeSwitch?.()
       setLoadError(null)
       try {
-        const address = { dirName, fileName }
-        const target = descriptorForDirName(dirName).capabilities.nativeAccountSwitch ? async (signal: AbortSignal) => {
-          const response = await authFetch(`/api/session-account-address?${new URLSearchParams(address)}`, { signal })
-          if (response.status === 404) return address
-          if (!response.ok) throw new Error(`Could not open this thread (${response.status})`)
-          return await response.json() as typeof address
-        } : address
-        await sessions.openSession(target, { reason: "click", commit: showSession })
+        await sessions.openSession({ dirName, fileName }, { reason: "click", commit: showSession })
       } catch (err) {
         setLoadError(err instanceof Error ? err.message : "Failed to load session")
       }

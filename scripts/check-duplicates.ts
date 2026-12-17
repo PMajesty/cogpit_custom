@@ -16,14 +16,13 @@ interface DuplicateReport {
 // codebase can no longer hide newly copied blocks behind a stable percentage.
 // Both numbers sit exactly at the last measured total, so they are a floor with
 // no slack: any new clone fails. Lower them again after a de-duplication pass.
-const MAX_CLONES = 50
-const MAX_DUPLICATED_LINES = 426
+const MAX_CLONES = 40
+const MAX_DUPLICATED_LINES = 277
 
 const outputDir = await mkdtemp(join(tmpdir(), "cogpit-jscpd-"))
 try {
   const result = Bun.spawnSync([
-    "bunx",
-    "jscpd",
+    process.execPath, "x", "--no-install", "jscpd",
     "--config",
     ".jscpd.json",
     "--reporters",

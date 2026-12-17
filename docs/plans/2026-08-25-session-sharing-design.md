@@ -3,10 +3,6 @@
 **Status:** implemented
 **Date:** 2026-08-25 (design), 2026-08-26 (reconciled with the shipped code)
 
-Where implementation diverged from the original design, this document describes
-what was built. The plan beside it (`2026-08-25-session-sharing-plan.md`) is the
-historical task list and was not rewritten.
-
 Let a second person join one Cogpit session over the existing network/tunnel
 access, without giving them the rest of the app.
 

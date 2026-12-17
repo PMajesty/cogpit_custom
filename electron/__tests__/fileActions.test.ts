@@ -32,7 +32,7 @@ it("copies the native path and opens its association only on menu selection", as
   expect(mocks.error).toHaveBeenCalledWith("Не удалось открыть файл", expect.stringContaining("File missing"))
 })
 
-it("ignores relative paths and web addresses", () => {
-  for (const path of ["file.txt", "https://example.com", null]) showFileActions(win, path)
+it("ignores relative paths, control characters and web addresses", () => {
+  for (const path of ["file.txt", "/file\u0000.txt", "/file\u001f.txt", "https://example.com", null]) showFileActions(win, path)
   expect(mocks.build).not.toHaveBeenCalled()
 })

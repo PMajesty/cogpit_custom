@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { describe, expect, it, vi } from "vitest"
+import { ProviderSelection } from "../settings/ProviderSelection"
 import { ContextWindowControl } from "../settings/ContextWindowControl"
 
 describe("context window limit", () => {
@@ -26,6 +27,19 @@ describe("context window limit", () => {
     expect(onChange).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole("radio", { name: "270k" }))
     expect(onChange).toHaveBeenCalledWith(270000)
+  })
+
+  it("shows the live model limit, avoids impossible choices and lets a stale override be cleared", () => {
+    const onChange = vi.fn()
+    render(<ProviderSelection.Provider value={{ limits: { window: 200000, maximum: 200000, autoCompact: 160000 } }}>
+      <ContextWindowControl value={500000} onChange={onChange} />
+    </ProviderSelection.Provider>)
+    fireEvent.click(screen.getByRole("button", { name: "Context window: 500k" }))
+    expect(screen.getByText("Auto-compaction at 160,000 tokens")).toBeInTheDocument()
+    expect(screen.getByRole("alert")).toHaveTextContent("200,000")
+    expect(screen.queryByRole("radio", { name: "1M" })).toBeNull()
+    fireEvent.click(screen.getByRole("radio", { name: /^Default/ }))
+    expect(onChange).toHaveBeenCalledWith(null)
   })
 
   it("opens from the keyboard without immediately changing the value", async () => {

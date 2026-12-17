@@ -13,6 +13,8 @@ import { EventEmitter } from "node:events"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { writeFile, unlink, access } from "node:fs/promises"
+import { dirs } from "../../dirs"
+import { listCuriousSessions } from "../../lib/sessionConfigStore"
 import { descriptorFor } from "../../../shared/session/agent-descriptors"
 vi.mock("../../lib/sessionOrigins", async (original) => ({ ...await original<Record<string, unknown>>(), sessionOrigin: vi.fn(async () => null) }))
 
@@ -630,7 +632,10 @@ describe("registerCreateAndSendRoute (Codex) — crash and image cleanup", () =>
     expect(mockCodexAppServer.start).not.toHaveBeenCalled()
   })
 
-  it("shares the app-server startup path while preserving image input", async () => {
+  it("sets curiosity and independent speeds before the first turn and preserves image input", async ({ onTestFinished }) => {
+    const previous = dirs.SESSION_CONFIG_DIR
+    dirs.SESSION_CONFIG_DIR = join(process.env.COGPIT_ORCHESTRATION_ROOT!, "session-config")
+    onTestFinished(() => { dirs.SESSION_CONFIG_DIR = previous })
     mockCodexAppServer.start.mockResolvedValue({})
     mockCodexAppServer.startThread.mockResolvedValue({
       thread: {
@@ -645,6 +650,9 @@ describe("registerCreateAndSendRoute (Codex) — crash and image cleanup", () =>
     const body = JSON.stringify({
       dirName: CODEX_DIR_NAME,
       message: "describe this",
+      curiousMode: "max",
+      serviceTier: "priority",
+      subagentTier: "ultrafast",
       images: [{ data: "ZmFrZQ==", mediaType: "image/png" }],
       permissions: { mode: "plan" },
     })
@@ -660,14 +668,26 @@ describe("registerCreateAndSendRoute (Codex) — crash and image cleanup", () =>
       approvalPolicy: "never",
       sandbox: "read-only",
     }))
+    await vi.waitFor(() => expect(res.end).toHaveBeenCalled())
+    expect(await listCuriousSessions()).toEqual([{ sessionId: "thread-create-and-send", level: "max" }])
+    expect(mockCodexAppServer.call).toHaveBeenCalledWith("thread/inject_items", {
+      threadId: "thread-create-and-send",
+      items: [{ type: "message", role: "developer", content: [
+        { type: "input_text", text: expect.stringContaining("Maximum Curiosity") },
+      ] }],
+    })
     expect(mockCodexAppServer.startTurn).toHaveBeenCalledWith(expect.objectContaining({
       threadId: "thread-create-and-send",
+      serviceTier: "priority",
+      additionalContext: { subagent_speed: { kind: "application", value: expect.stringContaining('service_tier="ultrafast"') } },
       input: [
         { type: "text", text: "describe this", text_elements: [] },
         { type: "image", url: "data:image/png;base64,ZmFrZQ==" },
       ],
     }))
-    await vi.waitFor(() => expect(res.end).toHaveBeenCalled())
+    expect(mockStoreStartedSettings).toHaveBeenCalledWith("thread-create-and-send", expect.objectContaining({
+      serviceTier: "priority", subagentTier: "ultrafast",
+    }))
     expect(res._getData()).toEqual({
       success: true,
       dirName: CODEX_DIR_NAME,

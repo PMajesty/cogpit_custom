@@ -140,6 +140,9 @@ function restoreFromBranch(
   return {
     restoredLines,
     replacement: [
+      // Redo picks the last continuation at the current fork. Keep the
+      // selected branch ahead of older alternatives at the same turn.
+      ...restored,
       {
         ...branch,
         branchPointTurnIndex: branch.branchPointTurnIndex + redoTurnCount,
@@ -150,7 +153,6 @@ function restoreFromBranch(
         label: branch.turns[redoTurnCount]?.userMessage || branch.label,
         childBranches: remaining.length > 0 ? remaining : undefined,
       },
-      ...restored,
     ],
   }
 }

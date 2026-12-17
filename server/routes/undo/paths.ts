@@ -4,7 +4,7 @@ import {
   isWithinDir,
   resolve,
 } from "../../helpers"
-import { storeForPath } from "../../agents"
+import { storeForPath, type AgentStore } from "../../agents"
 import { resolveSessionFilePath } from "../../sessionPaths"
 
 function isOpaqueFileName(value: string): boolean {
@@ -32,15 +32,16 @@ export function resolveEncodedUndoStatePath(encodedSessionId: string): string | 
   }
 }
 
-export async function resolveUndoSessionPath(
+export async function resolveUndoSession(
   dirName: string,
   fileName: string,
-): Promise<string | null> {
+): Promise<{ filePath: string; store: AgentStore } | null> {
   if (typeof dirName !== "string" || typeof fileName !== "string") return null
   const filePath = await resolveSessionFilePath(dirName, fileName)
   if (!filePath) return null
   // Undo may only touch a transcript some agent actually owns. Asking the store
   // registry covers every agent by construction, where the two-arm check this
   // replaced silently excluded whichever agent was added last.
-  return storeForPath(filePath) ? filePath : null
+  const store = storeForPath(filePath)
+  return store ? { filePath, store } : null
 }

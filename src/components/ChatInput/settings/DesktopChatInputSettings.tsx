@@ -16,7 +16,6 @@ import { cn } from "@/lib/utils"
 interface DesktopChatInputSettingsProps extends CommonSettingsControlProps {
   /** Additional desktop-only controls appended after the built-in chips. */
   trailingExtra?: ReactNode
-  connection?: ReactNode
 }
 
 /**
@@ -40,6 +39,8 @@ export function DesktopChatInputSettings({
   serviceTier,
   serviceTiers,
   onServiceTierChange,
+  subagentTier,
+  onSubagentTierChange,
   fastModeEnabled,
   onFastModeEnabledChange,
   isNewSession,
@@ -61,7 +62,7 @@ export function DesktopChatInputSettings({
   trailingExtra,
   connection,
 }: DesktopChatInputSettingsProps) {
-  const { worktrees: showWorktree } = capabilitiesFor(agentKind)
+  const { worktrees: showWorktree, configurableContextWindow } = capabilitiesFor(agentKind)
   const dirName = useSessionControlsOptional()?.sessionSource?.dirName
   const contextUsage = useOpenSession((session) => session ? sessionContextUsage(session, dirName) : null)
 
@@ -142,13 +143,14 @@ export function DesktopChatInputSettings({
       <div className="ml-auto flex min-h-8 min-w-0 max-w-full flex-wrap items-center justify-end gap-1">
         <ContextMeter usage={contextUsage} />
 
-        {capabilitiesFor(agentKind).configurableContextWindow && onContextWindowTokensChange && (
+        {configurableContextWindow && onContextWindowTokensChange && (
           <ContextWindowControl value={contextWindowTokens ?? null} onChange={onContextWindowTokensChange} isNewSession={isNewSession} />
         )}
 
-        {onServiceTierChange && !!serviceTiers?.length && (
+        {(onServiceTierChange || onSubagentTierChange) && !!serviceTiers?.length && (
           <SpeedPicker value={serviceTier ?? (fastModeEnabled ? fastTier?.value ?? "" : "")} options={serviceTiers}
-            onChange={tier => changeAndApply(() => onServiceTierChange(tier))} isNewSession={isNewSession} />
+            subagentTier={subagentTier} onSubagentTierChange={onSubagentTierChange}
+            onChange={onServiceTierChange && (tier => changeAndApply(() => onServiceTierChange(tier)))} isNewSession={isNewSession} />
         )}
 
         {connection}

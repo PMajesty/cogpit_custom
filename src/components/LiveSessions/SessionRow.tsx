@@ -1,8 +1,9 @@
 import { ChatStatusBadges } from "../ChatModeBadges"
-import { memo, useState } from "react"
-import { X, GitBranch, Play, Bot, Users, ChevronRight, Archive, ArchiveRestore } from "lucide-react"
+import { memo } from "react"
+import { GitBranch, Play, Bot, Users, ChevronRight, Archive } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { KillProcessButton } from "./LiveSessionsChrome"
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip"
 import { PullRequestChips } from "@/components/PullRequestChips"
 import { SessionContextMenu } from "@/components/SessionContextMenu"
@@ -11,98 +12,31 @@ import { formatRelativeTime } from "@/lib/format"
 import { SessionPreview } from "./SessionPreview"
 import { getStatusColor } from "./sessionStatusPresentation"
 import { archivedReasonLabel, sessionTitle } from "./sessionListView"
-import { describeSessionRow } from "./sessionRowState"
+import { useSessionRow, type SessionRowProps } from "./useSessionRow"
 import { STATUS_DOT } from "./statusDot"
-import { useHoverPrefetch } from "./useHoverPrefetch"
-import type { ActiveSessionInfo, RunningProcess } from "./types"
+export type { SessionRowProps } from "./useSessionRow"
 
-export interface SessionRowProps {
-  session: ActiveSessionInfo
-  isActiveSession: boolean
-  proc: RunningProcess | undefined
-  killingPids: Set<number>
-  onSelectSession: (dirName: string, fileName: string) => void
-  onKill?: (pid: number, e: React.MouseEvent) => void
-  isNewlyCompleted?: boolean
-  customName?: string
-  /** When set, this session belongs to a git worktree — shows an indicator badge. */
-  worktreeName?: string
-  /** Number of teammate sessions nested under this lead — shows a collapse chip. */
-  teammateCount?: number
-  /** Whether the nested teammate group is currently collapsed. */
-  teammatesCollapsed?: boolean
-  /** Toggles the nested teammate group of the session with this id open/closed. */
-  onToggleTeammates?: (sessionId: string) => void
-  onDuplicateSession?: (dirName: string, fileName: string) => void
-  onDeleteSession?: (session: ActiveSessionInfo) => void
-  onArchiveSession?: (session: ActiveSessionInfo) => void
-  onUnarchiveSession?: (session: ActiveSessionInfo) => void
-  onRenameSession?: (sessionId: string, name: string) => void
-  /**
-   * Called after the user hovers or focuses the row for ~120ms. Should warm the
-   * session cache so the subsequent click dispatches synchronously. Optional
-   * — rows without this prop behave exactly as before.
-   */
-  onPrefetchSession?: (dirName: string, fileName: string) => void
-  onResumeSession?: (sessionId: string, cwd: string | undefined, dirName: string) => void
-}
-
-export const SessionRow = memo(function SessionRow({
-  session: s,
-  isActiveSession,
-  proc,
-  killingPids,
-  isNewlyCompleted,
-  customName,
-  worktreeName,
-  teammateCount,
-  teammatesCollapsed,
-  onToggleTeammates,
-  onSelectSession,
-  onKill,
-  onDuplicateSession,
-  onDeleteSession,
-  onArchiveSession,
-  onUnarchiveSession,
-  onRenameSession,
-  onPrefetchSession,
-  onResumeSession,
-}: SessionRowProps) {
+export const SessionRow = memo(function SessionRow(props: SessionRowProps) {
   const {
-    isLive,
-    isRunning,
-    isNativeIdle,
-    isDeferred,
-    isReadOnly,
-    isTeammate,
-    isArchived,
-    statusLabel,
-    dotState,
-    justFinished,
-  } = describeSessionRow(s, proc, isNewlyCompleted)
-  const [resuming, setResuming] = useState(false)
+    session: s,
+    isActiveSession,
+    proc,
+    killingPids,
+    customName,
+    worktreeName,
+    teammateCount,
+    teammatesCollapsed,
+    onToggleTeammates,
+    onSelectSession,
+    onKill,
+  } = props
+  const {
+    isLive, isNativeIdle, isDeferred, isTeammate, isArchived, statusLabel, dotState,
+    menu, archiveAction, canKill, canResume, resuming, handleResume,
+    justFinished, onHoverStart: handleHoverStart, onHoverEnd: handleHoverEnd,
+  } = useSessionRow(props)
   const archivedLabel = archivedReasonLabel(s.archivedReason)
   const title = sessionTitle(s, customName)
-  const archiveAction = isArchived
-    ? onUnarchiveSession && { label: "Restore from archive", icon: ArchiveRestore, run: () => onUnarchiveSession(s) }
-    : onArchiveSession && (!isRunning || s.switchedAccount) && { label: "Archive session", icon: Archive, run: () => onArchiveSession(s) }
-
-  // Hover-intent prefetch: warm the session cache after a short dwell. Fires
-  // on focus too so keyboard users benefit.
-  const { onHoverStart: handleHoverStart, onHoverEnd: handleHoverEnd } = useHoverPrefetch(
-    onPrefetchSession && !isActiveSession
-      ? () => onPrefetchSession(s.dirName, s.fileName)
-      : undefined,
-  )
-
-  const handleResume = (e: React.MouseEvent) => {
-    e.stopPropagation()
-    if (!onResumeSession || resuming) return
-    setResuming(true)
-    onResumeSession(s.sessionId, s.cwd, s.dirName)
-    // Reset after 3 s in case parent doesn't unmount the row immediately
-    setTimeout(() => setResuming(false), 3000)
-  }
 
   const sessionRow = (
     <div
@@ -197,12 +131,12 @@ export const SessionRow = memo(function SessionRow({
         </Button>
       )}
 
-      {isDeferred && onResumeSession && !isReadOnly && (
+      {canResume && (
         <Button
           type="button"
           variant="outline"
           size="xs"
-          onClick={handleResume}
+          onClick={(event) => { event.stopPropagation(); handleResume() }}
           disabled={resuming}
           className="shrink-0 text-warning"
           title="Resume to evaluate deferred permission"
@@ -245,41 +179,13 @@ export const SessionRow = memo(function SessionRow({
         </Button>
       )}
 
-      {proc && onKill && isRunning && !isArchived && !isReadOnly && (
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-xs"
-          onClick={(event) => onKill(proc.pid, event)}
-          disabled={killingPids.has(proc.pid)}
-          className="absolute right-0 top-0 text-destructive opacity-0 group-focus-within:opacity-100 group-hover:opacity-100"
-          title={`Kill PID ${proc.pid}`}
-          aria-label={`Kill process ${proc.pid}`}
-        >
-          <X data-icon="inline-start" />
-        </Button>
+      {canKill && proc && onKill && (
+        <KillProcessButton pid={proc.pid} disabled={killingPids.has(proc.pid)} onKill={onKill} />
       )}
     </div>
   )
 
-  if (onDuplicateSession || onDeleteSession || onRenameSession || onArchiveSession || onUnarchiveSession) {
-    return (
-      <SessionContextMenu
-        sessionLabel={s.slug || s.firstUserMessage?.slice(0, 30) || s.sessionId.slice(0, 12)}
-        customName={customName}
-        onDuplicate={onDuplicateSession ? () => onDuplicateSession(s.dirName, s.fileName) : undefined}
-        onDelete={onDeleteSession ? () => onDeleteSession(s) : undefined}
-        onRename={onRenameSession ? (name) => onRenameSession(s.sessionId, name) : undefined}
-        onArchive={onArchiveSession && !isArchived ? () => onArchiveSession(s) : undefined}
-        onUnarchive={onUnarchiveSession && isArchived ? () => onUnarchiveSession(s) : undefined}
-        archiveDisabled={isRunning && !s.switchedAccount}
-      >
-        {sessionRow}
-      </SessionContextMenu>
-    )
-  }
-
-  return sessionRow
+  return menu ? <SessionContextMenu {...menu}>{sessionRow}</SessionContextMenu> : sessionRow
 })
 
 // -- Helpers --

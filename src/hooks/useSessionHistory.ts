@@ -45,7 +45,7 @@ export function useSessionHistory() {
   const navigatingRef = useRef(false)
 
   /** Record a session visit. Skipped automatically during history navigation. */
-  const push = useCallback((dirName: string, fileName: string) => {
+  const push = useCallback((dirName: string, fileName: string, replaces?: HistoryEntry) => {
     if (navigatingRef.current) {
       navigatingRef.current = false
       return
@@ -53,7 +53,7 @@ export function useSessionHistory() {
     const key = `${dirName}/${fileName}`
     // Remove duplicate if already in history
     history.current = history.current.filter(
-      (e) => `${e.dirName}/${e.fileName}` !== key
+      (e) => `${e.dirName}/${e.fileName}` !== key && !(e.dirName === replaces?.dirName && e.fileName === replaces.fileName)
     )
     // Add to front (most recent)
     history.current.unshift({ dirName, fileName })

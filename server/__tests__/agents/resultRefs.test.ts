@@ -45,6 +45,30 @@ function expectEquivalent(kind: AgentKind, lines: string[]) {
 }
 
 describe("result projection v1", () => {
+  it("keeps image data out of user prompts, MCP results and repeated model history", async () => {
+    const root = tempDir()
+    setDataRoot(root)
+    const url = "data:image/png;base64," + BIG_IMAGE
+    const lines = [
+      { type: "event_msg", payload: { type: "user_message", message: "first", images: [url] } },
+      { type: "response_item", payload: { type: "message", role: "user", content: [{ type: "input_image", image_url: url }] } },
+      { type: "event_msg", payload: { type: "mcp_tool_call_end", result: { Ok: { content: [{ type: "image", mimeType: "image/png", data: BIG_IMAGE }] } } } },
+      { type: "response_item", payload: { type: "function_call_output", output: [{ type: "image_url", image_url: { url } }] } },
+      { type: "compacted", payload: { replacement_history: [url], retained_context: [url] } },
+      { type: "world_state", payload: { value: url } },
+    ].map(record => JSON.stringify(record))
+    const path = join(root, "s.jsonl")
+    writeFileSync(path, lines.join("\n") + "\n")
+    const { projected } = project("codex", lines)
+    expect(projected.join("")).not.toContain(BIG_IMAGE)
+    for (const line of projected.slice(0, 4)) {
+      const match = /r1\.[a-zA-Z0-9_-]+\.[a-zA-Z0-9_-]+/.exec(line)
+      const claims = decodeRef(match![0])!
+      expect(await readResultBody(formatFor("codex"), path, claims)).toEqual({ status: "ok", kind: "image", body: BIG_IMAGE })
+    }
+    expect(JSON.parse(projected[4])).toEqual({ type: "compacted", payload: {} })
+  })
+
   it("keeps a Claude transcript's structure, statuses and errors while its bodies stay behind", () => {
     setDataRoot(tempDir())
     const bashDiff = { files: Array.from({ length: 40 }, (_, i) => ({ filePath: `/repo/f${i}.ts`, hunks: [{ oldStart: 1, oldLines: 1, newStart: 1, newLines: 1, lines: [`-${"a".repeat(3000)}`, `+${"b".repeat(3000)}`] }] })) }

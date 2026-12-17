@@ -1,10 +1,12 @@
 import { useState, memo, useMemo } from "react"
 import { Users, ChevronRight, Loader2, ExternalLink } from "lucide-react"
 import { cn } from "@/lib/utils"
-import { formatDuration, parseSubAgentPath, shortenModel } from "@/lib/format"
-import type { SubAgentMessage } from "../../../shared/session/types"
+import { formatDuration, shortenModel } from "@/lib/format"
+import type { SubAgentMessage, ToolCall } from "../../../shared/session/types"
+import { AgentActivityPreview } from "./AgentActivityPreview"
+import type { SessionAddress } from "@/lib/sessionLoader"
 import { LiveSubagentTranscript } from "./LiveSubagentTranscript"
-import { buildAgentLabelMap, buildParentToolByAgent, orderAgentsByParent, workingAgents } from "./agent-utils"
+import { agentParentId, canOpenAgent, buildAgentLabelMap, buildParentToolByAgent, orderAgentsByParent, workingAgents } from "./agent-utils"
 import { useSubagentContent } from "@/hooks/useSubagentContent"
 import { useSessionContext } from "@/contexts/SessionContext"
 import { MessageMarkdown, preprocessMediaPaths } from "./markdown-components"
@@ -14,6 +16,7 @@ import { capabilitiesForDirName } from "@/lib/agents"
 
 interface AgentPanelProps {
   messages: SubAgentMessage[]
+  turnCalls?: ToolCall[]
   expandAll: boolean
   /** What one of these agents is called at the start of a line: "Sub-agent", "Background agent". */
   noun: string
@@ -39,13 +42,12 @@ function toolCallCount(count: number): string {
  * One line for the sub-agents or background agents a turn ran: who they were
  * and what they cost, in the grammar of a tool call's line.
  *
- * When expanded, shows only the FINAL text message returned from each agent to
- * the main agent (what the parent actually received back), plus a low-key
- * button that opens the sub-agent's full chat session in place of the current
- * view — the same behavior as clicking a sub-agent in the right sidebar.
+ * The task and returned text come from the parent. Fetch recent activity
+ * only when requested, and keep the full transcript a click away.
  */
 export const AgentPanel = memo(function AgentPanel({
   messages,
+  turnCalls,
   expandAll,
   noun,
   liveOnCallRow,
@@ -58,18 +60,9 @@ export const AgentPanel = memo(function AgentPanel({
   const observing = sseState === "connected" && (runtimeRunning || (isLive && WORKING_STATUSES.has(session?.digest?.status.status ?? "")))
   const working = useMemo(() => workingAgents(observing ? latestTurn?.subAgentActivity ?? [] : []), [observing, latestTurn])
   const hasSubagentTranscripts = capabilitiesForDirName(sessionSource?.dirName).subagentTranscripts
+  const parentSessionId = agentParentId(sessionSource)
   const { enrichedMessages: displayMessages, isLoading, unavailable } =
-    useSubagentContent(messages, isOpen && hasSubagentTranscripts)
-
-  // Parent session id used to construct sub-agent file paths. Mirrors the
-  // logic in AgentsPanel (sidebar) so navigation is consistent.
-  const parentSessionId = useMemo(() => {
-    if (!sessionSource?.fileName) return null
-    const sub = parseSubAgentPath(sessionSource.fileName)
-    if (sub) return sub.parentSessionId
-    const match = sessionSource.fileName.match(/^([^/]+)\.jsonl$/)
-    return match?.[1] ?? null
-  }, [sessionSource])
+    useSubagentContent(messages, isOpen && hasSubagentTranscripts, parentSessionId)
 
   const allMessages = useMemo(() => [...messages, ...displayMessages], [messages, displayMessages])
   const orderedAgents = useMemo(() => orderAgentsByParent(allMessages), [allMessages])
@@ -147,7 +140,7 @@ export const AgentPanel = memo(function AgentPanel({
   if (messages.length === 0) return null
 
   return (
-    <div className="min-w-0">
+    <div className="min-w-0 rounded-lg border border-border/70 bg-muted/20">
       <button
         type="button"
         aria-expanded={isOpen}
@@ -167,16 +160,17 @@ export const AgentPanel = memo(function AgentPanel({
         </span>
         {runningCount > 0 && <span className="shrink-0 text-xs font-medium text-info">{agentIds.length === 1 ? "Working" : `${runningCount} working`}</span>}
         {summaryStats && (
-          <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
+          <span className="min-w-0 truncate text-xs tabular-nums text-muted-foreground">
             {summaryStats.unfinished && <span className="text-destructive">Did not finish · </span>}
             {formatDuration(summaryStats.totalDuration)}
             {summaryStats.totalToolUses > 0 && ` · ${toolCallCount(summaryStats.totalToolUses)}`}
           </span>
         )}
+        <span className="shrink-0 text-xs text-info">{isOpen ? "Hide" : "Details"}</span>
         <ChevronRight
           className={cn(
-            "size-3.5 shrink-0 text-muted-foreground transition-[transform,opacity] pointer-fine:opacity-0 pointer-fine:group-hover/tool:opacity-100 pointer-fine:group-focus-visible/tool:opacity-100",
-            isOpen && "rotate-90 pointer-fine:opacity-100",
+            "size-3.5 shrink-0 text-muted-foreground transition-transform",
+            isOpen && "rotate-90",
           )}
           aria-hidden="true"
         />
@@ -190,7 +184,7 @@ export const AgentPanel = memo(function AgentPanel({
       })}
 
       {isOpen && (
-        <div className="motion-enter mb-1 ml-[15px] mt-1 flex flex-col gap-3">
+        <div className="motion-enter mb-1 ml-[15px] mr-2 mt-1 flex flex-col gap-3">
           {unavailable ? (
             <div className="py-1 text-xs italic text-muted-foreground">
               Sub-agent transcripts aren't available in a shared session.
@@ -204,9 +198,11 @@ export const AgentPanel = memo(function AgentPanel({
           {orderedAgents.map(({ agentId: id, depth }) => {
             const msg = finalMessageByAgent.get(id)
             const stats = statsByAgent.get(id)
-            // Opening a sub-agent chat is a session load, which a guest
-            // cannot perform, so the button would do nothing at all.
-            const canNavigate = hasSubagentTranscripts && !!sessionSource && !!parentSessionId && !unavailable
+            const toolId = parentToolByAgent.get(id)
+            const tier = toolId && turnCalls?.find(call => call.id === toolId)?.input.service_tier
+            const address = hasSubagentTranscripts && sessionSource && parentSessionId && canOpenAgent(id)
+              ? { dirName: sessionSource.dirName, fileName: parentSessionId + "/subagents/agent-" + id + ".jsonl" }
+              : undefined
             return (
               <AgentReturnItem
                 key={id}
@@ -217,14 +213,9 @@ export const AgentPanel = memo(function AgentPanel({
                 run={runByAgent.get(id)}
                 depth={depth}
                 liveToolUseId={liveToolUseId(id)}
-                canNavigate={canNavigate}
-                onOpen={() => {
-                  if (!canNavigate) return
-                  actions.handleLoadSession(
-                    sessionSource!.dirName,
-                    `${parentSessionId}/subagents/agent-${id}.jsonl`
-                  )
-                }}
+                address={address}
+                requestedTier={typeof tier === "string" ? tier : undefined}
+                onOpen={() => { if (address) actions.handleLoadSession(address.dirName, address.fileName) }}
               />
             )
           })}
@@ -246,7 +237,8 @@ interface AgentReturnItemProps {
   depth: number
   /** The call whose live output this item streams, unless that call's own row does. */
   liveToolUseId: string | undefined
-  canNavigate: boolean
+  address?: SessionAddress
+  requestedTier?: string
   onOpen: () => void
 }
 
@@ -258,9 +250,12 @@ function AgentReturnItem({
   run,
   depth,
   liveToolUseId,
-  canNavigate,
+  address,
+  requestedTier,
   onOpen,
 }: AgentReturnItemProps): React.ReactElement {
+  const speed = requestedTier === "priority" || requestedTier === "fast" ? "Fast"
+    : requestedTier === "ultrafast" ? "UltraFast" : requestedTier === "default" ? "Standard" : requestedTier
   const runLabel = [run?.model ? shortenModel(run.model) : null, run?.effort ? `${run.effort} effort` : null]
     .filter(Boolean)
     .join(" · ")
@@ -275,20 +270,22 @@ function AgentReturnItem({
       <div className="flex min-w-0 flex-1 flex-col gap-1.5">
         {/* Header: agent label + stats + open button */}
         <div className="group/agent flex min-h-6 flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
-          <span className="text-[13px] font-medium text-foreground/90">{agentLabel}</span>
+          <span className="wrap-anywhere text-[13px] font-medium text-foreground/90">{agentLabel}</span>
+          {status === "completed" && <span>Completed</span>}
           {ending && <span className={ending === "Failed" ? "text-destructive" : "text-warning"}>{ending}</span>}
           {runLabel && <span>{runLabel}</span>}
+          {speed && <span>Requested {speed}</span>}
           {stats?.durationMs != null && <span className="tabular-nums">{formatDuration(stats.durationMs)}</span>}
           {stats?.toolUseCount != null && stats.toolUseCount > 0 && (
             <span className="tabular-nums">{toolCallCount(stats.toolUseCount)}</span>
           )}
-          {canNavigate && (
+          {address && (
             <Button
               type="button"
               variant="ghost"
               size="xs"
               onClick={onOpen}
-              className="ml-auto transition-opacity pointer-fine:opacity-0 pointer-fine:group-hover/agent:opacity-100 pointer-fine:focus-visible:opacity-100"
+              className="ml-auto text-info"
               title="Open this sub-agent's full chat session"
             >
               <ExternalLink data-icon="inline-start" />
@@ -296,6 +293,14 @@ function AgentReturnItem({
             </Button>
           )}
         </div>
+
+        {message?.prompt && (
+          <details className="text-xs text-muted-foreground">
+            <summary className="cursor-pointer truncate hover:text-foreground">Task · {message.prompt}</summary>
+            <p className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap wrap-anywhere">{message.prompt}</p>
+          </details>
+        )}
+        {address && <AgentActivityPreview key={address.dirName + "/" + address.fileName} {...address} running={isRunning} returned={text?.at(-1)} />}
 
         {/* Final returned text — what the sub-agent handed back to the parent */}
         {hasText ? (
@@ -306,7 +311,7 @@ function AgentReturnItem({
           </div>
         ) : (
           <div className="flex flex-col gap-1">
-            <div className="inline-flex items-center gap-1.5 text-xs italic text-muted-foreground">
+            {(isRunning || ending || !address) && <div className="inline-flex items-center gap-1.5 text-xs italic text-muted-foreground">
               {isRunning ? (
                 <>
                   <Loader2 className="size-3 motion-safe:animate-spin" aria-hidden="true" />
@@ -317,7 +322,7 @@ function AgentReturnItem({
               ) : (
                 <>No return message from this agent</>
               )}
-            </div>
+            </div>}
             {liveToolUseId && <LiveSubagentTranscript toolUseId={liveToolUseId} />}
           </div>
         )}

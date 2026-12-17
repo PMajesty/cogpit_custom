@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react"
-import { ChevronDown, ChevronRight, Play, X } from "lucide-react"
+import { ChevronDown, ChevronRight, Play } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { KillProcessButton } from "./LiveSessionsChrome"
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip"
 import { cn } from "@/lib/utils"
 import { formatRelativeTime, dirNameToPath } from "@/lib/format"
@@ -171,18 +172,7 @@ function StripRow({
         </Button>
       )}
       {proc && onKill && !isReadOnlySession && (
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-xs"
-          onClick={(event) => onKill(proc.pid, event)}
-          disabled={killingPids.has(proc.pid)}
-          className="absolute right-0 top-0 text-destructive opacity-0 group-focus-within:opacity-100 group-hover:opacity-100"
-          title={`Kill PID ${proc.pid}`}
-          aria-label={`Kill process ${proc.pid}`}
-        >
-          <X data-icon="inline-start" />
-        </Button>
+        <KillProcessButton pid={proc.pid} disabled={killingPids.has(proc.pid)} onKill={onKill} />
       )}
     </div>
   )

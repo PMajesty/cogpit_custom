@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { runtimeFor } from "../../agents/runtimes"
 import { mayActHostWide } from "../../edition"
-import { registerCodexUsageResetRoutes } from "../../routes/codex-usage-reset"
+import { registerUsageResetRoutes } from "../../routes/codex-threads/usageReset"
 import { collectRoutes, createMockReqRes, getRouteHandler } from "../http-fixtures"
 
 vi.mock("../../edition", async (importOriginal) => ({
@@ -13,7 +13,7 @@ vi.mock("../../edition", async (importOriginal) => ({
 vi.mock("../../agents/runtimes", async original => ({ ...await original<typeof import("../../agents/runtimes")>(), runtimeFor: vi.fn() }))
 
 const call = vi.fn()
-const handler = getRouteHandler(collectRoutes(use => registerCodexUsageResetRoutes(use, { call })), "/api/codex/usage/reset")
+const handler = getRouteHandler(collectRoutes(use => registerUsageResetRoutes(use, { call })), "/api/codex/usage/reset")
 const request = { accountId: "test-account", creditId: "credit-1", idempotencyKey: "test-reset-attempt" }
 
 async function reset(body: unknown = request, method = "POST") {

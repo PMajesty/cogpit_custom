@@ -8,6 +8,21 @@ import { type SessionView, EMPTY_SESSION_DIGEST } from "../../../shared/session/
 
 // ── Helpers ─────────────────────────────────────────────────────────────
 
+it("retains the timeline position and search on account switch while updating the transcript source", () => {
+  const store = createSessionStore(makeSession())
+  const first = makeSource()
+  store.dispatch({ type: "LOAD_SESSION", source: first, session: makeSession(), isMobile: false })
+  store.dispatch({ type: "SET_SEARCH_QUERY", value: "important" })
+  const key = store.getState().sessionChangeKey
+  const source = makeSource({ dirName: "second" })
+  const session = makeSession({ sessionId: "second-thread", turns: [makeTurn({ id: "latest" })] })
+  const olderTurns = [makeTurn({ id: "reading" })]
+  store.dispatch({ type: "RELOAD_SESSION_CONTENT", session, source, accountSwitch: { olderTurns } })
+  expect(store.getState()).toMatchObject({ sessionChangeKey: key, sessionSource: { ...source, replaces: { dirName: first.dirName, fileName: first.fileName } }, searchQuery: "important" })
+  expect(store.getState().session?.turns.map(turn => turn.id)).toEqual(["reading", "latest"])
+  expect(liveWindowOf(store.getState())?.turns).toBe(session.turns)
+})
+
 it("reopens a paged chat with the exact turn array retained by its streaming worker", () => {
   const tail = makeSession({ turns: [makeTurn({ id: "latest" })] })
   const store = createSessionStore(tail)

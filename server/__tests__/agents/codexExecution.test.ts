@@ -38,6 +38,26 @@ function client(overrides: Partial<CodexExecutionClient> = {}): CodexExecutionCl
 }
 
 describe("Codex execution mappings", () => {
+  it("requests a separate spawn tier while preserving the parent and existing guidance", async () => {
+    const runtime = client()
+    vi.mocked(codexSessionConfig).mockResolvedValue({ developer_instructions: "Keep me" })
+    await startCodexExecution(runtime, { cwd: "/work", serviceTier: "priority", subagentTier: "ultrafast" })
+    const config = vi.mocked(runtime.startThread).mock.calls[0][0]?.config
+    expect(config).toMatchObject({
+      "features.multi_agent_v2.expose_spawn_agent_service_tier": true,
+      developer_instructions: expect.stringContaining("Keep me"),
+    })
+    expect(vi.mocked(runtime.startTurn).mock.calls[0][0]).toMatchObject({
+      serviceTier: "priority",
+      additionalContext: { subagent_speed: { kind: "application", value: expect.stringContaining('service_tier="ultrafast"') } },
+    })
+    await continueCodexExecution(runtime, "thread-1", { cwd: "/work", subagentTier: "" })
+    expect(vi.mocked(runtime.resumeThread).mock.calls[0][1]?.config).toEqual({ developer_instructions: "Keep me" })
+    expect(vi.mocked(runtime.startTurn).mock.calls[1][0]).toMatchObject({
+      additionalContext: { subagent_speed: { value: expect.stringContaining("Omit service_tier") } },
+    })
+  })
+
   it("preserves Ultrafast and explicit standard instead of reducing them to a Fast toggle", async () => {
     const runtime = client()
     const started = await startCodexExecution(runtime, { cwd: "/work", message: "Go", serviceTier: "ultrafast", fastMode: true })

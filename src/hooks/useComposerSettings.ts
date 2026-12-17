@@ -1,11 +1,49 @@
 import { splitInstanceDirName } from "../../shared/session/instances"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { useDeviceScopedKey } from "@/contexts/DevicePaneContext"
-import { useModelCapabilities } from "@/hooks/useModelCapabilities"
+import { modelCapabilities } from "@/hooks/useModelCapabilities"
+import { useModelOptions } from "@/hooks/useModelOptions"
+import { useNewChatModel } from "@/lib/agents/preferredAccount"
 import type { SessionSource } from "@/lib/sessionSource"
 import type { ModelFallbackNotice } from "../../shared/session/sessionDigest"
 import { capabilitiesFor, DEFAULT_AGENT_KIND, type AgentKind, descriptorFor } from "@/lib/agents"
 import { isUltracodeCapableModel } from "@/lib/utils"
+
+/** The home can be composing for a different connection than the open chat. */
+export function useComposerModel(kind: AgentKind, instanceId: string, session: SessionSource | null = null, load = true) {
+  const options = useModelOptions(kind, instanceId, load)
+  const draft = useNewChatModel(kind, instanceId, options)
+  const key = useDeviceScopedKey(JSON.stringify([kind, session?.dirName, session?.fileName]))
+  const [models, setModels] = useState<Record<string, string>>({})
+  const [efforts, setEfforts] = useState<Record<string, string>>({})
+  const setSessionModel = useCallback((model: string | ((current: string) => string)) => {
+    setModels(previous => {
+      const current = previous[key] ?? ""
+      const next = typeof model === "function" ? model(current) : model
+      return next === current ? previous : { ...previous, [key]: next }
+    })
+  }, [key])
+  const setSessionEffort = useCallback((effort: string) => {
+    setEfforts(previous => previous[key] === effort ? previous : { ...previous, [key]: effort })
+  }, [key])
+  const [childSpeeds, setChildSpeeds] = useState<Record<string, string | undefined>>({})
+  const setSessionSubagentTier = useCallback((tier: string | undefined) => {
+    setChildSpeeds(prev => prev[key] === tier ? prev : { ...prev, [key]: tier })
+  }, [key])
+  const selectedModel = session ? models[key] ?? "" : draft.model
+  const capabilities = modelCapabilities(kind, selectedModel, options)
+  const speed = session ? childSpeeds[key] : draft.subagentTier
+  return {
+    selectedModel,
+    setSelectedModel: session ? setSessionModel : draft.setModel,
+    selectedEffort: session ? efforts[key] ?? "" : draft.effort,
+    setSelectedEffort: session ? setSessionEffort : draft.setEffort,
+    capabilities,
+    storedSubagentTier: speed,
+    subagentTier: !speed || speed === "default" || capabilities.serviceTiers.some(tier => tier.value === speed) ? speed : "",
+    setSubagentTier: session ? setSessionSubagentTier : draft.setSubagentTier,
+  }
+}
 
 interface UseComposerSettingsOptions {
   agentKind: AgentKind | undefined
@@ -34,38 +72,17 @@ export function useComposerSettings({
 }: UseComposerSettingsOptions) {
   const effectiveAgentKind = agentKind ?? DEFAULT_AGENT_KIND
 
-  // An empty model or effort delegates to the provider's recommended default.
-  const [draftModel, setDraftModel] = useState("")
-  const [sessionModels, setSessionModels] = useState<Record<string, string>>({})
-  const modelKey = useDeviceScopedKey(JSON.stringify([effectiveAgentKind, sessionSource?.dirName, sessionSource?.fileName]))
-  const inSession = !!sessionSource
-  const selectedModel = inSession ? sessionModels[modelKey] ?? "" : draftModel
-  const setSelectedModel = useCallback((model: string | ((current: string) => string)) => {
-    if (!inSession) return setDraftModel(model)
-    setSessionModels(previous => {
-      const current = previous[modelKey] ?? ""
-      const next = typeof model === "function" ? model(current) : model
-      return next === current ? previous : { ...previous, [modelKey]: next }
-    })
-  }, [inSession, modelKey])
-  const [selectedEffort, setSelectedEffort] = useState("")
+  const instanceId = splitInstanceDirName(sessionSource?.dirName ?? pendingDirName).instanceId
+  const {
+    selectedModel, setSelectedModel, selectedEffort, setSelectedEffort,
+    subagentTier, storedSubagentTier, setSubagentTier,
+    capabilities: { fastTier, serviceTiers, imageInput: imageInputAvailable, normalizeEffort },
+  } = useComposerModel(effectiveAgentKind, instanceId, sessionSource, loadModels)
   const [contextWindowTokens, setContextWindowTokens] = useState<number | null>(null)
   const [fastModeEnabled, setFastModeEnabled] = useState(false)
   const [selectedServiceTier, setServiceTier] = useState<string | undefined>()
   const [ultracodeEnabled, setUltracodeEnabled] = useState(false)
 
-  const {
-    options: availableModelOptions,
-    fastTier,
-    serviceTiers,
-    imageInput: imageInputAvailable,
-    normalizeEffort,
-  } = useModelCapabilities(
-    effectiveAgentKind,
-    selectedModel,
-    splitInstanceDirName(sessionSource?.dirName ?? pendingDirName).instanceId,
-    loadModels,
-  )
   const ultracodeAvailable = isUltracodeCapableModel(
     effectiveAgentKind,
     selectedModel || sessionModel,
@@ -111,16 +128,6 @@ export function useComposerSettings({
     setModelFallbackNotice(null)
   }, [])
 
-  // A model selected for one provider must not leak into an incompatible
-  // session after the user changes project or agent.
-  useEffect(() => {
-    if (!selectedModel) return
-    if (sessionSource || !pendingDirName || !availableModelOptions.some(option => option.value)) return
-    if (!availableModelOptions.some((option) => option.value === selectedModel)) {
-      setSelectedModel("")
-    }
-  }, [availableModelOptions, selectedModel, sessionSource, pendingDirName, setSelectedModel])
-
   useEffect(() => {
     if (!modelFallbackNotice) return
     const timer = setTimeout(() => setModelFallbackNotice(null), 12_000)
@@ -139,8 +146,6 @@ export function useComposerSettings({
   }, [isLive, fallback, effectiveAgentKind])
 
   return {
-    draftModel,
-    setDraftModel,
     contextWindowTokens,
     setContextWindowTokens,
     contextWindowAvailable: capabilitiesFor(effectiveAgentKind).configurableContextWindow,
@@ -150,8 +155,13 @@ export function useComposerSettings({
     setSelectedEffort,
     fastModeEnabled,
     serviceTier,
+    // Catalog discovery can finish after hydration. Persist the choice, even during that gap.
+    storedServiceTier: selectedServiceTier,
     serviceTierAvailable: !!descriptorFor(effectiveAgentKind).serviceTier,
     setServiceTier,
+    storedSubagentTier,
+    subagentTier,
+    setSubagentTier,
     ultracodeEnabled,
     effectiveEffort,
     fastModeAvailable,

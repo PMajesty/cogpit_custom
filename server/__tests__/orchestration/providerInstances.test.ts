@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { readFile, writeFile } from "node:fs/promises"
 import { resolve, join } from "node:path"
-import { createProviderInstance, instanceAuthEnvironment } from "../../agents/instanceConfigurations"
+import { createProviderInstance, instanceAuthEnvironment, requireNativeAccount } from "../../agents/instanceConfigurations"
 import { createInstanceRuntime, providerInstanceEnvironment } from "../../agents/instanceRuntime"
 import { createInstanceStore } from "../../agents/instanceStores"
 import { descriptorFor } from "../../../shared/session/agent-descriptors"
@@ -27,6 +27,23 @@ async function instance(label: string, args: string[] = []) {
 async function until(predicate: () => boolean, timeout = 10000) { const deadline = Date.now() + timeout; while (!predicate()) { if (Date.now() > deadline) throw new Error("Provider state did not arrive"); await new Promise((resolve) => setTimeout(resolve, 20)) } }
 describe("provider instance environment", () => {
   afterEach(() => { resetServerPortForTest(); vi.unstubAllEnvs() })
+
+  it("checks the live account configuration before linking private transcripts", async () => {
+    const account = await createProviderInstance({ agent: "codex", label: "Native" })
+    vi.stubEnv("CODEX_HOME", account.homeDir)
+    await requireNativeAccount("codex", account.id)
+    await requireNativeAccount("codex", "default")
+    for (const setting of ['model_provider = "qcode"', 'model_provider = "custom"', 'openai_base_url = "https://example.test"',
+      'profile = "other"\n[profiles.other]\nmodel_provider = "custom"']) {
+      await writeFile(join(account.homeDir, "config.toml"), setting)
+      await expect(requireNativeAccount("codex", account.id)).rejects.toMatchObject({ status: 409 })
+      await expect(requireNativeAccount("codex", "default")).rejects.toMatchObject({ status: 409 })
+    }
+    await writeFile(join(account.homeDir, "config.toml"), 'key = "unfinished')
+    await expect(requireNativeAccount("codex", account.id)).rejects.toMatchObject({
+      status: 409, message: "Could not verify the account configuration",
+    })
+  })
 
   it("uses a separate credential file and the same Codex home for login and execution", async () => {
     vi.stubEnv("CODEX_HOME", "/default-account")

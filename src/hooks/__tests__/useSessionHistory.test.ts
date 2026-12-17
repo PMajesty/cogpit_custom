@@ -8,6 +8,14 @@ const KEPT = "00000000-0000-4000-8000-000000000002"
 describe("useSessionHistory", () => {
   beforeEach(() => localStorage.clear())
 
+  it("keeps a single visit after switching accounts", () => {
+    const { result } = renderHook(() => useSessionHistory())
+    result.current.push("other", "other.jsonl")
+    result.current.push("one", "same.jsonl")
+    result.current.push("two", "same.jsonl", { dirName: "one", fileName: "same.jsonl" })
+    expect(result.current.goBack()).toEqual({ dirName: "other", fileName: "other.jsonl" })
+  })
+
   it("forgets every visit to a session, its sub-agents included, and remembers that", () => {
     const { result } = renderHook(() => useSessionHistory())
     act(() => {

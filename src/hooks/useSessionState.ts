@@ -78,7 +78,7 @@ export type SessionAction =
   /** A streamed update of the load `loadId`; one from an earlier load of the session is dropped. */
   | { type: "UPDATE_SESSION"; session: SessionView; loadId: number }
   | { type: "SET_OLDER_TURNS"; turns: Turn[] }
-  | { type: "RELOAD_SESSION_CONTENT"; session: SessionView; source: SessionSource }
+  | { type: "RELOAD_SESSION_CONTENT"; session: SessionView; source: SessionSource; accountSwitch?: { olderTurns?: Turn[] } }
   | { type: "SET_CURRENT_MEMBER_NAME"; name: string | null }
   | { type: "GUARD_MOBILE_TAB"; hasSession: boolean }
   | { type: "SET_LOADING_MEMBER"; name: string | null }
@@ -290,15 +290,21 @@ function sessionReducer(state: SessionState, action: SessionAction): SessionStat
       }
     }
 
-    case "RELOAD_SESSION_CONTENT":
+    case "RELOAD_SESSION_CONTENT": {
+      const previous = action.accountSwitch && state.sessionSource
+      // Mounting the tail alone would anchor the reader at its first turn.
+      const olderTurns = action.accountSwitch?.olderTurns ?? []
       return {
         ...state,
-        ...openSession(action.session),
-        sessionSource: action.source,
+        ...composeSession(action.session, action.session.turns, olderTurns, action.source.agentKind),
+        windowTurns: action.session.turns,
+        olderTurns,
+        sessionSource: previous ? { ...action.source, replaces: { dirName: previous.dirName, fileName: previous.fileName } } : action.source,
         activeTurnIndex: null,
         activeToolCallId: null,
-        sessionChangeKey: state.sessionChangeKey + 1,
+        sessionChangeKey: previous ? state.sessionChangeKey : state.sessionChangeKey + 1,
       }
+    }
 
     case "SET_CURRENT_MEMBER_NAME":
       if (state.currentMemberName === action.name) return state

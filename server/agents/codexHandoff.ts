@@ -1,4 +1,5 @@
-import type { ModelHandoffStatus, ModelHandoffChange } from "../../shared/contracts/modelHandoff"
+import { HANDOFF_MODEL, handoffModelChanges, type HandoffReceipt, type HandoffSettings } from "./handoffReceipt"
+import type { ModelHandoffStatus } from "../../shared/contracts/modelHandoff"
 import type { CodexNotification } from "./codexAppServerProtocol"
 
 export const REFUSAL_MARKER = "TASK_REFUSED"
@@ -10,7 +11,6 @@ export const EXTENDED_HANDOFF_PROMPT = [
   "Do not stop after a single fix or check. Complete the related steps, resolve errors, and verify the resulting behavior.",
   "Report intermediate progress in commentary and keep working. Yield only after completing and checking the subtask; summarize the result and any remaining limitations.",
 ].join("\n\n")
-export const HANDOFF_MODEL = "gpt-6.1-sol"
 
 export function withRefusalInstruction(instructions: string, enabled: boolean): string {
   return enabled && !instructions.includes(REFUSAL_INSTRUCTION)
@@ -25,32 +25,6 @@ export function refusalPrefix(text: string, complete = false): "match" | "pendin
   return prefix.startsWith(REFUSAL_MARKER) && /^[.\s]/.test(prefix.slice(REFUSAL_MARKER.length)) ? "match" : "no"
 }
 
-export interface HandoffSettings { model: string; effort?: string; serviceTier?: string | null }
-export interface HandoffReceipt {
-  /** Last confirmed handoff, retained across ordinary turns and recovery. */
-  lastHandoffAt?: string
-  extendedPrompt?: boolean
-  modelChanges?: ModelHandoffChange[]
-  sourceTurnId: string
-  sourceItemId: string
-  fallbackTurnId?: string
-  preferred: HandoffSettings
-  phase: ModelHandoffStatus["phase"]
-  holdingContinuation?: boolean
-  fallbackTurnIds?: string[]
-  answerCommandId?: string
-  answerTurnId?: string
-  cancelled?: boolean
-  notified?: boolean
-  returnNotified?: boolean
-}
-
-export function handoffModelChanges(receipt?: Partial<HandoffReceipt>): ModelHandoffChange[] | undefined {
-  if (receipt?.modelChanges?.length) return receipt.modelChanges
-  if (!receipt?.notified || !receipt.fallbackTurnId) return undefined
-  // Old receipts identify the affected turn but not the exact switch time.
-  return [{ turnId: receipt.fallbackTurnId, at: "", model: receipt.fallbackTurnId === receipt.sourceTurnId ? "<mixed>" : HANDOFF_MODEL }]
-}
 interface HandoffPorts {
   call<T>(method: string, params: Record<string, unknown>): Promise<T>
   active(threadId: string): string | undefined

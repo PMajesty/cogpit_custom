@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest"
-import { render, screen } from "@testing-library/react"
+import { fireEvent, render, screen } from "@testing-library/react"
 import type { ReactNode } from "react"
 import { SessionContextMenu } from "../SessionContextMenu"
 import { ProjectContextMenu } from "../ProjectContextMenu"
@@ -83,4 +83,22 @@ describe("ProjectContextMenu — archive idle sessions", () => {
     )
     expect(screen.queryByRole("menuitem", { name: /Archive/ })).not.toBeInTheDocument()
   })
+})
+
+it.each(["session", "project"])("resets a cancelled %s rename and allows clearing the name", async (kind) => {
+  const rename = vi.fn()
+  render(kind === "session"
+    ? <SessionContextMenu sessionLabel="Original" customName="Alias" onRename={rename}>row</SessionContextMenu>
+    : <ProjectContextMenu projectLabel="Original" customName="Alias" onRename={rename}>row</ProjectContextMenu>)
+  const open = () => fireEvent.click(screen.getByRole("menuitem", { name: `Rename ${kind}` }))
+  open()
+  fireEvent.change(await screen.findByRole("textbox"), { target: { value: "Draft" } })
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }))
+  expect(rename).not.toHaveBeenCalled()
+  open()
+  const input = await screen.findByRole("textbox")
+  expect(input).toHaveValue("Alias")
+  fireEvent.change(input, { target: { value: "" } })
+  fireEvent.click(screen.getByRole("button", { name: "Save" }))
+  expect(rename).toHaveBeenCalledWith("")
 })

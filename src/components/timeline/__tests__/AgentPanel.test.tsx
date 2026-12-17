@@ -1,10 +1,12 @@
-import { cleanup, render, screen } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { InSession } from "@/__tests__/InSession"
 import type { SessionControls } from "@/contexts/SessionContext"
 import type { SubAgentMessage } from "../../../../shared/session/types"
 import type { SessionView } from "../../../../shared/session/sessionDigest"
+import { descriptorFor } from "@/lib/agents"
 import { AgentPanel } from "../AgentPanel"
+import { AgentActivityPreview } from "../AgentActivityPreview"
 
 const authFetch = vi.hoisted(() => vi.fn())
 vi.mock("@/lib/auth", () => ({ authFetch }))
@@ -65,6 +67,78 @@ afterEach(() => {
   window.history.pushState({}, "", "/")
 })
 
+it("opens a dated rollout in the same account and previews only public activity on demand", async () => {
+  const provider = descriptorFor("codex")
+  const parent = "01234567-1234-1234-1234-123456789012"
+  const dirName = "instance__work__" + provider.dirName.encode("/work")
+  const handleLoadSession = vi.fn()
+  const controls = { sessionSource: { dirName, fileName: provider.sessionFile.name(parent) }, actions: { handleLoadSession } } as unknown as SessionControls
+  authFetch.mockResolvedValue({ ok: true, json: async () => ({
+    unit: "turns",
+    headerLines: [JSON.stringify({ type: "session_meta", payload: { id: "ag1", cwd: "/work" } })],
+    tailLines: [
+      { type: "event_msg", payload: { type: "task_started", turn_id: "one" } },
+      { type: "response_item", payload: { type: "reasoning", summary: [{ type: "summary_text", text: "Public progress" }], encrypted_content: "opaque-token" } },
+      { type: "response_item", payload: { type: "message", role: "assistant", content: [{ type: "output_text", text: "Checking files" }] } },
+    ].map(record => JSON.stringify(record)),
+  }) })
+  render(<InSession session={SESSION} controls={controls}>
+    <AgentPanel messages={[{ ...summaryOnlyAgent(), parentToolUseId: "spawn", status: "completed", prompt: "Check routes" }]}
+      turnCalls={[{ id: "spawn", name: "spawn_agent", input: { service_tier: "ultrafast" }, result: null, isError: false, timestamp: "" }]}
+      expandAll={false} noun="Sub-agent" />
+  </InSession>)
+  fireEvent.click(screen.getByRole("button", { name: /^Sub-agent/ }))
+  expect(screen.getByText("Requested UltraFast")).toBeInTheDocument()
+  expect(authFetch).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole("button", { name: "Recent activity" }))
+  expect(await screen.findByText("Public progress")).toBeInTheDocument()
+  expect(screen.getByText("Checking files")).toBeInTheDocument()
+  expect(screen.queryByText(/opaque-token/)).toBeNull()
+  fireEvent.click(screen.getByRole("button", { name: "Open chat" }))
+  expect(handleLoadSession).toHaveBeenCalledWith(dirName, parent + "/subagents/agent-ag1.jsonl")
+})
+
+it("refreshes only an expanded running agent and cancels work on close", async () => {
+  vi.useFakeTimers()
+  try {
+    const address = { dirName: "project", fileName: "parent/subagents/agent-1.jsonl" }
+    const view = render(<AgentActivityPreview {...address} running />)
+    expect(authFetch).not.toHaveBeenCalled()
+    const toggle = async (label: string) => {
+      await act(async () => { fireEvent.click(screen.getByRole("button", { name: label })) })
+    }
+    await toggle("Recent activity")
+    expect(authFetch).toHaveBeenCalledTimes(1)
+    await act(async () => { await vi.advanceTimersByTimeAsync(5000) })
+    expect(authFetch).toHaveBeenCalledTimes(2)
+    const signal = authFetch.mock.calls[1][1].signal
+    await toggle("Hide activity")
+    expect(signal.aborted).toBe(true)
+    await act(async () => { await vi.advanceTimersByTimeAsync(10_000) })
+    expect(authFetch).toHaveBeenCalledTimes(2)
+    view.rerender(<AgentActivityPreview {...address} running={false} />)
+    await toggle("Recent activity")
+    await act(async () => { await vi.advanceTimersByTimeAsync(10_000) })
+    expect(authFetch).toHaveBeenCalledTimes(3)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it("uses the same native parent folder for a named account's returned message", async () => {
+  const parent = "01234567-1234-1234-1234-123456789012"
+  const dirName = "instance__work__" + descriptorFor("codex").dirName.encode("/work")
+  const controls = { sessionSource: { dirName, fileName: descriptorFor("codex").sessionFile.name(parent) },
+    isLive: true, actions: { handleLoadSession: vi.fn() } } as unknown as SessionControls
+  render(<InSession session={{ ...SESSION, sessionId: "i-work__ZW5jb2RlZA" }} controls={controls}>
+    <AgentPanel messages={[{ ...summaryOnlyAgent(), durationMs: 1200 }]} expandAll noun="Sub-agent" />
+  </InSession>)
+  expect(authFetch).toHaveBeenCalledWith(
+    "/api/sessions/" + dirName + "/" + parent + "/subagents/agent-ag1.jsonl?tail=1&projection=results-v1",
+  )
+  await waitFor(() => expect(screen.queryByText("Loading agent output...")).toBeNull())
+})
+
 describe("AgentPanel on a shared session", () => {
   it("says why the transcript is missing instead of expanding to nothing", () => {
     window.history.pushState({}, "", "/shared/sess-1")
@@ -84,12 +158,13 @@ describe("AgentPanel on a shared session", () => {
     expect(screen.queryByRole("button", { name: /open chat/i })).toBeNull()
   })
 
-  it("says nothing of the sort for the host, who can load the file", () => {
+  it("says nothing of the sort for the host, who can load the file", async () => {
     renderPanel()
     expect(screen.queryByText(UNAVAILABLE)).toBeNull()
     expect(authFetch).toHaveBeenCalledWith(
       "/api/sessions/-Users-me-proj/sess-1/subagents/agent-ag1.jsonl?tail=1&projection=results-v1",
     )
+    await waitFor(() => expect(screen.queryByText("Loading agent output...")).toBeNull())
   })
 
   it("stays quiet when the agent's transcript is already inline", () => {
@@ -97,6 +172,7 @@ describe("AgentPanel on a shared session", () => {
     renderPanel([{ ...summaryOnlyAgent(), text: ["done"] }])
     expect(screen.queryByText(UNAVAILABLE)).toBeNull()
     expect(screen.getByText("done")).toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: /Open chat|Recent activity/ })).toBeNull()
   })
 })
 

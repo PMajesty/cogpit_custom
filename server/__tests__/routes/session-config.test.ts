@@ -130,6 +130,13 @@ describe("session-config routes", () => {
     expect(res.statusCode).toBe(200)
     expect(prefer).toHaveBeenCalledWith(id, ["model", "serviceTier"])
   })
+  it("persists subagent speed separately and rejects unsafe identifiers", async () => {
+    const key = "/child-speed.jsonl"
+    expect((await invoke("PUT", key, JSON.stringify({ subagentTier: "ultrafast" }))).statusCode).toBe(200)
+    expect((await invoke("PUT", key, JSON.stringify({ subagentTier: "bad input" }))).statusCode).toBe(400)
+    expect((await invoke("GET", key)).json()).toEqual({ subagentTier: "ultrafast" })
+  })
+
   it("returns an empty object for a key with no stored config", async () => {
     const res = await invoke("GET", "/abc-123.jsonl")
     expect(res.statusCode).toBe(200)

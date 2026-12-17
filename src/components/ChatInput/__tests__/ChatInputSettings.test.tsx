@@ -275,7 +275,22 @@ describe("ChatInputSettings", () => {
     })
   })
 
-  it("keeps the live connection read-only", async () => {
+  it("stages another live connection without applying changes to the current session", async () => {
+    const change = vi.fn()
+    const apply = vi.fn()
+    const switchConnection = vi.fn()
+    render(<ChatInputSettings isNewSession={false} agentKind="claude" canChangeAgent
+      onSwitchConnection={switchConnection} onApplySettings={apply}
+      selectedModel="current" selectedEffort="high" onModelChange={change} onEffortChange={change} />)
+    const user = userEvent.setup()
+    await user.click(screen.getByRole("button", { name: /^Connection: Claude Code/ }))
+    await user.click(screen.getByRole("radio", { name: /Codex · OpenAI/ }))
+    expect(switchConnection).toHaveBeenCalledWith("codex", "default", "Codex · OpenAI")
+    expect(change).not.toHaveBeenCalled()
+    expect(apply).not.toHaveBeenCalled()
+  })
+
+  it("keeps the live connection read-only when switching is unavailable", async () => {
     render(
       <ChatInputSettings
         agentKind="claude"
@@ -291,7 +306,7 @@ describe("ChatInputSettings", () => {
     expect(within(panel).queryByRole("radio", { name: /OpenAI/ })).not.toBeInTheDocument()
     await userEvent.keyboard("{Escape}")
     await userEvent.click(screen.getByRole("button", { name: /^Current connection:/ }))
-    await waitFor(() => expect(screen.getByText(/This live session keeps its connection/)).toBeVisible())
+    await waitFor(() => expect(screen.getByRole("dialog", { name: "Current connection" })).toBeVisible())
   })
 
   it("offers Ultracode for capable active Claude sessions and applies the toggle", async () => {

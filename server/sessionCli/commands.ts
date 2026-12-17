@@ -1,16 +1,15 @@
 import { accessLevelOf, editionModule } from "../edition"
 import { accessAtLeast } from "../../shared/contracts/sessionAccess"
 import { acknowledgeTask, cancelTask, refreshDelegatedTasks, settleWaitedTasks } from "../orchestration/delegatedTasks"
-import { delegationAuthority } from "../lib/delegationAuthority"
+import { delegationAuthority, resumeDelegations } from "../lib/delegationAuthority"
 import { orchestrationStore } from "../orchestration/storage"
-import { resumeDelegations } from "../lib/delegationAuthority"
 import { hostname } from "node:os"
 import type { IncomingMessage } from "node:http"
 import type { CommandReceipt } from "../../shared/contracts/orchestration"
 import { isAbsolute, resolve } from "node:path"
 import { AGENT_KINDS, agentKindForDirName, descriptorFor, type AgentKind } from "../../shared/session/agent-descriptors"
 import { resolveSessionAgent } from "../agents/runtimes"
-import { formatThreadMessage } from "../../shared/session/threadMessage"
+import { formatThreadMessage, threadMessageAgent } from "../agents/threadMessages"
 import { sessionEffort } from "../lib/sessionSettings"
 import type { PendingInput, PendingInputResponse } from "../agents/pendingInput"
 import { deviceJson } from "../hub/deviceRequest"
@@ -90,7 +89,7 @@ Start and drive other agent sessions through Cogpit. Output is JSON unless noted
         Manage recurring instructions in your own chat. A reminder joins the active turn
         when supported. Other busy chats receive it when ready.
   send ID MESSAGE [--command-id ID] [--steer|--queue|--interrupt] [--wait] [--timeout SECS]
-        Agent messages to a local Codex chat join the active turn by default.
+        Agent messages to a local ${threadMessageAgent.displayName} chat join the active turn by default.
         --queue waits for the next turn. Reuse --command-id on retries. --steer joins
         a supported running turn; --interrupt restarts it. Sent to your own
         child, its result notifies you like the first turn's does.
@@ -447,7 +446,7 @@ async function sendCommand(inv: CliInvocation, rest: string[]): Promise<CliOutpu
   const commandId = args.values.get("command-id") ?? inv.invocationId
   if (["steer", "interrupt", "queue"].filter(flag => args.switches.has(flag)).length > 1) throw new UsageError("Choose one delivery mode")
   const sender = inv.callerSessionId
-  const fromThread = sender && sender !== sessionId && !host.remote && (await resolveSessionAgent(sessionId)).kind === "codex"
+  const fromThread = sender && sender !== sessionId && !host.remote && (await resolveSessionAgent(sessionId)).kind === threadMessageAgent.kind
   if (fromThread) await requireSessionAccess(inv, sender, true)
   const interrupt = args.switches.has("interrupt")
   const steer = args.switches.has("steer") || (fromThread && !args.switches.has("queue"))

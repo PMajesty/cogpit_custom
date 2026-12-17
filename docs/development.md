@@ -4,6 +4,11 @@ Cogpit uses Bun for development. Use Bun 1.3.14 to match CI. The npm launcher is
 
 The server also needs its Rust core, `cogpit-core`. Install Rust with [rustup](https://rustup.rs); `rust-toolchain.toml` selects the version. `bun run dev`, `electron:dev`, `test` and `serve` build the core first with `bun run build:core`, and cargo makes repeat builds quick. See [the Rust core design](architecture/rust-core.md).
 
+For the Windows fork, start with the [customization map](../CUSTOMIZATIONS.md).
+The [v3.8.2 plans](https://github.com/gentritbiba/cogpit/tree/v3.8.2/docs/plans)
+preserve earlier implementation checklists and CLI audits. To read a retired
+file locally, use `git show v3.8.2:docs/plans/<filename>`.
+
 ## Run locally
 
 ```bash
@@ -53,13 +58,22 @@ Installs from a release update themselves in the app (Cogpit swaps the bundle on
 
 ## Check a change
 
-The root and cogpit-memory have separate test suites. Install the package's development dependencies before running its checks.
+The application, Rust workspace and memory package have separate suites.
+Install the package dependencies before running these checks. The public
+configuration excludes the private edition even when it is checked out.
 
 ```bash
 bun run lint
 bun run typecheck
+bun run typecheck:tests
 bun run check:agents
+bun run check:architecture
+bun run check:codex-protocol
+bun run check:duplicates
+bun run check:cogpit-memory-sync
+bun run check:cogpit-skill-sync
 bun run test
+bun run test:public
 
 cargo fmt --all --check
 cargo clippy --all-targets -- -D warnings
@@ -68,6 +82,17 @@ cargo test
 cd packages/cogpit-memory
 bun test
 ```
+
+On Windows, run the two application suites with
+[`./scripts/custom/Test-Windows.ps1`](../scripts/custom/Test-Windows.ps1)
+and the same command with `-Public`. This selects Git Bash and OpenSSL.
+Use `-Workers` to limit parallelism. `bun run check:public-clone` checks the
+committed HEAD in a temporary worktree without the edition submodule.
+
+For the [Windows customization](../CUSTOMIZATIONS.md), run
+`python -B scripts/custom/test_qcode_images.py -v`. To include native loopback
+tests, set `COGPIT_NATIVE_CODEX` to the native executable and `QCODE_CATALOG`
+to a configured model catalog. These tests use a local endpoint.
 
 On Bun 1.4.0-canary.1, the package's sqlite-backed `search-index.test.ts`, `commands/search.test.ts`, and `commands/index-cmd.test.ts` can report all tests passing and then crash during teardown. Run those files individually to read their results.
 

@@ -3,7 +3,7 @@ import { render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import type { CommandReceipt } from "../../../shared/contracts/orchestration"
 import type { ConversationState } from "@/lib/conversationState"
-import { formatThreadMessage } from "../../../shared/session/threadMessage"
+import { formatThreadMessage } from "../../../shared/session/codex-thread"
 import { makeTurn } from "@/__tests__/fixtures"
 
 const owner = vi.hoisted(() => ({ state: {} as ConversationState, action: vi.fn(async () => {}), subscribed: 0 }))

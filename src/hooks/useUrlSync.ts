@@ -122,7 +122,16 @@ export function useUrlSync({
 
   const loadFromUrl = useCallback(
     async (parsed: ParsedUrl) => {
+      const requestedPath = window.location.pathname
+      const replacePath = (path: string) => {
+        if (window.location.pathname !== requestedPath) return
+        window.history.replaceState(null, "", path)
+        lastPushedRef.current = path
+        saveLastPath(getActiveDeviceId(), path)
+      }
       const showSession = ({ parsed: session, source }: LoadedSession) => {
+        // URL loads suppress the state-to-URL effect, including on a cached account redirect.
+        if (parsed.type === "session" && source.replaces) replacePath(sessionPath(source.dirName, source.fileName))
         dispatch({ type: "LOAD_SESSION", session, source, isMobile })
         resetTurnCount(session.turns.length)
         scrollToBottomInstant()
@@ -161,10 +170,7 @@ export function useUrlSync({
             await sessions.openSession({ dirName: parsed.dirName, fileName }, { reason: "url", commit: showSession })
           } catch {
             dispatch({ type: "GO_HOME", isMobile })
-            const home = deviceHomePath()
-            window.history.replaceState(null, "", home)
-            lastPushedRef.current = home
-            saveLastPath(getActiveDeviceId(), home)
+            replacePath(deviceHomePath())
           }
         } else if (parsed.type === "project" && parsed.dirName) {
           setPreviewLoadError(null)
@@ -173,10 +179,7 @@ export function useUrlSync({
           setPreviewLoadError(null)
           dispatch({ type: "GO_HOME", isMobile })
           if (parsed.normalizeHome) {
-            const home = deviceHomePath()
-            window.history.replaceState(null, "", home)
-            lastPushedRef.current = home
-            saveLastPath(getActiveDeviceId(), home)
+            replacePath(deviceHomePath())
           }
         }
       } finally {
@@ -216,7 +219,10 @@ export function useUrlSync({
 
     const newPath = stateToPath(state)
     if (newPath !== lastPushedRef.current) {
-      window.history.pushState(null, "", newPath)
+      const previous = state.sessionSource?.replaces
+      if (previous && sessionPath(previous.dirName, previous.fileName) === lastPushedRef.current) {
+        window.history.replaceState(null, "", newPath)
+      } else window.history.pushState(null, "", newPath)
       lastPushedRef.current = newPath
       saveLastPath(getActiveDeviceId(), newPath)
     }

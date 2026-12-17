@@ -3,6 +3,7 @@ import { join } from "node:path"
 import { writeOwnerOnlyJson } from "../atomicJsonFile"
 import { dirs } from "../dirs"
 import lockfile from "proper-lockfile"
+import { curiosityLevel, type CuriousSession } from "../../shared/curiousMode"
 import { instanceSessionId, splitInstanceSessionId } from "../../shared/session/instances"
 
 /**
@@ -30,17 +31,18 @@ function configFilePath(key: string): string {
 }
 
 /** Recover sidebar indicators from the same settings the chat reads after restart. */
-export async function listCuriousSessions(): Promise<string[]> {
+export async function listCuriousSessions(): Promise<CuriousSession[]> {
   let names: string[]
   try { names = await readdir(configDirectory()) } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return []
     throw error
   }
   const keys = names.filter(name => name.endsWith(".jsonl.json")).map(name => name.slice(0, -5))
-  const enabled: string[] = []
+  const enabled: CuriousSession[] = []
   for (let i = 0; i < keys.length; i += 32) {
     await Promise.all(keys.slice(i, i + 32).map(async key => {
-      if ((await readSessionConfig(key)).curiousMode === true) enabled.push(key.slice(0, -6))
+      const level = curiosityLevel((await readSessionConfig(key)).curiousMode)
+      if (level && level !== "off") enabled.push({ sessionId: key.slice(0, -6), level })
     }))
   }
   return enabled

@@ -3,7 +3,6 @@ import type { ReactNode } from "react"
 import { GitBranch, RefreshCw, Settings2, X, Zap } from "lucide-react"
 import { cn, type ModelOption } from "@/lib/utils"
 import type { PermissionMode } from "@/lib/permissions"
-import type { AgentKind } from "@/lib/agents"
 import { Button } from "@/components/ui/button"
 import { Separator } from "@/components/ui/separator"
 import { Field, FieldLabel } from "@/components/ui/field"
@@ -26,8 +25,7 @@ import {
 } from "@/components/ui/sheet"
 import { friendlyModelName } from "./modelOptions"
 import { getPermissionModeOptions, type PermissionModeOption } from "./permissionOptions"
-import type { CommonSettingsControlProps, SettingOption } from "./types"
-import type { McpServer } from "../../../../shared/contracts/projectTools"
+import type { CommonSettingsControlProps } from "./types"
 import { capabilitiesFor } from "@/lib/agents"
 
 interface MobileControlProps {
@@ -87,7 +85,7 @@ function MobileSelectControl({
         <SelectContent>
           <SelectGroup>
             {options.map((option) => (
-              <SelectItem key={option.value || "default"} value={option.value}>
+              <SelectItem key={option.value} value={option.value}>
                 {option.menuLabel ?? option.label}
               </SelectItem>
             ))}
@@ -96,29 +94,6 @@ function MobileSelectControl({
       </Select>
     </MobileControl>
   )
-}
-
-interface MobileModelControlsProps {
-  contextWindowTokens?: number | null
-  onContextWindowTokensChange?: (tokens: number | null) => void
-  agentKind: AgentKind
-  selectedModel: string
-  onModelChange: (model: string) => void
-  modelOptions: readonly SettingOption[]
-  modelListTools?: ReactNode
-  selectedEffort: string
-  onEffortChange: (effort: string) => void
-  effortOptions: readonly SettingOption[]
-  serviceTier?: string
-  serviceTiers?: CommonSettingsControlProps["serviceTiers"]
-  onServiceTierChange?: (tier: string) => void
-  fastTier?: CommonSettingsControlProps["fastTier"]
-  fastModeEnabled?: boolean
-  onFastModeEnabledChange?: (enabled: boolean) => void
-  permissionMode?: PermissionMode
-  permissionOptions: readonly PermissionModeOption[]
-  onPermissionModeChange?: (mode: PermissionMode) => void
-  changeAndApply: (apply: () => void) => void
 }
 
 function MobileModelControls({
@@ -136,13 +111,15 @@ function MobileModelControls({
   serviceTier,
   serviceTiers,
   onServiceTierChange,
+  subagentTier,
+  onSubagentTierChange,
   fastModeEnabled,
   onFastModeEnabledChange,
   permissionMode,
   permissionOptions,
   onPermissionModeChange,
   changeAndApply,
-}: MobileModelControlsProps) {
+}: CommonSettingsControlProps & { permissionOptions: readonly PermissionModeOption[] }) {
   return (
     <section aria-labelledby="mobile-model-controls" className="flex flex-col gap-2">
       <div className="flex items-center justify-between gap-2">
@@ -179,6 +156,12 @@ function MobileModelControls({
             options={[{ value: "", label: "Standard" }, ...serviceTiers.filter(tier => tier.value)]}
             onChange={tier => changeAndApply(() => onServiceTierChange(tier))} />
         )}
+        {onSubagentTierChange && !!serviceTiers?.length && (
+          <MobileSelectControl label="Subagents" ariaLabel="Subagent speed"
+            value={subagentTier ?? ""}
+            options={[{ value: "", label: "Inherit" }, { value: "default", label: "Standard" }, ...serviceTiers.filter(tier => tier.value && tier.value !== "default")]}
+            onChange={onSubagentTierChange} />
+        )}
         {!onServiceTierChange && fastTier && onFastModeEnabledChange && (
           <MobileControl label="Speed">
             <Button
@@ -209,22 +192,6 @@ function MobileModelControls({
   )
 }
 
-interface MobileAdvancedControlsProps {
-  agentKind: AgentKind
-  isNewSession: boolean
-  worktreeEnabled?: boolean
-  onWorktreeEnabledChange?: (enabled: boolean) => void
-  ultracodeEnabled?: boolean
-  onUltracodeEnabledChange?: (enabled: boolean) => void
-  mcpServers?: McpServer[]
-  selectedMcpServers?: string[]
-  onToggleMcpServer?: (name: string) => void
-  onRefreshMcpServers?: () => void
-  mcpLoading?: boolean
-  onMcpAuth?: (serverName: string) => void
-  changeAndApply: (apply: () => void) => void
-}
-
 function MobileAdvancedControls({
   agentKind,
   isNewSession,
@@ -239,7 +206,7 @@ function MobileAdvancedControls({
   mcpLoading,
   onMcpAuth,
   changeAndApply,
-}: MobileAdvancedControlsProps) {
+}: CommonSettingsControlProps) {
   const { worktrees: showWorktree, ultracode: showUltracode } = capabilitiesFor(agentKind)
   const showMcp = Boolean(
     onToggleMcpServer &&
@@ -344,52 +311,25 @@ interface MobileChatInputSettingsProps extends CommonSettingsControlProps {
   onOpenChange: (open: boolean) => void
   catalogOptions: readonly ModelOption[]
   mobileExtra?: ReactNode
-  connection?: ReactNode
 }
 
 export function MobileChatInputSettings({
   open,
   onOpenChange,
-  agentKind,
-  selectedModel,
-  resolvedDefaultName,
   catalogOptions,
-  modelOptions,
-  modelListTools,
-  onModelChange,
-  selectedEffort,
-  effortOptions,
-  onEffortChange,
-  contextWindowTokens,
-  onContextWindowTokensChange,
-  fastTier,
-  serviceTier,
-  serviceTiers,
-  onServiceTierChange,
-  fastModeEnabled,
-  onFastModeEnabledChange,
-  isNewSession,
-  worktreeEnabled,
-  onWorktreeEnabledChange,
-  ultracodeEnabled,
-  onUltracodeEnabledChange,
-  autoModeAvailable,
-  permissionMode,
-  onPermissionModeChange,
-  mcpServers,
-  selectedMcpServers,
-  onToggleMcpServer,
-  onRefreshMcpServers,
-  mcpLoading,
-  onMcpAuth,
   mobileExtra,
-  connection,
-  changeAndApply,
+  ...controls
 }: MobileChatInputSettingsProps) {
+  const {
+    agentKind, autoModeAvailable, permissionMode, onPermissionModeChange, changeAndApply,
+    selectedModel, resolvedDefaultName, effortOptions, selectedEffort, isNewSession, connection,
+  } = controls
   const permissionOptions = getPermissionModeOptions(agentKind, autoModeAvailable)
   const permission = permissionOptions.find((option) => option.value === permissionMode)
+  const modelName = selectedModel ? friendlyModelName(selectedModel, catalogOptions) : resolvedDefaultName
+  const chipLabel = permission?.chipLabel ?? (!isNewSession && connection ? modelName : undefined)
   const summary = [
-    selectedModel ? friendlyModelName(selectedModel, catalogOptions) : resolvedDefaultName,
+    modelName,
     effortOptions.find((option) => option.value === selectedEffort)?.label,
     permission?.label,
   ].filter(Boolean).join(" · ")
@@ -409,15 +349,16 @@ export function MobileChatInputSettings({
             <Button
               type="button"
               variant="ghost"
-              size={permission?.chipLabel ? "xs" : "icon"}
-              className="ml-0.5 shrink-0 rounded-full text-muted-foreground"
+              size={chipLabel ? "xs" : "icon"}
+              className="ml-0.5 min-w-0 shrink rounded-full text-muted-foreground"
               aria-label="Session controls"
-              title="Session controls"
+              aria-description={summary}
+              title={summary || "Session controls"}
             />
           )}
         >
           <Settings2 />
-          {permission?.chipLabel && <span>{permission.chipLabel}</span>}
+          {chipLabel && <span className="truncate">{chipLabel}</span>}
         </SheetTrigger>
         <SheetContent
           side="bottom"
@@ -444,43 +385,11 @@ export function MobileChatInputSettings({
 
           <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 py-4">
             <MobileModelControls
-              contextWindowTokens={contextWindowTokens}
-              onContextWindowTokensChange={onContextWindowTokensChange}
-              agentKind={agentKind}
-              selectedModel={selectedModel}
-              onModelChange={onModelChange}
-              modelOptions={modelOptions}
-              modelListTools={modelListTools}
-              selectedEffort={selectedEffort}
-              onEffortChange={onEffortChange}
-              effortOptions={effortOptions}
-              fastTier={fastTier}
-              serviceTier={serviceTier}
-              serviceTiers={serviceTiers}
-              onServiceTierChange={onServiceTierChange}
-              fastModeEnabled={fastModeEnabled}
-              onFastModeEnabledChange={onFastModeEnabledChange}
-              permissionMode={permissionMode}
+              {...controls}
               permissionOptions={permissionOptions}
               onPermissionModeChange={changeMobilePermission}
-              changeAndApply={changeAndApply}
             />
-
-            <MobileAdvancedControls
-              agentKind={agentKind}
-              isNewSession={isNewSession}
-              worktreeEnabled={worktreeEnabled}
-              onWorktreeEnabledChange={onWorktreeEnabledChange}
-              ultracodeEnabled={ultracodeEnabled}
-              onUltracodeEnabledChange={onUltracodeEnabledChange}
-              mcpServers={mcpServers}
-              selectedMcpServers={selectedMcpServers}
-              onToggleMcpServer={onToggleMcpServer}
-              onRefreshMcpServers={onRefreshMcpServers}
-              mcpLoading={mcpLoading}
-              onMcpAuth={onMcpAuth}
-              changeAndApply={changeAndApply}
-            />
+            <MobileAdvancedControls {...controls} />
 
             {mobileExtra && (
               <section aria-labelledby="mobile-goal-controls" className="flex flex-col gap-2 pt-1">

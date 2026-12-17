@@ -1,3 +1,4 @@
+import { transcriptImageSrc } from "@/lib/toolResultBodies"
 import { createContext, useCallback, useContext, useMemo, useState } from "react"
 import type { ReactNode } from "react"
 import type { Turn } from "../../../shared/session/types"
@@ -21,7 +22,7 @@ export function collectSessionImageItems(turns: Turn[]): ImageViewerItem[] {
       const image = images[imageIndex]
       items.push({
         id: `${turn.id}:attachment:${imageIndex}`,
-        src: `data:${image.source.media_type};base64,${image.source.data}`,
+        src: transcriptImageSrc(image.source.media_type, image.source.data),
         alt: `Attachment ${imageIndex + 1} from turn ${turnIndex + 1}`,
         label: `Turn ${turnIndex + 1} · Image ${imageIndex + 1}`,
       })

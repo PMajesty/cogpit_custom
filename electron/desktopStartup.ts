@@ -1,44 +1,8 @@
 import { app } from "electron"
-import { createHash } from "node:crypto"
-import { existsSync, readFileSync, statSync } from "node:fs"
+import { existsSync, readFileSync } from "node:fs"
+import { configureAgentEnvironment, type LauncherSettings } from "../server/agents/desktopLaunch"
 import { dirname, join } from "node:path"
 import { spawn } from "node:child_process"
-
-interface RuntimeFile {
-  path: string
-  size: number
-  utcTicks: string
-}
-interface LauncherSettings {
-  proxy: string
-  bypass: string
-  noProxy: string
-  codexHome: string
-  imagePython: string
-  bin: string
-  transport: {
-    stock: RuntimeFile
-    local: RuntimeFile
-    manifest: string
-    version: string
-    checksums: Record<string, string>
-    adapter: string
-  }
-}
-
-function matchesRuntime(file: RuntimeFile): boolean {
-  const stat = statSync(file.path, { bigint: true })
-  return stat.size === BigInt(file.size) && stat.mtimeNs / 100n + 116444736000000000n === BigInt(file.utcTicks)
-}
-
-function verifiedAdapter(transport: LauncherSettings["transport"]): boolean {
-  try {
-    return JSON.parse(readFileSync(transport.manifest, "utf8")).version === transport.version &&
-      matchesRuntime(transport.stock) && matchesRuntime(transport.local) &&
-      Object.entries(transport.checksums).every(([file, digest]) =>
-        createHash("sha256").update(readFileSync(file)).digest("hex") === digest)
-  } catch { return false }
-}
 
 export function configureDesktopStartup(): void {
   if (process.platform !== "win32" || !app.isPackaged || !process.env.LOCALAPPDATA) return
@@ -47,22 +11,7 @@ export function configureDesktopStartup(): void {
   if (!existsSync(config)) return
   try {
     const settings: LauncherSettings = JSON.parse(readFileSync(config, "utf8"))
-    Object.assign(process.env, {
-      HTTP_PROXY: settings.proxy, HTTPS_PROXY: settings.proxy, ALL_PROXY: settings.proxy,
-      NO_PROXY: settings.noProxy, CODEX_HOME: settings.codexHome, COGPIT_CODEX_SIDEBAR: "1",
-      COGPIT_IMAGE_PYTHON: settings.imagePython,
-    })
-    delete process.env.CODEX_APP_TOOLS_PIPE_PATH
-    delete process.env.COGPIT_PROVIDER_EXECUTABLE
-    const paths = [settings.bin]
-    delete process.env.COGPIT_VERIFIED_UPDATE_ADAPTER
-    delete process.env.COGPIT_VERIFIED_UPDATE_SHIM
-    if (verifiedAdapter(settings.transport)) {
-      paths.unshift(settings.transport.adapter)
-      process.env.COGPIT_VERIFIED_UPDATE_ADAPTER = join(settings.transport.adapter, "codex.cmd")
-      process.env.COGPIT_VERIFIED_UPDATE_SHIM = join(settings.bin, "codex.cmd")
-    }
-    process.env.PATH = [...paths, process.env.PATH].join(";")
+    configureAgentEnvironment(settings, process.env)
     app.commandLine.appendSwitch("force-renderer-accessibility")
     app.commandLine.appendSwitch("proxy-server", settings.proxy)
     app.commandLine.appendSwitch("proxy-bypass-list", settings.bypass)

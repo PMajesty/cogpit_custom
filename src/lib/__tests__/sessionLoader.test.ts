@@ -107,6 +107,59 @@ afterEach(async () => {
 })
 
 describe("openSession", () => {
+  it.each(["url", "click"] as const)("opens a switched thread under the current account from a stale %s", async reason => {
+    const { sessions, commit, shown } = setup()
+    const source = { dirName: "instance__first__codex__L3RtcA", fileName: "same.jsonl" }
+    const current = { ...source, dirName: "instance__second__codex__L3RtcA" }
+    const opening = sessions.openSession(source, { reason, commit })
+    expect(fetches[0].url).toBe(`/api/session-account-address?${new URLSearchParams(source)}`)
+    fetches[0].resolve(current)
+    await flush()
+    const request = fetchFor(current.fileName)
+    expect(request.url).toContain(current.dirName)
+    request.resolve(tail("latest"))
+    await expect(opening).resolves.toBe("opened")
+    expect(shown[0].source).toMatchObject(current)
+    expect(shown[0].source.replaces).toEqual(reason === "url" ? source : undefined)
+    expect(sessionCache.get(current.dirName, current.fileName)?.source.replaces).toBeUndefined()
+  })
+
+  it("preserves previously loaded pages when the account resumes at an overlapping tail", async () => {
+    const { sessions, click, commit, shown } = setup()
+    const turns = [{ id: "earlier" }, { id: "same" }] as Turn[]
+    const view = cacheEntry("same.jsonl", { turns: [turns[0]] })
+    await click("same.jsonl")
+    // Paging and live updates can both change the cache since the initial open.
+    const olderTurns = [{ id: "reading" }] as Turn[]
+    sessionCache.update("-d", "same.jsonl", 1, { parsed: { ...view, turns }, olderTurns })
+    parse.mockResolvedValueOnce({ sessionId: "next", turns: [turns[1]] } as SessionView)
+    const opening = sessions.openSession({ dirName: "second", fileName: "same.jsonl" }, { reason: "account", commit, expectedSessionId: "next" })
+    fetchFor("same.jsonl").resolve(tail("latest"))
+    await expect(opening).resolves.toBe("opened")
+    expect(shown.at(-1)?.olderTurns).toEqual([...olderTurns, turns[0]])
+    expect(sessionCache.get("second", "same.jsonl")?.olderTurns).toBe(shown.at(-1)?.olderTurns)
+    expect(sessionCache.get("second", "same.jsonl")?.nextByteOffset).toBe(10)
+  })
+
+  it("discards a mismatched account transcript before changing the screen", async () => {
+    const { sessions, shown, commit } = setup()
+    const opening = sessions.openSession({ dirName: "-d", fileName: "same.jsonl" }, { reason: "account", commit, expectedSessionId: "next" })
+    fetchFor("same.jsonl").resolve(tail("unexpected"))
+    await expect(opening).rejects.toThrow("different thread")
+    expect(shown).toHaveLength(0)
+    expect(sessionCache.get("-d", "same.jsonl")).toBeUndefined()
+  })
+
+  it("reads the latest shared transcript on return to a cached account", async () => {
+    const { sessions, commit, shown } = setup()
+    cacheEntry("same.jsonl")
+    const opening = sessions.openSession({ dirName: "-d", fileName: "same.jsonl" }, { reason: "account", commit })
+    await flush()
+    fetchFor("same.jsonl").resolve(tail("reply from the second account"))
+    await expect(opening).resolves.toBe("opened")
+    expect(shown[0].parsed.sessionId).toContain("reply from the second account")
+  })
+
   it("asks for a turn-aligned tail and resumes the stream from the page's end", async () => {
     const { click, shown } = setup()
     const opening = click("a.jsonl")

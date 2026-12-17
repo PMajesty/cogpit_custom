@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 import assert from "node:assert/strict"
-import { spawn, spawnSync } from "node:child_process"
+import { execSync, spawn, spawnSync } from "node:child_process"
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { build } from "esbuild"
 
+const windows = process.platform === "win32"
 const manifest = JSON.parse(readFileSync("package.json", "utf8"))
 assert.equal(manifest.name, "cogpit")
 assert.deepEqual(manifest.bin, { cogpit: "dist/cli.js" })
@@ -49,9 +50,8 @@ assert.match(help.stdout, /cogpit preview <session-id>/i)
 assert.match(help.stdout, /installed and signed in/)
 assert.match(readFileSync("dist/cli.js", "utf8"), /https:\/\/nodejs\.org/)
 
-const pack = spawnSync("npm", ["pack", "--json", "--dry-run"], { encoding: "utf8" })
-assert.equal(pack.status, 0, pack.stderr)
-const packResult = JSON.parse(pack.stdout)[0]
+// npm is a .cmd shim on Windows. Let the system shell resolve this fixed command.
+const [packResult] = JSON.parse(execSync("npm pack --json --dry-run", { encoding: "utf8" }))
 const files = packResult.files
 assert.ok(files.some((file) => file.path === "dist/cli.js"))
 assert.ok(files.some((file) => file.path === "dist/cli-runtime.js"))
@@ -73,20 +73,25 @@ const coreTargets = process.env.COGPIT_CORE_DIST
 for (const platform of coreTargets) {
   const core = files.find((file) => file.path === corePath(platform))
   assert.ok(core, `Missing the Rust core for ${platform}`)
-  if (process.platform !== "win32") assert.equal(core.mode, 0o755)
+  if (!windows) assert.equal(core.mode, 0o755)
 }
 assert.ok(existsSync(corePath(`${process.platform}-${process.arch}`)))
 assert.ok(files.some((file) => file.path === "LICENSE"))
-assert.equal(files.find((file) => file.path === "dist/cli.js")?.mode, 0o755)
+// npm uses manifest.bin to create a shim on Windows, where NTFS has no POSIX execute bit.
+if (!windows) assert.equal(files.find((file) => file.path === manifest.bin.cogpit)?.mode, 0o755)
 assert.equal(files.some((file) => file.path.includes("src/")), false)
 assert.ok(packResult.unpackedSize > 1_000_000, "the compiled web app should be packaged")
 
 const dataDir = mkdtempSync(join(tmpdir(), "cogpit-npx-contract-"))
+const args = [manifest.bin.cogpit, "--no-open", "--data-dir", dataDir]
+// child.kill() terminates a Windows process immediately. Deliver the interrupt
+// over IPC there so the packaged CLI still has to run its own shutdown handler.
+if (windows) args.unshift("--import", "data:text/javascript,process.once('message', () => process.emit('SIGINT'))")
 const child = spawn(
   process.execPath,
-  ["dist/cli.js", "--no-open", "--data-dir", dataDir],
+  args,
   {
-    stdio: ["ignore", "pipe", "pipe"],
+    stdio: windows ? ["ignore", "pipe", "pipe", "ipc"] : ["ignore", "pipe", "pipe"],
     // No checkout build to fall back on: the server has to start on the core the package ships.
     env: { ...process.env, COGPIT_CORE_BIN: "", CARGO_TARGET_DIR: join(dataDir, "no-target") },
   },
@@ -129,7 +134,8 @@ try {
   assert.match(stdout, /Agent CLIs on this computer:/)
   assert.doesNotMatch(stderr, /ExperimentalWarning/)
 
-  child.kill("SIGINT")
+  if (windows) child.send("SIGINT")
+  else child.kill("SIGINT")
   const exitCode = await new Promise((resolvePromise, reject) => {
     const timer = setTimeout(() => reject(new Error("Cogpit did not stop after SIGINT.")), 10_000)
     child.once("exit", (code) => {
@@ -139,7 +145,7 @@ try {
   })
   assert.equal(exitCode, 0, stderr)
 } finally {
-  if (child.exitCode === null) child.kill("SIGKILL")
+  if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL")
   rmSync(dataDir, { recursive: true, force: true })
 }
 

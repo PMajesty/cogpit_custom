@@ -99,7 +99,24 @@ describe("useProjectSessionLaunch", () => {
     expect(JSON.parse(String(call?.[1]?.body))).toMatchObject({ dirName: scoped, message: "First turn" })
   })
 
-  it("does not reuse a draft connection for another project after remounting", async () => {
+  it("prefers an explicit choice, then the project default, then the last connection", async () => {
+    mockAuthFetch.mockImplementation(async () => Response.json([]))
+    localStorage.setItem("cogpit-connections:last", "codex:work")
+    localStorage.setItem("cogpit-connections:project:/pinned", "claude:private")
+    const { result } = renderHook(() => useProjectSessionLaunch(baseOptions))
+    await act(async () => result.current.handleStartNewFolder("/repo"))
+    expect(dispatch).toHaveBeenLastCalledWith(expect.objectContaining({
+      dirName: instanceDirName("work", encodeCodexDirName("/repo")),
+    }))
+    await act(async () => result.current.handleStartNewSession("-pinned", "/pinned/"))
+    expect(dispatch).toHaveBeenLastCalledWith(expect.objectContaining({
+      dirName: instanceDirName("private", "-pinned"),
+    }))
+    await act(async () => result.current.handleStartNewSession("-pinned", "/pinned", true))
+    expect(dispatch).toHaveBeenLastCalledWith(expect.objectContaining({ dirName: "-pinned" }))
+  })
+
+  it("does not reuse a programmatic draft change without a picker selection", async () => {
     mockAuthFetch.mockImplementation(async () => Response.json([]))
     const first = renderHook(() => useProjectSessionLaunch(baseOptions))
     await act(async () => first.result.current.handleStartNewSession(encodeCodexDirName("/repo"), "/repo"))

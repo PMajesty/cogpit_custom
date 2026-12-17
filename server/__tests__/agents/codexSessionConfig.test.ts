@@ -29,17 +29,44 @@ function installShim() {
 
 describe("Codex session configuration", () => {
   const client = { call: vi.fn() }
+  const compactionDefaults = {
+    "features.async_compaction": true,
+    "features.async_compaction_root_only": true,
+  }
 
   beforeEach(() => { client.call.mockReset().mockResolvedValue({ config: {} }) })
 
-  it("only adds the media guidance when no Cogpit tools are installed", async () => {
-    expect(await codexSessionConfig(client, root)).toEqual({ developer_instructions: MEDIA_CONTEXT_APPEND })
+  it("defaults to background compaction for main OpenAI threads on start and resume", async () => {
+    expect(await codexSessionConfig(client, root)).toEqual({ developer_instructions: MEDIA_CONTEXT_APPEND, ...compactionDefaults })
     expect(client.call).toHaveBeenCalledWith("config/read", { cwd: root })
+    for (const model_provider of [null, "openai"]) {
+      client.call.mockResolvedValue({ config: { model_provider, features: { memories: false } } })
+      expect(await codexSessionConfig(client, root, "resumed")).toMatchObject(compactionDefaults)
+    }
+  })
+
+  it("leaves other providers and explicit compaction settings alone", async () => {
+    for (const config of [
+      { model_provider: "qcode" },
+      { model_provider: "other" },
+      { features: { async_compaction: false } },
+      { features: { async_compaction: true } },
+      { features: { async_compaction: { enabled: true, model_async_compact_threshold_percent: 70 } } },
+    ]) {
+      client.call.mockResolvedValue({ config })
+      const overrides = await codexSessionConfig(client, root)
+      for (const key of Object.keys(compactionDefaults)) expect(overrides).not.toHaveProperty([key])
+    }
+    client.call.mockResolvedValue({ config: { features: { async_compaction_root_only: false } } })
+    const overrides = await codexSessionConfig(client, root)
+    expect(overrides["features.async_compaction"]).toBe(true)
+    expect(overrides).not.toHaveProperty(["features.async_compaction_root_only"])
   })
 
   it("reapplies the managed PATH after shell snapshots and supplies guidance without a skill", async () => {
     installShim()
     expect(await codexSessionConfig(client, root)).toEqual({
+      ...compactionDefaults,
       "shell_environment_policy.set.PATH": `${binDir()}${delimiter}/ordinary/bin`,
       "shell_environment_policy.set.COGPIT_SESSION_ID": "",
       developer_instructions: `${MEDIA_CONTEXT_APPEND}\n\n${BROWSER_CONTEXT_APPEND}`,
@@ -70,6 +97,7 @@ describe("Codex session configuration", () => {
   it("still puts the session CLI on PATH when agent-browser is not installed", async () => {
     mkdirSync(binDir(), { recursive: true })
     expect(await codexSessionConfig(client, root, "thread-1")).toEqual({
+      ...compactionDefaults,
       "shell_environment_policy.set.PATH": `${binDir()}${delimiter}/ordinary/bin`,
       "shell_environment_policy.set.COGPIT_SESSION_ID": "thread-1",
       developer_instructions: MEDIA_CONTEXT_APPEND,
@@ -90,16 +118,6 @@ describe("Codex session configuration", () => {
     } finally {
       resetServerPortForTest()
     }
-  })
-
-  it("disables account tools for the first turn of a snapshot review", async () => {
-    installShim()
-    client.call.mockResolvedValue({ config: { developer_instructions: "Personal instructions", mcp_servers: { account: { enabled: true } } } })
-    const config = await codexSessionConfig(client, root, undefined, true)
-    expect(config).toMatchObject({ web_search: "disabled", "features.shell_tool": false, "features.apps": false, "features.hooks": false, mcp_servers: { account: { enabled: false } } })
-    expect(config.developer_instructions).not.toContain("Personal instructions")
-    expect(config["mcp_servers.cogpit_threads"]).toBeUndefined()
-    expect(config["shell_environment_policy.set.PATH"]).toBeUndefined()
   })
 
   it("keeps the Codex tools but disables hosted search for QCode only, independently of the thread model", async () => {

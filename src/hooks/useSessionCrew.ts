@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { jsonFetch } from "@/lib/auth"
 import { fetchIfChanged } from "@/lib/conditionalFetch"
-import { jsonEqual } from "@/lib/jsonEqual"
+import { shareList } from "@/lib/structuralShare"
 import { useSessionInventoryOptional } from "@/contexts/SessionInventoryContext"
 import type { CrewMember, SessionCrew } from "../../shared/contracts/crew"
 import type { PendingInputResponse } from "../../shared/contracts/pendingInput"
@@ -29,15 +29,10 @@ const isBusy = (member: CrewMember) => member.outcome === "running" || member.ou
  */
 export function shareCrew(current: SessionCrew | null, next: SessionCrew): SessionCrew {
   if (!current) return next
-  const previous = new Map(current.members.map((member) => [member.sessionId, member]))
-  let same = current.sessionId === next.sessionId && current.rootId === next.rootId && current.members.length === next.members.length
-  const members = next.members.map((member, index) => {
-    const old = previous.get(member.sessionId)
-    const kept = old && jsonEqual(old, member) ? old : member
-    if (kept !== current.members[index]) same = false
-    return kept
-  })
-  return same ? current : { ...next, members }
+  const members = shareList(current.members, next.members, (member) => member.sessionId)
+  return members === current.members && current.sessionId === next.sessionId && current.rootId === next.rootId
+    ? current
+    : { ...next, members }
 }
 
 /**

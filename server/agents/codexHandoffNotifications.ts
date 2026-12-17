@@ -3,7 +3,7 @@ import { openDatabase, type SqliteDatabase } from "../orchestration/database"
 import { agentHomeDir } from "../config"
 import { deliverNotification } from "../lib/notificationDelivery"
 import { projectDirNameFor } from "../../shared/session/agent-descriptors"
-import { HANDOFF_MODEL } from "./codexHandoff"
+import { HANDOFF_MODEL } from "./handoffReceipt"
 
 function modelName(model: string): string {
   return model.replace(/^gpt-/i, "GPT-").replace(/-(astra|sol)$/i, (_, name: string) => ` ${name[0].toUpperCase()}${name.slice(1)}`)

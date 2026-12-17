@@ -1,5 +1,7 @@
 import { describe, it, expect, afterEach, beforeEach, vi } from "vitest"
+import { StrictMode } from "react"
 import { act, renderHook } from "@testing-library/react"
+import { useComposerModel } from "../useComposerSettings"
 import { fallbackModelsFor } from "@/lib/agents/models"
 import {
   CATALOG_RETRY_MS,
@@ -26,6 +28,7 @@ function jsonResponse(body: unknown, ok = true): Response {
 }
 
 beforeEach(() => {
+  localStorage.clear()
   vi.useFakeTimers()
 })
 
@@ -46,6 +49,46 @@ describe("loadModelCatalog", () => {
     expect(mockedAuthFetch).toHaveBeenCalledOnce()
     expect(view.result.current).toEqual([{ value: "local", label: "Local" }])
     view.unmount()
+  })
+
+  it("loads speeds when a named pane reconnects during the initial request", async () => {
+    const serviceTiers = [{ value: "ultrafast", label: "Ultrafast" }]
+    mockedAuthFetch.mockResolvedValue(jsonResponse({ codex: [{ value: "", label: "Default", serviceTiers }] }))
+    const view = renderHook(() => useComposerModel("codex", "work"), { wrapper: StrictMode })
+    await act(async () => {})
+    expect(view.result.current.capabilities.serviceTiers).toEqual(serviceTiers)
+    const picker = renderHook(() => useModelOptions("codex", "work"))
+    expect(picker.result.current).toBe(view.result.current.capabilities.options)
+    picker.unmount()
+    view.unmount()
+  })
+
+  it("restores named reasoning before discovery and defers to the refreshed catalog", async () => {
+    const model = { value: "private-model", label: "Private", supportedReasoningEfforts: [
+      { value: "low", label: "Low" }, { value: "ultra", label: "Ultra" },
+    ] }
+    mockedAuthFetch.mockResolvedValue(jsonResponse({ codex: [model] }))
+    const view = renderHook(() => useComposerModel("codex", "studio"))
+    await act(async () => {})
+    act(() => view.result.current.setSelectedModel(model.value))
+    act(() => view.result.current.setSelectedEffort("ultra"))
+    view.unmount()
+
+    let resolveCatalog!: (response: Response) => void
+    mockedAuthFetch.mockReturnValue(new Promise<Response>(resolve => { resolveCatalog = resolve }))
+    const restored = renderHook(() => useComposerModel("codex", "studio"))
+    const selected = () => restored.result.current.capabilities.normalizeEffort(restored.result.current.selectedEffort)
+    expect(restored.result.current.selectedModel).toBe(model.value)
+    expect(selected()).toBe("ultra")
+    const other = renderHook(() => useComposerModel("codex", "team"))
+    expect(other.result.current.selectedModel).toBe("")
+    expect(other.result.current.capabilities.options.some(row => row.value === model.value)).toBe(false)
+    other.unmount()
+    await act(async () => resolveCatalog(jsonResponse({ codex: [{
+      ...model, supportedReasoningEfforts: model.supportedReasoningEfforts.slice(0, 1),
+    }] })))
+    expect(selected()).toBe("low")
+    restored.unmount()
   })
 
   it("swaps in dynamic catalogs from /api/models", async () => {

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react"
 import { ArrowUp, FolderOpen, LoaderCircle, MessageSquarePlus } from "lucide-react"
+import type { ActiveCuriosity, CuriosityLevel } from "../../../shared/curiousMode"
 import { CuriousModeButton } from "@/components/CuriousModeButton"
 import { InitialGoalField, InitialGoalTrigger } from "@/components/goal/InitialGoal"
 import { ChatInputSettings } from "@/components/ChatInput/ChatInputSettings"
@@ -10,7 +11,7 @@ import { ProjectSwitcherList, useProjectList, type ProjectSwitcherView } from "@
 import { Button } from "@/components/ui/button"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Textarea } from "@/components/ui/textarea"
-import { useModelCapabilities } from "@/hooks/useModelCapabilities"
+import { useComposerModel } from "@/hooks/useComposerSettings"
 import { useIsMobile } from "@/hooks/useIsMobile"
 import { useSkillAutocomplete } from "@/hooks/useSkillAutocomplete"
 import { SlashSuggestions } from "@/components/SlashSuggestions"
@@ -31,26 +32,16 @@ export interface HomeProject {
   name: string
 }
 
-/** The model, effort and access the next session starts with: the app's own selection, shared with the new-session composer. */
-export interface HomeModelControls {
-  selectedModel: string
-  onModelChange: (model: string) => void
-  selectedEffort: string
-  onEffortChange: (effort: string) => void
-  /** The access a new session of that agent starts with unless the home chooses another. */
-  permissionModeFor?: (agentKind: AgentKind) => PermissionMode
-}
-
 export interface HomeStart {
   defaultAgentKind: AgentKind
-  model: HomeModelControls
+  permissionModeFor?: (agentKind: AgentKind) => PermissionMode
   onUsageAccountChange?: (account: UsageAccountSelection | null) => void
   /**
    * Start a session in the project and send the message, with any pasted or
    * dropped images, as its first turn, with the access chosen on the home if
    * any. Resolves whether it was sent.
    */
-  onStart: (dirName: string, cwd: string | undefined, message: string, images?: Array<{ data: string; mediaType: string }>, permissionMode?: PermissionMode, goal?: string, curious?: boolean) => Promise<boolean>
+  onStart: (dirName: string, cwd: string | undefined, message: string, images?: Array<{ data: string; mediaType: string }>, permissionMode?: PermissionMode, goal?: string, curious?: ActiveCuriosity) => Promise<boolean>
 }
 
 /** What a getting-started guide above the composer can show and offer. */
@@ -80,7 +71,7 @@ export function HomeComposer({
   guide?: (controls: HomeGuideControls) => ReactNode
   examples?: readonly string[]
 }) {
-  const [curious, setCurious] = useState(false)
+  const [curious, setCurious] = useState<CuriosityLevel>("off")
   const [goal, setGoal] = useState<string | null>(null)
   const [picked, setPicked] = useState<HomeProject | null>(null)
   const [text, setText] = useState("")
@@ -94,11 +85,11 @@ export function HomeComposer({
   const project = picked ?? recent[0] ?? null
   const chips = (picked && !recent.some((candidate) => sameFolder(candidate, picked)) ? [picked, ...recent] : [...recent]).slice(0, MAX_CHIPS)
   const message = text.trim()
-  const { defaultConnection } = useConnectionPreferences(project?.cwd)
+  const { defaultConnection, lastConnection } = useConnectionPreferences(project?.cwd)
   const [connectionDraft, setConnectionDraft] = useState<{ kind: AgentKind; id: string; folder: string } | null>(null)
   const folder = project?.cwd ?? project?.dirName ?? ""
-  const selectedConnection = (connectionDraft?.folder === folder ? connectionDraft : null) ?? defaultConnection
-  const agentKind = (project?.cwd ? selectedConnection?.kind : null) ?? (project ? agentKindForDirName(project.dirName) : start.defaultAgentKind)
+  const selectedConnection = (connectionDraft?.folder === folder ? connectionDraft : null) ?? defaultConnection ?? lastConnection
+  const agentKind = (!project || project.cwd ? selectedConnection?.kind : null) ?? (project ? agentKindForDirName(project.dirName) : start.defaultAgentKind)
   const { instanceId: projectInstanceId, nativeDirName } = splitInstanceDirName(project?.cwd && agentKind !== agentKindForDirName(project.dirName) ? projectDirNameFor(agentKind, project.cwd) : project?.dirName)
   const canChooseAccount = !project || Boolean(project.cwd) || !descriptorFor(agentKind).dirName.lossy
   const { instanceId: preferredInstanceId } = usePreferredAccountSelection(agentKind)
@@ -111,11 +102,14 @@ export function HomeComposer({
   const goalSupported = capabilitiesFor(agentKind).goals === "thread-api"
   const firstMessage = message || (goalSupported ? goal?.trim() ?? "" : "")
   const goalTooLong = goalSupported && goal !== null && goalObjectiveLength(goal) > GOAL_OBJECTIVE_LIMIT
-  const curiousControl = <CuriousModeButton enabled={curious} onChange={setCurious} disabled={starting} />
+  const curiousControl = <CuriousModeButton level={curious} onChange={setCurious} disabled={starting} />
   const goalTrigger = goalSupported && <InitialGoalTrigger goal={goal} onChange={setGoal} disabled={starting} />
   const skills = useSkillAutocomplete(Boolean(capabilitiesFor(agentKind).skillMentions), project?.cwd, instanceId, text, setText, fieldRef)
   const agentInstalled = isAgentInstalled(useAgentAvailability(), agentKind)
-  const { imageInput } = useModelCapabilities(agentKind, start.model.selectedModel, instanceId)
+  const {
+    selectedModel, setSelectedModel, selectedEffort, setSelectedEffort,
+    subagentTier, setSubagentTier, capabilities: { imageInput },
+  } = useComposerModel(agentKind, instanceId)
   const { images, uploading, isDragOver, imageError, hasUnsupportedAttachments, dismissImageError, removeImage, clearImages, handleDragOver, handleDragLeave, handleDrop, handlePaste } = useImageUpload(imageInput)
   const canStart = Boolean(project && (firstMessage || images.length > 0)) && !uploading && !hasUnsupportedAttachments && !goalTooLong && !starting
 
@@ -141,14 +135,14 @@ export function HomeComposer({
     setStarting(true)
     setStartError(null)
     try {
-      const sent = await start.onStart(instanceDirName(instanceId, nativeDirName), project.cwd, firstMessage, images.length > 0 ? images.map(({ data, mediaType }) => ({ data, mediaType })) : undefined, accessDraft[agentKind], goalSupported ? goal?.trim() || undefined : undefined, ...(curious ? [true] as const : [] as const))
+      const sent = await start.onStart(instanceDirName(instanceId, nativeDirName), project.cwd, firstMessage, images.length > 0 ? images.map(({ data, mediaType }) => ({ data, mediaType })) : undefined, accessDraft[agentKind], goalSupported ? goal?.trim() || undefined : undefined, ...(curious !== "off" ? [curious] as const : [] as const))
       if (!sent) {
         setStartError("Could not start the chat. Your draft is still here.")
         return
       }
       setConnectionDraft(null)
       setGoal(null)
-      setCurious(false)
+      setCurious("off")
       setText("")
       clearImages()
     } catch (error) {
@@ -158,7 +152,7 @@ export function HomeComposer({
       setStarting(false)
     }
   }
-  const permissionModeFor = start.model.permissionModeFor
+  const permissionModeFor = start.permissionModeFor
   const fill = (example: string) => {
     holdProject()
     setText(example)
@@ -283,10 +277,12 @@ export function HomeComposer({
               canChangeAgent={Boolean(switchAgent)}
               connectionDisabled={starting}
               projectPath={project?.cwd}
-              selectedModel={start.model.selectedModel}
-              onModelChange={start.model.onModelChange}
-              selectedEffort={start.model.selectedEffort}
-              onEffortChange={start.model.onEffortChange}
+              selectedModel={selectedModel}
+              onModelChange={setSelectedModel}
+              selectedEffort={selectedEffort}
+              onEffortChange={setSelectedEffort}
+              subagentTier={subagentTier}
+              onSubagentTierChange={descriptorFor(agentKind).serviceTier ? setSubagentTier : undefined}
               permissionMode={accessDraft[agentKind] ?? permissionModeFor?.(agentKind)}
               onPermissionModeChange={permissionModeFor && ((mode) => setAccessDraft((draft) => ({ ...draft, [agentKind]: mode })))}
             />

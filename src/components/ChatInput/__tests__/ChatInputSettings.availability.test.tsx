@@ -38,21 +38,30 @@ describe("provider availability in the picker", () => {
         { id: "ref-profile", agent: "codex", label: "Refuseless ∞", provider: "refuseless", retired: false },
       ] },
     })
+    localStorage.setItem("cogpit-connections:model:codex:ref-profile", "gpt-6.2-astra")
+    localStorage.setItem("cogpit-connections:model:codex:ref-profile:effort:gpt-6.2-astra", "xhigh")
     const change = vi.fn()
     const props = { agentKind: "codex" as const, canChangeAgent: true, onProviderChange: change,
       selectedModel: "", onModelChange: vi.fn(), selectedEffort: "", onEffortChange: vi.fn(), isNewSession: true }
     try {
       const { rerender } = render(<ChatInputSettings {...props} instanceId="default" />)
       fireEvent.click(screen.getByRole("button", { name: /^Connection:/ }))
-      fireEvent.click(screen.getByRole("radio", { name: /Refuseless/ }))
+      const profile = screen.getByRole("radio", { name: /Refuseless/ })
+      expect(profile).toHaveTextContent("GPT-6.2 Astra · Extra High")
+      fireEvent.click(profile)
       expect(change).toHaveBeenLastCalledWith("codex", "ref-profile")
+      expect(props.onModelChange).not.toHaveBeenCalled()
+      expect(props.onEffortChange).not.toHaveBeenCalled()
+      expect(localStorage.getItem("cogpit-connections:last")).toBe("codex:ref-profile")
       rerender(<ChatInputSettings {...props} instanceId="ref-profile" />)
       expect(screen.getByRole("button", { name: /^Connection: Codex · Refuseless/ })).toBeInTheDocument()
       fireEvent.click(screen.getByRole("button", { name: /^Connection:/ }))
       fireEvent.click(screen.getByRole("radio", { name: /Codex · OpenAI/ }))
       expect(change).toHaveBeenLastCalledWith("codex", "default")
+      expect(localStorage.getItem("cogpit-connections:last")).toBe("codex:default")
     } finally {
       cleanup()
+      localStorage.clear()
       listing.mockRestore()
     }
   })

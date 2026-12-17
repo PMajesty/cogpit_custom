@@ -1,4 +1,4 @@
-import type { HomeModelControls, HomeStart } from "@/components/home/HomeComposer"
+import type { HomeStart } from "@/components/home/HomeComposer"
 import type {
   Dispatch,
   MutableRefObject,
@@ -68,7 +68,7 @@ export interface SessionStartNavigation {
   pendingSession: PendingSessionInfo | null
   onStartNewSession: (dirName: string, cwd?: string) => void
   onStartNewSessionWith: HomeStart["onStart"]
-  newSessionModel: HomeModelControls
+  permissionModeFor?: HomeStart["permissionModeFor"]
   onStartNewFolder: (cwd: string) => void
   onSelectProject: (dirName: string | null) => void
   liveSessionsRefreshRef: MutableRefObject<(() => void) | null>

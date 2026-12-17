@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type ReactNode } from "react"
-import { Loader2, Redo2 } from "lucide-react"
+import { GitFork, Loader2, Redo2 } from "lucide-react"
 import { UndoRedoBar } from "@/components/UndoRedoBar"
 import { TurnSection } from "./TurnSection"
 import { CompactionMarker } from "./CompactionMarker"
@@ -144,7 +144,7 @@ export function TimelineList({
 }: TimelineListProps) {
   const { state: { expandAll } } = useAppContext()
   const store = useTimelineStore()
-  const { undoRedo, activeTurnIndex, activeToolCallId } = useSessionContext()
+  const { undoRedo, activeTurnIndex, activeToolCallId, isSubAgentView, actions } = useSessionContext()
   const getPlan = useCallback(() => controller.planFor(sessionChangeKey), [controller, sessionChangeKey])
   const plan = useSyncExternalStore(controller.subscribePlan, getPlan)
   const [, forceRender] = useReducer((count: number) => count + 1, 0)
@@ -156,6 +156,11 @@ export function TimelineList({
   const [paged, setPaged] = useState(hasMore)
   if (hasMore && !paged) setPaged(true)
   const showBeginning = !hasMore && paged
+  // After undoing every turn there is no parent row to host the fork.
+  // Wait for the full history before offering to replace it from the start.
+  const rootBranches = undoRedo.enabled && !isSubAgentView && !hasMore
+    ? undoRedo.branchesAtTurn(-1).length
+    : 0
 
   useLayoutEffect(() => {
     controller.commit({ keys, sessionKey, sessionChangeKey, expandAll, hasMore, isLoadingOlder, onLoadMore })
@@ -225,6 +230,14 @@ export function TimelineList({
       <div ref={controller.setList} role="feed" aria-busy={isLoadingOlder}>
         {showBeginning && (
           <div className={HISTORY_STATUS} data-testid="history-status">Beginning of session</div>
+        )}
+        {rootBranches > (turnCount === 0 ? 1 : 0) && actions.handleOpenBranches && (
+          <div className={HISTORY_STATUS}>
+            <Button type="button" variant="ghost" size="xs" onClick={() => actions.handleOpenBranches?.(-1)}>
+              <GitFork data-icon="inline-start" />
+              Branches from the start ({rootBranches})
+            </Button>
+          </div>
         )}
         <div ref={controller.setTopPad} aria-hidden className={cn("relative", hasMore && "timeline-reserve")}>
           {isLoadingOlder && (

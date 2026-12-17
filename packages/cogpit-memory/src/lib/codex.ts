@@ -625,6 +625,7 @@ function createMetadataReader() {
   let peerPrompt = false
   let readerPrompt = false
   let finalAnswer = ""
+  let unphasedAnswer = ""
   const pendingAttention = new Map<string, string>()
   const attentionMessages: { id: string; at: number; body: string }[] = []
   let userCompletion: UserFacingCompletion | undefined
@@ -657,6 +658,7 @@ function createMetadataReader() {
       peerPrompt = false
       readerPrompt = false
       finalAnswer = ""
+      unphasedAnswer = ""
       return
     }
     if (record.type === "event_msg" && payload.type === "turn_aborted") {
@@ -668,12 +670,22 @@ function createMetadataReader() {
     if (record.type === "event_msg" && payload.type === "task_complete" && payload.turn_id === turnId) {
       const text = typeof payload.last_agent_message === "string" ? payload.last_agent_message.trim() : ""
       const at = Date.parse(record.timestamp ?? "")
-      if (text && text === finalAnswer && text !== "skip_notification" && !payload.error &&
+      if (text && text === (finalAnswer || unphasedAnswer) && text !== "skip_notification" && !payload.error &&
           !dedicatedPeerTurn && (!peerPrompt || readerPrompt) && Number.isFinite(at)) {
         userCompletion = { turnId, at }
       }
       turnId = undefined
       return
+    }
+    // Some Responses gateways omit the phase. Only use their last assistant
+    // message when the matching task_complete confirms its text and no more
+    // tool work or prompt followed it. Explicit phase metadata still wins.
+    if (record.type === "response_item" && payload.type === "message" && payload.role === "assistant") {
+      unphasedAnswer = payload.phase == null ? extractMessageText(payload, "output_text") : ""
+    } else if (prompt || (record.type === "response_item" &&
+        (payload.type === "function_call" || payload.type === "function_call_output" ||
+         payload.type === "custom_tool_call" || payload.type === "custom_tool_call_output"))) {
+      unphasedAnswer = ""
     }
     if (payload.phase === "final_answer") {
       if (payload.type === "agent_message" && typeof payload.message === "string") finalAnswer = payload.message.trim()
@@ -1610,8 +1622,19 @@ export async function parseCodexIndexLines(lines: AsyncIterable<string>): Promis
     if (!isCodexRecord(record)) continue
     const payload = record.payload
     if (isObject(payload)) {
-      if (record.type === "compacted") delete payload.replacement_history
-      if (record.type === "world_state") record.payload = {}
+      if (record.type === "compacted" || record.type === "world_state") record.payload = {}
+      if (record.type === "event_msg" && payload.type === "user_message" && Array.isArray(payload.images)) {
+        payload.images = payload.images.map(value => {
+          const prefix = typeof value === "string" && CODEX_IMAGE_DATA_URL.exec(value)
+          return prefix && value.length > prefix[0].length ? prefix[0] + "AA==" : value
+        })
+      }
+      if (record.type === "event_msg" && payload.type === "mcp_tool_call_end" && isObject(payload.result)
+        && isObject(payload.result.Ok) && Array.isArray(payload.result.Ok.content)) {
+        for (const part of payload.result.Ok.content) {
+          if (isObject(part) && part.type === "image" && typeof part.data === "string" && part.data) part.data = "AA=="
+        }
+      }
       if (record.type === "response_item" && payload.type === "reasoning") delete payload.encrypted_content
       if (record.type === "event_msg" && payload.type === "item_completed" && isObject(payload.item) && payload.item.type !== "SubAgentActivity") {
         delete payload.item
@@ -1893,18 +1916,40 @@ export function brandCodexBranch(
 /**
  * Indexes at which a turn starts.
  *
- * A rollout writes the `turn_context` record that configures a turn *before*
- * the user message that opens it, so the boundary reported is that context
- * record: cutting at the user message alone would strand a context line
- * belonging to a turn that no longer exists.
+ * Include the task's opening event and context in the cut. Leaving a
+ * task_started without its completion makes a restored chat look busy.
  */
 export function codexTurnBoundaries(
   records: readonly Record<string, unknown>[],
 ): number[] {
-  // Derived from the parser's own walk, not a second predicate, so the cut can
-  // never land somewhere the parser does not consider a turn start. Stats are
-  // skipped because only the indexes are wanted.
-  return walkCodexRecords(records, { skipStats: true }).turnStartIndices
+  const starts = walkCodexRecords(records, { skipStats: true }).turnStartIndices
+  return starts.map((start, index) => {
+    // CLI versions can put settings, tools and world state between the start
+    // and turn_context. Never borrow a marker from another turn or segment.
+    const context = records[start]
+    if (context.type !== "turn_context" && !codexPromptText(context)) return start
+    const id = isObject(context.payload) ? context.payload.turn_id : undefined
+    for (let i = start - 1; i > (starts[index - 1] ?? -1); i--) {
+      const record = records[i]
+      if (record.type === "session_meta" || record.type === "turn_context" || record.type === "compacted") break
+      if (record.type !== "event_msg" || !isObject(record.payload)) continue
+      const { type, turn_id } = record.payload
+      if (type === "task_complete" || type === "turn_aborted") break
+      if (type === "task_started") {
+        if (id && turn_id && id !== turn_id) return start
+        // Resume writes settings just before the task. They belong to the
+        // continuation too, or switching branches reuses their ordinals.
+        let first = i
+        while (first - 1 > (starts[index - 1] ?? -1)) {
+          const prior = records[first - 1]
+          if (prior.type !== "event_msg" || !isObject(prior.payload) || prior.payload.type !== "thread_settings_applied") break
+          first--
+        }
+        return first
+      }
+    }
+    return start
+  })
 }
 
 /**
@@ -1914,7 +1959,9 @@ export function codexTurnBoundaries(
  */
 export function codexPageCuts(records: readonly Record<string, unknown>[]): number[] {
   return cutsBeforeBoundaries(
-    codexTurnBoundaries(records),
+    // Page joins use the parser's original context boundaries so the last
+    // timestamp of each turn matches a full parse. No history is removed.
+    walkCodexRecords(records, { skipStats: true }).turnStartIndices,
     records,
     (record) => record.type === "compacted" || record.type === "world_state",
   )

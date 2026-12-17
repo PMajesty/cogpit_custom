@@ -1,30 +1,41 @@
 import { afterEach, expect, it, vi } from "vitest"
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { cleanup, render, screen } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
 import { authFetch } from "@/lib/auth"
 import { CuriousModeButton } from "../CuriousModeButton"
 
 vi.mock("@/lib/auth", () => ({ authFetch: vi.fn() }))
 afterEach(() => { cleanup(); vi.resetAllMocks() })
 
-it("keeps a new chat's preference in its draft", () => {
+it("offers the three levels in a new draft without starting a turn", async () => {
   const change = vi.fn()
-  render(<CuriousModeButton enabled={false} onChange={change} />)
-  fireEvent.click(screen.getByRole("button", { name: "Curious mode" }))
-  expect(change).toHaveBeenCalledWith(true)
+  const user = userEvent.setup()
+  render(<CuriousModeButton level="off" onChange={change} />)
+  await user.click(screen.getByRole("button", { name: "Curiosity · Off" }))
+  expect(await screen.findAllByRole("menuitemradio")).toHaveLength(4)
+  expect(screen.getByRole("menuitemradio", { name: /^Off/ })).toHaveAttribute("aria-checked", "true")
+  await user.click(await screen.findByRole("menuitemradio", { name: /^Max.*much longer/ }))
+  expect(change).toHaveBeenCalledWith("max")
   expect(authFetch).not.toHaveBeenCalled()
 })
 
-it("restores and toggles only the current chat, retaining the last confirmed state on failure", async () => {
+it("restores older chats, saves the level, and retains the confirmed state on failure", async () => {
+  const user = userEvent.setup()
   vi.mocked(authFetch).mockResolvedValueOnce(Response.json({ enabled: true }))
-    .mockResolvedValueOnce(Response.json({ enabled: false }))
+    .mockResolvedValueOnce(Response.json({ enabled: true, level: "deep" }))
     .mockResolvedValueOnce(new Response(null, { status: 503 }))
+    .mockResolvedValueOnce(Response.json({ enabled: false, level: "off" }))
   render(<CuriousModeButton sessionId="i-work__thread" />)
-  const button = screen.getByRole("button", { name: "Curious mode" })
-  await waitFor(() => expect(button.getAttribute("aria-pressed")).toBe("true"))
-  fireEvent.click(button)
-  await waitFor(() => expect(button.getAttribute("aria-pressed")).toBe("false"))
-  expect(authFetch).toHaveBeenCalledWith("/api/curious-mode/i-work__thread", expect.objectContaining({ method: "PUT", body: '{"enabled":false}' }))
-  fireEvent.click(button)
+  await user.click(await screen.findByRole("button", { name: "Curiosity · Curious" }))
+  await user.click(await screen.findByRole("menuitemradio", { name: /^Deep/ }))
+  const trigger = await screen.findByRole("button", { name: "Curiosity · Deep" })
+  expect(authFetch).toHaveBeenCalledWith("/api/curious-mode/i-work__thread", expect.objectContaining({ method: "PUT", body: '{"level":"deep"}' }))
+  await user.click(trigger)
+  await user.click(await screen.findByRole("menuitemradio", { name: /^Max/ }))
   await screen.findByRole("alert")
-  expect(button.getAttribute("aria-pressed")).toBe("false")
+  expect(trigger).toHaveAccessibleName("Curiosity · Deep")
+  await user.click(trigger)
+  await user.click(await screen.findByRole("menuitemradio", { name: /^Off/ }))
+  await screen.findByRole("button", { name: "Curiosity · Off" })
+  expect(screen.queryByRole("alert")).toBeNull()
 })

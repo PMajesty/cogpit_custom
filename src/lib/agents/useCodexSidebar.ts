@@ -2,6 +2,7 @@ import { useLayoutEffect, useMemo, useSyncExternalStore } from "react"
 import { useLocalStorage } from "@/hooks/useLocalStorage"
 import { useDeviceScopedKey } from "@/contexts/DevicePaneContext"
 import type { ActiveSessionInfo } from "@/components/LiveSessions/types"
+import { instanceSessionId } from "../../../shared/session/instances"
 import { canonicalThreadId } from "./codexSidebarGroups"
 import { authFetch, jsonFetch } from "@/lib/auth"
 import { getActiveDeviceScope, getActiveIdentity } from "@/lib/device"
@@ -11,7 +12,9 @@ import type { CodexSidebarData } from "../../../shared/session/codex-sidebar"
 export function useChatPins(data: CodexSidebarData | null) {
   const [choices, setChoices] = useLocalStorage<Record<string, boolean>>(useDeviceScopedKey("chat-pin-choices"), {})
   return useMemo(() => {
-    const idOf = (s: ActiveSessionInfo) => (data && canonicalThreadId(s, data)) ?? s.sessionId
+    // The first binding owns the pin even while another account runs the thread.
+    const original = new Map(data?.switched?.map(chat => [chat.sessionId, instanceSessionId(chat.accounts[0], chat.nativeId)]))
+    const idOf = (s: ActiveSessionInfo) => original.get(s.sessionId) ?? (data && canonicalThreadId(s, data)) ?? s.sessionId
     const imported = new Set(data?.pinned)
     const hasPins = imported.size > 0 || Object.keys(choices).length > 0
     return {

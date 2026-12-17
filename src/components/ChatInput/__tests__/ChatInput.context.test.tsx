@@ -56,6 +56,62 @@ beforeEach(() => {
 })
 
 describe("ChatInput context", () => {
+  it("keeps text, context and image bytes across a verified account switch and back", () => {
+    const first = shownSession()
+    const { ref, rerender } = mount({ switchingAccount: true })
+    const draft = { v: 1 as const, text: "Compare", context: [capture], attachments: [{ id: "img-9", mediaType: "image/png", data: "eA==", contextId: capture.id }] }
+    act(() => ref.current!.setDraft(draft))
+    fireEvent.keyDown(screen.getByRole("combobox", { name: "Message" }), { key: "Enter" })
+    expect(mocks.sendMessage).not.toHaveBeenCalled()
+    ref.current!.shareAccountDraft("next", "next-thread")
+    mocks.source = { dirName: "next", fileName: "same", rawText: "" }
+    showSession({ sessionId: "next-thread" })
+    rerender(<ChatInput ref={ref} />)
+    expect(ref.current!.getDraft()).toEqual(draft)
+    act(() => ref.current!.setText("New text"))
+    mocks.source = null
+    showSession(first)
+    rerender(<ChatInput ref={ref} />)
+    expect(ref.current!.getDraft()).toEqual({ ...draft, text: "New text" })
+  })
+
+  it("only sends to the staged connection, restoring the draft including images on failure", async () => {
+    const send = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true)
+    const cancel = vi.fn()
+    const { ref } = mount({ connectionSwitch: { label: "QCode", busy: false, error: "", send, cancel } })
+    const image = { id: "img-1", mediaType: "image/png", data: "eA==" }
+    act(() => { ref.current!.addContext(capture, [image]) })
+    const textbox = screen.getByRole("combobox", { name: "Message" })
+    fireEvent.change(textbox, { target: { value: "Compare" } })
+    const draft = ref.current!.getDraft()
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Send to QCode" })) })
+    expect(send).toHaveBeenCalledWith(renderComposerMessage({ text: "Compare", context: [capture] }), [{ data: image.data, mediaType: image.mediaType }])
+    expect(ref.current!.getDraft()).toEqual(draft)
+    await act(async () => { fireEvent.keyDown(textbox, { key: "Enter" }) })
+    expect(send).toHaveBeenCalledTimes(2)
+    expect(textbox).toHaveValue("")
+    expect(mocks.sendMessage).not.toHaveBeenCalled()
+  })
+
+  it("blocks Enter during a switch and offers cancellation while waiting for an active turn", async () => {
+    const send = vi.fn()
+    const cancel = vi.fn()
+    const switching = { label: "Work", busy: true, error: "", send, cancel }
+    const { rerender } = mount({ connectionSwitch: switching })
+    const textbox = screen.getByRole("combobox", { name: "Message" })
+    fireEvent.change(textbox, { target: { value: "Compare" } })
+    fireEvent.keyDown(textbox, { key: "Enter" })
+    expect(screen.getByRole("button", { name: "Cancel connection switch" })).toBeDisabled()
+    mocks.pendingInteraction = { type: "question", asyncQuestion: true, toolUseId: "q", questions: [{ question: "Why?" }] }
+    rerender(<ChatInput connectionSwitch={{ ...switching, busy: false }} />)
+    fireEvent.keyDown(textbox, { key: "Enter" })
+    fireEvent.click(screen.getByRole("button", { name: "Cancel connection switch" }))
+    expect(textbox).toHaveValue("Compare")
+    expect(cancel).toHaveBeenCalledOnce()
+    expect(send).not.toHaveBeenCalled()
+    expect(mocks.sendMessage).not.toHaveBeenCalled()
+  })
+
   it("completes a skill in a new Codex draft and sends the selected mention", async () => {
     mocks.fetchSkillMentions.mockResolvedValueOnce([{ name: "ponytail", type: "skill", description: "", source: "user", filePath: "/skills/ponytail/SKILL.md" }])
     mount({ agentKind: "codex", projectCwd: "/repo", composerIdentity: "instance__test-profile__codex-project" })

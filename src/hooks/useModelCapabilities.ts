@@ -36,7 +36,14 @@ export function useModelCapabilities(
   instanceId = "default",
   loadModels = true,
 ): ModelCapabilities {
-  const options = useModelOptions(agentKind, instanceId, loadModels)
+  return modelCapabilities(agentKind, model, useModelOptions(agentKind, instanceId, loadModels))
+}
+
+export function modelCapabilities(
+  agentKind: AgentKind,
+  model: string | null | undefined,
+  options: readonly ModelOption[],
+): ModelCapabilities {
   return {
     options,
     effortOptions: getEffortOptions(agentKind, options, model),

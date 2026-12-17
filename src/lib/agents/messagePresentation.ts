@@ -1,4 +1,4 @@
-import { parseThreadMessage } from "../../../shared/session/threadMessage"
+import { parseThreadMessage } from "../../../shared/session/codex-thread"
 
 export function nativePromptFraming(text: string) {
   if (/^\s*<codex_internal_context\b[^>]*source=["']goal["']/.test(text)) return { kind: "silent" as const }

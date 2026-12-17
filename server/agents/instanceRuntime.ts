@@ -21,7 +21,8 @@ import { pluginSkillContext } from "../plugins/skillContext"
 import type { CodexAsyncQuestion } from "./codexQuestions"
 import type { ThreadGoalResponse } from "./codexAppServerProtocol"
 import type { ModelHandoffStatus } from "../../shared/contracts/modelHandoff"
-import { HANDOFF_PROMPT, HANDOFF_MODEL } from "./codexHandoff"
+import { HANDOFF_PROMPT } from "./codexHandoff"
+import { HANDOFF_MODEL } from "./handoffReceipt"
 import { deliverNotification } from "../lib/notificationDelivery"
 import type { NotificationContent, NotificationKind } from "../../shared/notifications"
 import type { UsageCostRecord } from "./usageScanners"
@@ -203,9 +204,12 @@ export function createInstanceRuntime(instance: ProviderInstance, dataRoot: stri
     ...(descriptor.capabilities.goals === "thread-api" && { goalIsOpen: (id: string) => rpc<boolean>("goalIsOpen", [native(id)]) }),
     ...(descriptor.capabilities.goals === "thread-api" && {
       threadControl: {
-        releaseAccountThread: (id) => threadRpc("thread.releaseAccountThread", id),
+        releaseAccountThread: async (id) => {
+          // A cold account has no writer. Do not start it just to release one.
+          if (child) await threadRpc("thread.releaseAccountThread", id)
+        },
         openAccountThread: (id, path) => threadRpc("thread.openAccountThread", id, [path]),
-        setCuriousMode: (id, enabled) => threadRpc("thread.setCuriousMode", id, [enabled]),
+        setCuriousMode: (id, level) => threadRpc("thread.setCuriousMode", id, [level]),
         compact: (id) => threadRpc("thread.compact", id),
         getGoal: (id) => scopedGoal("thread.getGoal", id),
         setGoal: (id, update, loadThread) => scopedGoal("thread.setGoal", id, [update, loadThread]),

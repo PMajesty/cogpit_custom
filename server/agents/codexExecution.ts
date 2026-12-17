@@ -1,3 +1,4 @@
+import type { ActiveCuriosity } from "../../shared/curiousMode"
 import { isAbsolute, relative, resolve, sep } from "node:path"
 import {
   CodexAppServerError,
@@ -39,7 +40,6 @@ export interface CodexImageInput {
 }
 
 export interface CodexExecutionOptions {
-  snapshotReview?: boolean
   onlyWhileRunning?: boolean
   deliveryIntent?: "queue" | "steer" | "restart"
   commandId?: string
@@ -52,10 +52,11 @@ export interface CodexExecutionOptions {
   contextWindowTokens?: number | null
   fastMode?: boolean
   serviceTier?: string
+  subagentTier?: string
   beforeFirstTurn?: (identity: { sessionId?: string; cwd: string; nativeWorktree?: boolean }) => Promise<void>
   reloadContextWindow?: boolean
   excludeTurns?: boolean
-  curiousMode?: boolean
+  curiousMode?: ActiveCuriosity
   automaticHandoff?: boolean
   onThreadReady?: (response: ThreadResponse) => void | Promise<void>
 }
@@ -161,6 +162,12 @@ export function buildCodexUserInput(
   return input
 }
 
+// The spawn tool takes a tier per call. Setting the thread tier would also speed up the parent.
+export function subagentSpeedInstruction(tier: string): string {
+  if (!tier) return "The user reset subagent speed. Omit service_tier when spawning agents unless explicitly requested."
+  return 'This replaces earlier subagent speed preferences. The user selected service_tier="' + tier + '" for new subagents. When using spawn_agent, pass that service_tier explicitly if supported by the child model. This preference does not request delegation or a model change.'
+}
+
 async function threadSettings(client: CodexExecutionClient, options: CodexExecutionOptions, sessionId?: string): Promise<JsonObject> {
   const settings: JsonObject = { cwd: options.cwd }
   if (!sessionId || options.permissions) {
@@ -171,10 +178,14 @@ async function threadSettings(client: CodexExecutionClient, options: CodexExecut
   const tier = options.serviceTier === undefined ? serviceTier(options.fastMode) : options.serviceTier || null
   if (tier !== undefined) settings.serviceTier = tier
   const [sessionConfig, instructions] = await Promise.all([
-    options.snapshotReview ? codexSessionConfig(client, options.cwd, sessionId, true) : codexSessionConfig(client, options.cwd, sessionId),
-    options.snapshotReview ? undefined : pluginSkillContext(options.cwd),
+    codexSessionConfig(client, options.cwd, sessionId),
+    pluginSkillContext(options.cwd),
   ])
   const config: JsonObject = { ...sessionConfig }
+  if (options.subagentTier) {
+    config["features.multi_agent_v2.enabled"] = true
+    config["features.multi_agent_v2.expose_spawn_agent_service_tier"] = true
+  }
   if (options.automaticHandoff !== undefined) config["features.step_model_switching"] = true
   if (instructions) config.developer_instructions = [config.developer_instructions, instructions].filter(Boolean).join("\n\n")
   if (options.automaticHandoff) config.developer_instructions = withRefusalInstruction(String(config.developer_instructions ?? ""), true)
@@ -200,6 +211,10 @@ function startedTurnModel(options: CodexExecutionOptions, thread: ThreadResponse
 
 function turnSettings(options: CodexExecutionOptions, isResume = false): JsonObject {
   const settings: JsonObject = { cwd: options.cwd }
+  // Resumed threads retain their original developer instructions. Send the current choice with the turn.
+  if (options.subagentTier !== undefined) {
+    settings.additionalContext = { subagent_speed: { kind: "application", value: subagentSpeedInstruction(options.subagentTier) } }
+  }
   if (!isResume || options.permissions) {
     const access = buildCodexAccessSettings(options.permissions)
     settings.approvalPolicy = access.approvalPolicy
@@ -263,7 +278,7 @@ export async function startCodexExecution(
   await options.onThreadReady?.(response)
   onThreadStarted?.(response.thread.id)
   await options.beforeFirstTurn?.({ sessionId: response.thread.id, cwd: typeof response.thread.cwd === "string" ? response.thread.cwd : options.cwd })
-  if (options.curiousMode) await setCuriousPreference(client, response.thread.id, true, true)
+  if (options.curiousMode) await setCuriousPreference(client, response.thread.id, options.curiousMode, true)
   const turn = await client.startTurn({
     threadId: response.thread.id,
     input,

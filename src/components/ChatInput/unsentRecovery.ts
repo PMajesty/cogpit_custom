@@ -41,6 +41,18 @@ export function unsentRecovery(scope: string) {
   if (!recovery) { recovery = new UnsentRecovery(); recoveries.set(scope, recovery) }
   return recovery
 }
+// Share only after the server has joined both accounts to the same thread.
+export function shareAccountRecovery(from: string, to: string) {
+  const source = unsentRecovery(from)
+  const target = recoveries.get(to)
+  if (target === source) return
+  if (target) {
+    const { draft, messages } = target.getSnapshot()
+    if (!isDraftEmpty(draft) || messages.length) return
+  }
+  recoveries.set(to, source)
+}
+
 export function resetUnsentRecoveriesForTest() { recoveries.clear() }
 
 export function downloadUnsentBackup(draft: ComposerDraft) {

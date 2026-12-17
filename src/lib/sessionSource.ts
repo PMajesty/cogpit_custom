@@ -9,6 +9,8 @@ export interface SessionSource {
   watchOffset: number
   /** Changes whenever the session is loaded from disk again, never while it streams. */
   loadId: number
+  /** A verified account change replaces this address in navigation history. */
+  replaces?: { dirName: string; fileName: string }
 }
 
 let lastLoadId = 0

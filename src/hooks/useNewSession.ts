@@ -17,7 +17,7 @@ import { slugifyWorktreeName } from "@/lib/utils"
 import { agentKindForDirName, descriptorFor, type AgentKind } from "@/lib/agents"
 import { fetchWithModelFallback } from "@/lib/agents/modelFallback"
 import { rename as renameSession } from "@/hooks/useSessionNames"
-import { curiousMessage } from "../../shared/curiousMode"
+import { curiousMessage, type CuriosityLevel } from "../../shared/curiousMode"
 import { rememberStartPrompt } from "@/lib/startPrompts"
 import { codeModeTerminalReady, codeModeTerminalStatus, startCodeModeSession, startsInCodeMode } from "@/lib/agents/codeMode"
 import { getActiveDeviceScope, getActiveIdentity } from "@/lib/device"
@@ -43,6 +43,7 @@ interface UseNewSessionOpts {
   contextWindowTokens?: number | null
   fastMode?: boolean
   serviceTier?: string
+  subagentTier?: string
   ultracode?: boolean
   mcpConfig?: string | null
 }
@@ -297,12 +298,13 @@ export function useNewSession({
   contextWindowTokens,
   fastMode,
   serviceTier,
+  subagentTier,
   ultracode,
   mcpConfig,
 }: UseNewSessionOpts) {
   const [creatingSession, setCreatingSession] = useState(false)
   const [createError, setCreateError] = useState<string | null>(null)
-  const [initialCuriousMode, setInitialCuriousMode] = useState(false)
+  const [initialCuriousMode, setInitialCuriousMode] = useState<CuriosityLevel>("off")
   const [initialGoal, setInitialGoal] = useState<string | null>(null)
   const [worktreeEnabled, setWorktreeEnabled] = useState(false)
   const abortRef = useRef<AbortController | null>(null)
@@ -318,7 +320,7 @@ export function useNewSession({
   const handleNewSession = useCallback(
     (dirName: string, cwd?: string) => {
       codeModeWaitRef.current?.abort()
-      setInitialCuriousMode(false)
+      setInitialCuriousMode("off")
       setInitialGoal(null)
       pendingDirNameRef.current = dirName
       pendingCwdRef.current = cwd ?? null
@@ -422,7 +424,7 @@ export function useNewSession({
             kind: agentKind,
             dirName,
             cwd,
-            message: initialCuriousMode ? curiousMessage(message, true) : message,
+            message: initialCuriousMode !== "off" ? curiousMessage(message, initialCuriousMode) : message,
             images,
             worktree: capabilities.worktrees && worktreeEnabled,
             model,
@@ -438,16 +440,16 @@ export function useNewSession({
             setCreateError(started.error)
             return null
           }
-          if (initialCuriousMode) {
+          if (initialCuriousMode !== "off") {
             try {
-              const response = await authFetch(`/api/session-config/${encodeURIComponent(started.sessionId + ".jsonl")}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ curiousMode: true, curiousModePending: true }) })
+              const response = await authFetch(`/api/session-config/${encodeURIComponent(started.sessionId + ".jsonl")}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ curiousMode: initialCuriousMode, curiousModePending: true }) })
               if (!response.ok) throw new Error()
             } catch { toast.error("Chat started, but Curious mode could not be saved") }
           }
           return await adoptCreatedSession(started)
         }
         const requestBody = {
-          ...(initialCuriousMode ? { curiousMode: true } : {}),
+          ...(initialCuriousMode !== "off" ? { curiousMode: initialCuriousMode } : {}),
           dirName,
           // A lossy dirName cannot be decoded back to the cwd, so the server
           // has to be told it.
@@ -459,6 +461,7 @@ export function useNewSession({
           contextWindowTokens,
           fastMode: fastMode ? true : undefined,
           serviceTier,
+          subagentTier,
           ultracode: capabilities.ultracode && ultracode ? true : undefined,
           name: capabilities.namedSessions ? (sessionName || undefined) : undefined,
           worktreeName,
@@ -502,7 +505,7 @@ export function useNewSession({
         }
       }
     },
-    [initialCuriousMode, initialGoal, permissionsConfig, model, effort, contextWindowTokens, fastMode, serviceTier, ultracode, mcpConfig, worktreeEnabled, paneLifetime, dispatch, sessions, isMobile, onSessionFinalized, onCreateStarted, onModelRejected]
+    [initialCuriousMode, initialGoal, permissionsConfig, model, effort, contextWindowTokens, fastMode, serviceTier, subagentTier, ultracode, mcpConfig, worktreeEnabled, paneLifetime, dispatch, sessions, isMobile, onSessionFinalized, onCreateStarted, onModelRejected]
   )
 
   const clearCreateError = useCallback(() => setCreateError(null), [])

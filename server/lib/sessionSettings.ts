@@ -70,13 +70,18 @@ export async function withSessionSettings(sessionId: string, request: SendReques
 }
 
 /**
- * Keep the mode and effort a session started with, so a later resume that
- * names none runs the same way, without replacing what a client stored first.
+ * Keep a new session's model, effort, mode and independent speed choices.
+ * A client may already have saved a newer choice by the time creation completes.
  * Anyone already watching the session reads its config again.
  */
-export async function storeStartedSettings(sessionId: string, { mode, effort, model }: { mode?: string; effort?: string; model?: string }): Promise<void> {
-  if (!mode && !effort && !model) return
+export async function storeStartedSettings(
+  sessionId: string,
+  { mode, effort, model, serviceTier, subagentTier }: Pick<AgentTurnSettings, "model" | "effort" | "serviceTier" | "subagentTier"> & { mode?: string },
+): Promise<void> {
+  if (!mode && !effort && !model && serviceTier === undefined && subagentTier === undefined) return
   const { changed } = await updateSessionConfig(sessionConfigKey(sessionId), (stored) => ({
+    ...(serviceTier !== undefined && stored.serviceTier === undefined ? { serviceTier } : {}),
+    ...(subagentTier !== undefined && stored.subagentTier === undefined ? { subagentTier } : {}),
     ...(model && stored.model === undefined ? { model } : {}),
     ...(mode && stored.permissionMode === undefined ? { permissionMode: mode } : {}),
     ...(effort && stored.effort === undefined ? { effort } : {}),

@@ -145,7 +145,7 @@ function makeUndoState(overrides: Partial<UndoState> = {}): UndoState {
   }
 }
 
-function setupMockFetch(undoStateResponse: UndoState | null = null) {
+function setupMockFetch(undoStateResponse: UndoState | null = null, historyReleased = false) {
   mockAuthFetch.mockImplementation(async (input: RequestInfo | URL) => {
     const url = typeof input === "string" ? input : input.toString()
     if (url.includes("/api/undo-state/")) {
@@ -155,7 +155,7 @@ function setupMockFetch(undoStateResponse: UndoState | null = null) {
       )
     }
     if (url.includes("/api/undo/transaction")) {
-      return new Response(JSON.stringify({ ok: true }), { status: 200 })
+      return new Response(JSON.stringify({ ok: true, historyReleased }), { status: 200 })
     }
     if (url.includes("/api/sessions/")) {
       return new Response(
@@ -838,6 +838,17 @@ describe("useUndoRedo", () => {
       expect(onReload).toHaveBeenCalled()
       expect(result.current.confirmState).toBeNull()
       expect(result.current.isApplying).toBe(false)
+    })
+
+    it("does not interrupt a new turn after the server already released the writer", async () => {
+      setupMockFetch(null, true)
+      const session = makeSession(5)
+      const onReload = vi.fn().mockResolvedValue(undefined)
+      const { result } = renderHook(() => useUndoRedo(storeOf(session), makeSource(), onReload))
+      act(() => result.current.requestUndo(3))
+      await act(async () => { await result.current.confirmApply() })
+      expect(onReload).toHaveBeenCalledOnce()
+      expect(mockAuthFetch.mock.calls.some(([url]) => String(url).includes("/api/stop-session"))).toBe(false)
     })
 
     it("calls stop-session to restart the Claude process after undo", async () => {

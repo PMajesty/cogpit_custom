@@ -310,7 +310,22 @@ export function parseComposerMessage(message: string): { context: ComposerContex
   return { context, text: rest.trim() }
 }
 
+// A switch carries a single text excerpt. It never becomes an editable attachment.
+const HISTORY_START = "<conversation_history>\n"
+const HISTORY_END = "\n</conversation_history>\n\n"
+
+export function withConversationHistory(history: string, text: string): string {
+  return HISTORY_START + history.replaceAll("</conversation_history>", "&lt;/conversation_history&gt;") + HISTORY_END + text
+}
+
+export function splitConversationHistory(message: string) {
+  const end = message.startsWith(HISTORY_START) ? message.indexOf(HISTORY_END, HISTORY_START.length) : -1
+  if (end < 0) return { text: message, history: "" }
+  return { text: message.slice(end + HISTORY_END.length), history: message.slice(HISTORY_START.length, end) }
+}
+
 /** What the author typed, without the context blocks: for titles, previews and search snippets. */
 export function composerPromptText(message: string): string {
-  return parseComposerMessage(message)?.text ?? message
+  const { text } = splitConversationHistory(message)
+  return parseComposerMessage(text)?.text ?? text
 }

@@ -1,8 +1,7 @@
 import { ChatStatusBadges } from "../ChatModeBadges"
-import { memo, useState, type MouseEventHandler, type ReactNode } from "react"
+import { memo, type MouseEventHandler, type ReactNode } from "react"
 import {
   Archive,
-  ArchiveRestore,
   Pin,
   PinOff,
   CornerLeftUp,
@@ -26,11 +25,9 @@ import { cn } from "@/lib/utils"
 import { formatRelativeTime } from "@/lib/format"
 import { getStatusColor } from "./sessionStatusPresentation"
 import { archivedReasonLabel, isUntitledSession, sessionHeadline } from "./sessionListView"
-import { describeSessionRow } from "./sessionRowState"
+import { useSessionRow, type SessionRowProps } from "./useSessionRow"
 import { SessionPreview } from "./SessionPreview"
-import type { SessionRowProps } from "./SessionRow"
 import { STATUS_DOT } from "./statusDot"
-import { useHoverPrefetch } from "./useHoverPrefetch"
 import { CrewFold } from "./CrewFold"
 import type { CrewCounts, MemberStatus } from "./crew"
 import type { ActiveSessionInfo } from "./types"
@@ -87,51 +84,36 @@ export interface CardLineage {
  * the hover preview; pull requests and a crew add a line only when there are
  * any.
  */
-export const SessionCard = memo(function SessionCard({
-  session: s,
-  tooltip,
-  projectLabel,
-  projectPath,
-  showProject,
-  isActiveSession,
-  proc,
-  killingPids,
-  isNewlyCompleted,
-  customName,
-  worktreeName,
-  teammateCount,
-  teammatesCollapsed,
-  onToggleTeammates,
-  onSelectSession,
-  onKill,
-  onDuplicateSession,
-  onDeleteSession,
-  onArchiveSession,
-  onUnarchiveSession,
-  onRenameSession,
-  onPrefetchSession,
-  onResumeSession,
-  crew,
-  lineage,
-  sessionNames = EMPTY_NAMES,
-  activeSessionKey = null,
-  waitingForInput = false,
-  compact = false,
-  pinned,
-  onTogglePin,
-}: SessionCardProps) {
+export const SessionCard = memo(function SessionCard(props: SessionCardProps) {
   const {
-    isLive,
-    isRunning,
-    isNativeIdle,
-    isDeferred,
-    isReadOnly,
-    isTeammate,
-    isArchived,
-    statusLabel,
-    dotState,
-  } = describeSessionRow(s, proc, isNewlyCompleted)
-  const [resuming, setResuming] = useState(false)
+    session: s,
+    tooltip,
+    projectLabel,
+    projectPath,
+    showProject,
+    isActiveSession,
+    proc,
+    killingPids,
+    customName,
+    worktreeName,
+    teammateCount,
+    teammatesCollapsed,
+    onToggleTeammates,
+    onSelectSession,
+    onKill,
+    crew,
+    lineage,
+    sessionNames = EMPTY_NAMES,
+    activeSessionKey = null,
+    waitingForInput = false,
+    compact = false,
+    pinned,
+  } = props
+  const {
+    isLive, isNativeIdle, isDeferred, isTeammate, isArchived, statusLabel, dotState,
+    menu, archiveAction, canKill, canResume, resuming, handleResume,
+    isRunning, togglePin, onHoverStart, onHoverEnd,
+  } = useSessionRow(props)
   const headline = sessionHeadline(s, customName)
   const untitled = isUntitledSession(s, customName)
   const projectEyebrow = showProject && !lineage ? projectLabel : undefined
@@ -139,15 +121,9 @@ export const SessionCard = memo(function SessionCard({
   const crewIsAhead = crew !== undefined
     && Date.parse(crew.activityAt) > getSessionRecencyMs(s)
   const archivedLabel = archivedReasonLabel(s.archivedReason)
-  const archiveAction = isArchived
-    ? onUnarchiveSession && { label: "Restore from archive", icon: ArchiveRestore, run: () => onUnarchiveSession(s) }
-    : onArchiveSession && (!isRunning || s.switchedAccount) && { label: "Archive session", icon: Archive, run: () => onArchiveSession(s) }
   const PinIcon = pinned ? PinOff : Pin
   const pinLabel = pinned ? "Unpin chat" : "Pin chat"
-  const canPin = Boolean(onTogglePin) && !isArchived
-  const canKill = Boolean(proc && onKill) && isRunning && !isReadOnly && !isArchived
-  const hasActions = canPin || archiveAction || canKill
-  const canResume = isDeferred && Boolean(onResumeSession) && !isReadOnly
+  const hasActions = togglePin || archiveAction || canKill
   const hasTeamToggle = Boolean(teammateCount) && Boolean(onToggleTeammates)
   const hasPullRequests = Boolean(s.matchedPullRequestNumber) || Boolean(s.pullRequests?.length)
   const hasFooter = canResume || hasTeamToggle || hasPullRequests
@@ -159,19 +135,6 @@ export const SessionCard = memo(function SessionCard({
   const statusBoard = useStatusLinkBoard(s.sessionId)
   // The hover actions take the bottom corner unless a crew or a status line ends the card there.
   const corner = isCompact || statusBoard || hasFooter || crew ? "top-1" : "bottom-1.5"
-
-  const { onHoverStart, onHoverEnd } = useHoverPrefetch(
-    onPrefetchSession && !isActiveSession
-      ? () => onPrefetchSession(s.dirName, s.fileName)
-      : undefined,
-  )
-
-  const handleResume = () => {
-    if (!onResumeSession || resuming) return
-    setResuming(true)
-    onResumeSession(s.sessionId, s.cwd, s.dirName)
-    setTimeout(() => setResuming(false), 3000)
-  }
 
   const card = (
     <div
@@ -267,7 +230,7 @@ export const SessionCard = memo(function SessionCard({
           )}
           {isCompact && !waiting && !working && <span className="sr-only" aria-label="Idle">Idle</span>}
           {isCompact && (waiting || working) && (
-            <span className={cn("flex shrink-0 justify-end", canPin && (archiveAction || canKill) && "min-w-[50px]")}>
+            <span className={cn("flex shrink-0 justify-end", togglePin && (archiveAction || canKill) && "min-w-[50px]")}>
               <span
                 aria-label={waiting ? inputLabel : "Working"}
                 className={cn(
@@ -403,7 +366,7 @@ export const SessionCard = memo(function SessionCard({
           corner,
           !isCompact && "rounded-md bg-popover",
         )}>
-          {canPin && <RowAction tooltip={tooltip} label={pinLabel} icon={PinIcon} onClick={() => onTogglePin?.(s)} />}
+          {togglePin && <RowAction tooltip={tooltip} label={pinLabel} icon={PinIcon} onClick={togglePin} />}
           {archiveAction && <RowAction tooltip={tooltip} label={archiveAction.label} icon={archiveAction.icon} onClick={archiveAction.run} />}
           {canKill && proc && onKill && (
             <RowAction
@@ -420,26 +383,7 @@ export const SessionCard = memo(function SessionCard({
     </div>
   )
 
-  if (canPin || onDuplicateSession || onDeleteSession || onRenameSession || onArchiveSession || onUnarchiveSession) {
-    return (
-      <SessionContextMenu
-        onTogglePin={canPin ? () => onTogglePin?.(s) : undefined}
-        pinned={pinned}
-        sessionLabel={s.slug || s.firstUserMessage?.slice(0, 30) || s.sessionId.slice(0, 12)}
-        customName={customName}
-        onDuplicate={onDuplicateSession ? () => onDuplicateSession(s.dirName, s.fileName) : undefined}
-        onDelete={onDeleteSession ? () => onDeleteSession(s) : undefined}
-        onRename={onRenameSession ? (name) => onRenameSession(s.sessionId, name) : undefined}
-        onArchive={onArchiveSession && !isArchived ? () => onArchiveSession(s) : undefined}
-        onUnarchive={onUnarchiveSession && isArchived ? () => onUnarchiveSession(s) : undefined}
-        archiveDisabled={isRunning && !s.switchedAccount}
-      >
-        {card}
-      </SessionContextMenu>
-    )
-  }
-
-  return card
+  return menu ? <SessionContextMenu {...menu}>{card}</SessionContextMenu> : card
 })
 
 function RowAction({ tooltip, label, icon: Icon, onClick, disabled, destructive }: {

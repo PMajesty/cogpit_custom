@@ -189,6 +189,14 @@ describe("sends from outside the composer", () => {
     expect(await readSessionConfig(KEY)).toEqual({ permissionMode: "plan", effort: "low" })
   })
 
+  it("keeps the two speeds independent across restarts without overriding a later reset", async () => {
+    await storeStartedSettings(SESSION, { serviceTier: "priority", subagentTier: "ultrafast" })
+    expect(await readSessionConfig(KEY)).toEqual({ serviceTier: "priority", subagentTier: "ultrafast" })
+    await updateSessionConfig(KEY, () => ({ subagentTier: "" }))
+    await storeStartedSettings(SESSION, { serviceTier: "", subagentTier: "priority" })
+    expect(await readSessionConfig(KEY)).toEqual({ serviceTier: "priority", subagentTier: "" })
+  })
+
   it("have whoever watches a session read its config again once its start settings are stored, and only then", async () => {
     await storeStartedSettings(SESSION, { mode: "bypassPermissions" })
     expect(streamBus.publishSessionConfig).toHaveBeenCalledExactlyOnceWith(SESSION)

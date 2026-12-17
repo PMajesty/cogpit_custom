@@ -76,6 +76,7 @@ export function registerSessionSendRoutes(use: UseFn) {
           contextWindowTokens: parsed.contextWindowTokens,
           fastMode: parsed.fastMode,
           serviceTier: parsed.serviceTier,
+          subagentTier: parsed.subagentTier,
           ultracode: parsed.ultracode,
           mcpConfig: parsed.mcpConfig,
         }

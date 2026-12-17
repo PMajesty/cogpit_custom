@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react"
 import { beforeEach, describe, expect, it } from "vitest"
-import { useQCodeModelShortlist } from "./settings/useQCodeModelShortlist"
+import { sessionModelFor } from "@/lib/agents/models"
+import { useQCodeModelShortlist } from "@/lib/agents/useQCodeModelShortlist"
 
 const catalog = ["", "claude-fable-5-2", "claude-opus-5-5", "gemini-4-neon", "new-model"].map(value => ({ value, label: value || "Default" }))
 function Picker({ instance, selected = "" }: { instance?: string; selected?: string }) {
@@ -10,6 +11,13 @@ function Picker({ instance, selected = "" }: { instance?: string; selected?: str
 
 describe("QCode shortlist", () => {
   beforeEach(() => localStorage.clear())
+
+  it("prefers the active connection's catalog to the CLI model family", () => {
+    expect(sessionModelFor("codex", "gemini-4-neon", catalog)).toBe("gemini-4-neon")
+    expect(sessionModelFor("codex", "claude-opus-5-5", catalog)).toBe("claude-opus-5-5")
+    expect(sessionModelFor("codex", "claude-opus-5-5", [])).toBeUndefined()
+    expect(sessionModelFor("codex", "gpt-5", [])).toBe("gpt-5")
+  })
 
   it("folds only QCode models and keeps a pinned model on this profile", () => {
     const picker = render(<Picker instance="qcode-1" />)

@@ -302,14 +302,18 @@ describe("POST /api/permissions/:sessionId/respond", () => {
 
   it.each<[string, unknown]>([
     ["requestId is missing", { behavior: "allow" }],
+    ["an invalid requestId tries to select a batch", { requestId: [], behavior: "allow", batch: true }],
     ["behavior is not a decision", { requestId: "r1", behavior: "maybe" }],
   ])("returns 400 when %s", async (_label, body) => {
-    const { response } = await invoke(register(registryOf([fakeRuntime("claude")])), {
+    const runtime = fakeRuntime("claude", [pendingApproval()])
+    const { response } = await invoke(register(registryOf([runtime])), {
       method: "POST",
       url: "/session-1/respond",
       body,
     })
     expect(response.statusCode).toBe(400)
+    expect(runtime.respondToApproval).not.toHaveBeenCalled()
+    expect(runtime.respondToAllApprovals).not.toHaveBeenCalled()
   })
 })
 
@@ -328,6 +332,7 @@ describe("POST /api/permissions/:sessionId/respond-all", () => {
     })
 
     expect(runtime.respondToAllApprovals).toHaveBeenCalledWith("thread-1", "deny")
+    expect(runtime.respondToApproval).not.toHaveBeenCalled()
     expect(response.json()).toEqual({
       success: true,
       action: "denied",

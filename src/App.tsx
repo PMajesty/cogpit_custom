@@ -1,6 +1,9 @@
 import { useUnexpiredInteraction } from "@/hooks/useQuestionExpiry"
 import { ChatWatchdogs } from "@/components/ChatWatchdogs"
 import { ConversationComposer } from "@/components/ConversationComposer"
+import { refreshNativeSidebar } from "@/lib/agents/nativeNavigation"
+import { useConnectionSwitch } from "@/hooks/useConnectionSwitch"
+import type { ActiveCuriosity } from "../shared/curiousMode"
 import { CuriousModeButton } from "@/components/CuriousModeButton"
 import { ModelHandoffControl } from "@/components/ModelHandoffControl"
 import { ModelHandoffProvider } from "@/contexts/ModelHandoffContext"
@@ -118,6 +121,14 @@ const selectHasSession = (open: SessionView | null) => open !== null
 const selectChangesFiles = (open: SessionView | null) => open ? turnsChangeFiles(open.turns, open.cwd) : false
 const selectInteraction = (open: SessionView | null) => open ? detectPendingInteraction(open) : null
 const selectModelFallback = (open: SessionView | null) => open?.digest.modelFallback ?? null
+
+function StartupStatus({ label }: { label: string }) {
+  return (
+    <div className="dark flex h-dvh items-center justify-center bg-canvas" role="status" aria-label={label}>
+      <Loader2 data-icon="inline-start" className="size-6 animate-spin text-muted-foreground" />
+    </div>
+  )
+}
 
 /** A fresh load brings back everything the server refused while its gate kept the caller out. */
 function reloadApp(): void {
@@ -399,16 +410,18 @@ export default function App() {
     contextWindowTokens,
     setContextWindowTokens,
     contextWindowAvailable,
-    draftModel,
-    setDraftModel,
     selectedModel,
     setSelectedModel,
     selectedEffort,
     setSelectedEffort,
     fastModeEnabled,
     serviceTier,
+    storedServiceTier,
     serviceTierAvailable,
     setServiceTier,
+    subagentTier,
+    storedSubagentTier,
+    setSubagentTier,
     ultracodeEnabled,
     effectiveEffort,
     fastModeAvailable,
@@ -431,11 +444,23 @@ export default function App() {
     isLive,
   })
 
+  // Detect if session belongs to a team
+  const teamContext = useSessionTeam(
+    agentCapabilities.agentTeams ? state.sessionSource?.fileName ?? null : null,
+    state.sessionSource?.dirName ?? null
+  )
+
+  // Viewing a transcript must not seed it with the parent's composer settings.
+  // Team members have their own composer even though they also live under subagents/.
+  const subAgentInfo = state.sessionSource ? parseSubAgentPath(state.sessionSource.fileName) : null
+  const isTeamMemberView = subAgentInfo !== null && !!teamContext?.currentMemberName
+  const isSubAgentView = subAgentInfo !== null && !isTeamMemberView
+
   // Session-specific config shared across all Cogpit clients: hydrate the
   // composer controls from the server-side store, read it again whenever it may
   // have changed elsewhere, and persist the user's changes back so other
   // devices/browsers see the same state.
-  const sessionConfigKey = getSessionConfigKey(
+  const sessionConfigKey = isSubAgentView ? null : getSessionConfigKey(
     sessionId ?? undefined,
     state.sessionSource?.fileName,
   )
@@ -448,7 +473,8 @@ export default function App() {
       effort: selectedEffort,
       contextWindowTokens,
       fastMode: fastModeEnabled,
-      serviceTier,
+      serviceTier: storedServiceTier,
+      subagentTier: storedSubagentTier,
       ultracode: ultracodeEnabled,
       permissionMode: perms.config.mode,
     },
@@ -458,9 +484,10 @@ export default function App() {
       if (config.effort !== undefined) setSelectedEffort(config.effort)
       if (config.fastMode !== undefined) setFastModeEnabled(config.fastMode)
       setServiceTier(config.serviceTier)
+      setSubagentTier(config.subagentTier)
       if (config.ultracode !== undefined) setUltracodeEnabled(config.ultracode)
       if (config.permissionMode) permsSetMode(config.permissionMode)
-    }, [setContextWindowTokens, setSelectedModel, setSelectedEffort, setFastModeEnabled, setServiceTier, setUltracodeEnabled, permsSetMode]),
+    }, [setContextWindowTokens, setSelectedModel, setSelectedEffort, setFastModeEnabled, setServiceTier, setSubagentTier, setUltracodeEnabled, permsSetMode]),
   })
   // A session keeps its own permission mode unless the user picked one here.
   const pickedPermissions = sessionConfig.picked.includes("permissionMode") ? perms.config : undefined
@@ -487,6 +514,17 @@ export default function App() {
       setShowWorkflows(false)
     }
   }, [showWorkflows, hasWorkflows, setShowWorkflows])
+
+  const turnSettings = {
+    model: selectedModel,
+    effort: effectiveEffort,
+    contextWindowTokens: contextWindowAvailable ? contextWindowTokens : undefined,
+    fastMode: fastModeActive,
+    serviceTier: serviceTierAvailable ? serviceTier : undefined,
+    subagentTier: serviceTierAvailable ? subagentTier : undefined,
+    ultracode: ultracodeActive,
+    mcpConfig: mcpEnabled ? mcpData.mcpConfigJson : null,
+  }
 
   // New-session launch is lazy: the backend is not called until first submit.
   const {
@@ -518,13 +556,7 @@ export default function App() {
     pendingDirName: state.pendingDirName,
     pendingCwd: state.pendingCwd,
     onModelRejected: handleModelRejected,
-    model: selectedModel,
-    effort: effectiveEffort,
-    contextWindowTokens: contextWindowAvailable ? contextWindowTokens : undefined,
-    fastMode: fastModeActive,
-    serviceTier: serviceTierAvailable ? serviceTier : undefined,
-    ultracode: ultracodeActive,
-    mcpConfig: mcpEnabled ? mcpData.mcpConfigJson : null,
+    ...turnSettings,
   })
 
   // Active agent chat
@@ -536,13 +568,7 @@ export default function App() {
     onPermissionsApplied: perms.markApplied,
     settingsChange: sessionConfig.picked,
     onSettingsChangeSent: sessionConfig.settlePicked,
-    model: selectedModel,
-    effort: effectiveEffort,
-    contextWindowTokens: contextWindowAvailable ? contextWindowTokens : undefined,
-    fastMode: fastModeActive,
-    serviceTier: serviceTierAvailable ? serviceTier : undefined,
-    ultracode: ultracodeActive,
-    mcpConfig: mcpEnabled ? mcpData.mcpConfigJson : null,
+    ...turnSettings,
     onModelRejected: handleModelRejected,
     readOnly: isReadOnlySession || !sessionPermissions.send,
     onCreateSession: state.pendingDirName ? createAndSend : undefined,
@@ -555,12 +581,12 @@ export default function App() {
   // composer, where the user now is, instead of disappearing.
   const [queuedFirstMessage, setQueuedFirstMessage] = useState<{ message: string; images?: Array<{ data: string; mediaType: string }>; settle: (sent: boolean) => void } | null>(null)
   const setPermissionModeFor = perms.setModeFor
-  const handleStartNewSessionWith = useCallback(async (dirName: string, cwd: string | undefined, message: string, images?: Array<{ data: string; mediaType: string }>, permissionMode?: PermissionMode, goal?: string, curious?: boolean) => {
+  const handleStartNewSessionWith = useCallback(async (dirName: string, cwd: string | undefined, message: string, images?: Array<{ data: string; mediaType: string }>, permissionMode?: PermissionMode, goal?: string, curious?: ActiveCuriosity) => {
     await handleStartNewSession(dirName, cwd, true)
     // Access chosen on the home is the new session's: stored only once the
     // session open behind the home is closed, so it never changes that one.
     setInitialGoal(goal ?? null)
-    setInitialCuriousMode(curious === true)
+    setInitialCuriousMode(curious ?? "off")
     if (permissionMode) setPermissionModeFor(agentKindForDirName(dirName), permissionMode)
     return new Promise<boolean>((settle) => setQueuedFirstMessage({ message, images, settle }))
   }, [handleStartNewSession, setInitialGoal, setInitialCuriousMode, setPermissionModeFor])
@@ -574,19 +600,6 @@ export default function App() {
       settle(sent)
     }, () => settle(false))
   }, [queuedFirstMessage, state.pendingDirName, sendQueuedFirstMessage])
-  const newSessionModel = {
-    selectedModel: draftModel,
-    onModelChange: setDraftModel,
-    selectedEffort: effectiveEffort,
-    onEffortChange: setSelectedEffort,
-    permissionModeFor: perms.modeFor,
-  }
-
-  // Detect if session belongs to a team
-  const teamContext = useSessionTeam(
-    agentCapabilities.agentTeams ? state.sessionSource?.fileName ?? null : null,
-    state.sessionSource?.dirName ?? null
-  )
 
   // Sync currentMemberName from team context detection
   useEffect(() => {
@@ -679,7 +692,7 @@ export default function App() {
   const pushHistory = sessionHistory.push
   useEffect(() => {
     if (state.sessionSource) {
-      pushHistory(state.sessionSource.dirName, state.sessionSource.fileName)
+      pushHistory(state.sessionSource.dirName, state.sessionSource.fileName, state.sessionSource.replaces)
     }
   }, [state.sessionSource, pushHistory])
 
@@ -772,12 +785,6 @@ export default function App() {
   const { killing, handleKillAll } = useKillAll()
 
   // Navigate back to parent session when viewing a sub-agent
-  // Team members also live under subagents/ but are NOT read-only subagent views —
-  // they should get the normal chat input so users can send prompts directly.
-  const subAgentInfo = state.sessionSource ? parseSubAgentPath(state.sessionSource.fileName) : null
-  const isTeamMemberView = subAgentInfo !== null && !!teamContext?.currentMemberName
-  const isSubAgentView = subAgentInfo !== null && !isTeamMemberView
-
   const navigateToSession = actions.handleDashboardSelect
   const handleBackToMain = useCallback(() => {
     if (!state.sessionSource || !subAgentInfo) return
@@ -827,21 +834,23 @@ export default function App() {
   else readOnlyReason = accessReadOnlyReason(sessionAccess)
   const activeReadOnlyNode = readOnlyReason && <SessionReadOnlyNotice reason={readOnlyReason} />
   const currentSessionId = sessionId
-  const canHandoff = currentSessionId !== null && readOnlyReason === null
-    && state.mainView === "sessions" && (!isMobile || state.mobileTab === "chat")
-  const [providerHandoff, setProviderHandoff] = useState<{ sessionId: string; target?: string } | null>(null)
-  useEffect(() => { setProviderHandoff(null) }, [currentSessionId, canHandoff])
-  const handleProviderHandoff = useCallback(() => {
-    if (canHandoff) setProviderHandoff({ sessionId: currentSessionId })
-  }, [currentSessionId, canHandoff])
-  const handleAccountHandoff = useCallback((instanceId: string) => {
-    if (!canHandoff || !sessionPermissions.send) return
-    setProviderHandoff({ sessionId: currentSessionId, target: instanceId === "default" ? currentAgentKind : instanceId })
-  }, [canHandoff, currentSessionId, currentAgentKind, sessionPermissions.send])
-  const handleProviderHandoffOpenChange = useCallback((open: boolean) => {
-    if (open) handleProviderHandoff()
-    else setProviderHandoff((owner) => owner?.sessionId === currentSessionId ? null : owner)
-  }, [currentSessionId, handleProviderHandoff])
+  const { instanceId } = splitInstanceDirName(state.sessionSource?.dirName ?? state.pendingDirName)
+  const switchSessionId = readOnlyReason === null && sessionPermissions.send && !previewSessionId ? currentSessionId : null
+  const canHandoff = !!switchSessionId && state.mainView === "sessions" && (!isMobile || state.mobileTab === "chat")
+  const connection = useConnectionSwitch(switchSessionId, currentAgentKind, instanceId, actions.handleDashboardSelect,
+    async (dirName, fileName, targetId) => {
+      void refreshNativeSidebar()
+      handlePreSessionSwitch()
+      await sessions.openSession({ dirName, fileName }, {
+        reason: "account", expectedSessionId: targetId,
+        commit: ({ parsed, source, olderTurns }) => {
+          chatInputRef.current?.shareAccountDraft(dirName, targetId)
+          dispatch({ type: "RELOAD_SESSION_CONTENT", session: parsed, source, accountSwitch: { olderTurns } })
+          resetTurnCount(parsed.turns.length)
+        },
+      })
+    })
+  const { target, showPicker: handleProviderHandoff } = connection
 
   // Collect all error messages for toast display — first non-null wins
   const activeError = actions.loadError || createError || null
@@ -926,7 +935,6 @@ export default function App() {
       handleToggleExpandAll,
       handleLoadSession: handlers.handleLoadSessionScrollAware,
       handleProviderHandoff: canHandoff ? handleProviderHandoff : undefined,
-      handleAccountHandoff: canHandoff && sessionPermissions.send ? handleAccountHandoff : undefined,
       handleAddComposerContext,
       handleOpenQuoteSource,
     },
@@ -939,7 +947,7 @@ export default function App() {
     handlers.handleStopSession, configAdminEnabled, panels.handleEditConfig, handleEditCommand, handleExpandCommand,
     handlers.handleOpenBranches, handlers.handleBranchFromHere, handleToggleExpandAll,
     handlers.handleLoadSessionScrollAware,
-    canHandoff, handleProviderHandoff, handleAccountHandoff, handleAddComposerContext, handleOpenQuoteSource,
+    canHandoff, handleProviderHandoff, handleAddComposerContext, handleOpenQuoteSource,
   ])
 
   // The chat's status and actions; the provider pairs them with its scroll state.
@@ -991,15 +999,7 @@ export default function App() {
   // A server of another edition also waits for its UI, so its sign-in and
   // setup screens are the edition's own.
   if (!networkAuth.authChecked || !editionLoad.serverReady) {
-    return withOpenSession(
-      <div
-        className="dark flex h-dvh items-center justify-center bg-canvas"
-        role="status"
-        aria-label="Checking authentication"
-      >
-        <Loader2 data-icon="inline-start" className="size-6 animate-spin text-muted-foreground" />
-      </div>
-    )
+    return withOpenSession(<StartupStatus label="Checking authentication" />)
   }
 
   if (!networkAuth.authenticated) {
@@ -1021,15 +1021,7 @@ export default function App() {
   // optimistic personal defaults while the signed-in account's capabilities
   // load, or while a device of another edition loads that edition's UI.
   if (!identityReady || !editionLoad.ready) {
-    return withOpenSession(
-      <div
-        className="dark flex h-dvh items-center justify-center bg-canvas"
-        role="status"
-        aria-label="Loading identity"
-      >
-        <Loader2 data-icon="inline-start" className="size-6 animate-spin text-muted-foreground" />
-      </div>
-    )
+    return withOpenSession(<StartupStatus label="Loading identity" />)
   }
 
   // ─── SERVER GATE ────────────────────────────────────────────────────────────
@@ -1054,11 +1046,7 @@ export default function App() {
 
   // ─── CONFIG GATE ────────────────────────────────────────────────────────────
   if (config.configLoading) {
-    return withOpenSession(
-      <div className="dark flex h-dvh items-center justify-center bg-canvas" role="status" aria-label="Loading">
-        <Loader2 data-icon="inline-start" className="size-6 animate-spin text-muted-foreground" />
-      </div>
-    )
+    return withOpenSession(<StartupStatus label="Loading" />)
   }
 
   if (config.configError) {
@@ -1115,7 +1103,7 @@ export default function App() {
   ) : null
 
   const branchModalCurrentTurns = renderedBranchModalTurn !== null && branchModalTurns
-    ? branchModalTurns.slice(renderedBranchModalTurn)
+    ? branchModalTurns.slice(renderedBranchModalTurn + 1)
     : []
 
   const branchModal = hostFilesEnabled && renderedBranchModalTurn !== null && branchModalBranches.length > 0 && (
@@ -1190,14 +1178,13 @@ export default function App() {
     ? <ModelHandoffControl key={`handoff-${sessionId}`} sessionId={sessionId} canInteract={!isReadOnlySession && sessionPermissions.canInteract} /> : null
 
   const curiousControl = isNewSession
-    ? <CuriousModeButton enabled={initialCuriousMode} onChange={setInitialCuriousMode} disabled={creatingSession} />
+    ? <CuriousModeButton level={initialCuriousMode} onChange={setInitialCuriousMode} disabled={creatingSession} />
     : sessionId && !isReadOnlySession && sessionPermissions.canInteract
       ? <CuriousModeButton key={`curious-${sessionId}`} sessionId={sessionId} /> : null
   const supportsInitialGoal = isNewSession && agentCapabilities.goals === "thread-api"
   const goalTrigger = supportsInitialGoal ? (
     <InitialGoalTrigger goal={initialGoal} onChange={setInitialGoal} disabled={creatingSession} />
   ) : goalSessionId && <GoalTrigger />
-  const { instanceId } = splitInstanceDirName(source?.dirName ?? state.pendingDirName)
   const watchdogControl = sessionId && !isNewSession && !isReadOnlySession && sessionPermissions.send
     ? <ChatWatchdogs key={`watchdog-${sessionId}`} sessionId={sessionId} /> : null
 
@@ -1211,8 +1198,10 @@ export default function App() {
         if (kind === currentAgentKind) pendingAccountChange?.(id)
         else pendingAgentKindChange?.(kind, id)
       } : undefined}
-      canChangeAgent={Boolean(pendingAgentKindChange)}
-      connectionDisabled={creatingSession}
+      connectionPicker={canHandoff && includeGoal ? connection.picker : undefined}
+      onSwitchConnection={canHandoff && includeGoal ? connection.select : undefined}
+      canChangeAgent={canHandoff || Boolean(pendingAgentKindChange)}
+      connectionDisabled={creatingSession || connection.busy}
       projectPath={isNewSession ? pendingPath : null}
       selectedModel={selectedModel}
       onModelChange={model => {
@@ -1224,6 +1213,8 @@ export default function App() {
       contextWindowTokens={contextWindowTokens}
       onContextWindowTokensChange={contextWindowAvailable ? setContextWindowTokens : undefined}
       serviceTier={serviceTier}
+      subagentTier={subagentTier}
+      onSubagentTierChange={serviceTierAvailable ? setSubagentTier : undefined}
       onServiceTierChange={serviceTierAvailable ? setServiceTier : undefined}
       fastModeEnabled={fastModeActive}
       onFastModeEnabledChange={fastModeAvailable ? setFastModeEnabled : undefined}
@@ -1247,7 +1238,16 @@ export default function App() {
       trailingExtra={includeGoal ? <>{goalTrigger}{curiousControl}{handoffControl}{watchdogControl}{recapControl}</> : undefined}
     />
   )
-  const chatInputSettingsNode = buildChatInputSettings(true)
+  // A staged destination has its own catalog and defaults. Editing these
+  // controls must never apply a model or change permissions on the source.
+  const chatInputSettingsNode = target ? <ChatInputSettings
+    mobile={isMobile} isNewSession={false}
+    agentKind={target.agent} instanceId={target.instanceId}
+    connectionPicker={connection.picker} onSwitchConnection={connection.select}
+    canChangeAgent connectionDisabled={connection.busy}
+    selectedModel={target.model} onModelChange={connection.setModel}
+    selectedEffort={target.effort} onEffortChange={connection.setEffort}
+  /> : buildChatInputSettings(true)
   const previewChatInputSettingsNode = buildChatInputSettings(false)
 
   const composer = (
@@ -1256,9 +1256,17 @@ export default function App() {
       {supportsInitialGoal && initialGoal !== null && (
         <InitialGoalField goal={initialGoal} onChange={setInitialGoal} disabled={creatingSession} />
       )}
+      {connection.account && <div className="mx-3 flex items-center gap-2 text-xs" role={connection.error ? "alert" : "status"}>
+        {connection.error ? <>
+          <span className="text-destructive">{connection.error}</span>
+          <button type="button" className="underline" onClick={connection.cancel}>Dismiss</button>
+        </> : <>Switching to {connection.account}…</>}
+      </div>}
       <ChatInput
         ref={chatInputRef}
-        allowImages={imageInputAvailable}
+        switchingAccount={!!connection.account}
+        connectionSwitch={target ? { label: target.label, busy: connection.busy, error: connection.error, cancel: connection.cancel, send: connection.send } : undefined}
+        allowImages={target ? connection.imageInput : imageInputAvailable}
         agentKind={currentAgentKind}
         projectCwd={currentCwd}
         composerIdentity={state.pendingDirName}
@@ -1274,9 +1282,7 @@ export default function App() {
       sessionId={sessionId}
       readOnly={isReadOnlySession || !sessionPermissions.send}
       onOpen={actions.handleDashboardSelect}
-      handoffOpen={canHandoff && providerHandoff?.sessionId === currentSessionId}
-      handoffTarget={providerHandoff?.sessionId === currentSessionId ? providerHandoff?.target : undefined}
-      onHandoffOpenChange={handleProviderHandoffOpenChange}
+      switching={connection.busy}
       crewOpen={crewPanelOpen}
       onOpenCrew={openCrewPanel}
     >
@@ -1359,7 +1365,7 @@ export default function App() {
             pendingSession: pendingSessionInfo,
             onStartNewSession: handleStartNewSession,
             onStartNewSessionWith: handleStartNewSessionWith,
-            newSessionModel,
+            permissionModeFor: perms.modeFor,
             onStartNewFolder: handleStartNewFolder,
             onSelectProject: handleSelectProject,
             liveSessionsRefreshRef,
@@ -1425,7 +1431,7 @@ export default function App() {
             pendingSession: pendingSessionInfo,
             onStartNewSession: handleStartNewSession,
             onStartNewSessionWith: handleStartNewSessionWith,
-            newSessionModel,
+            permissionModeFor: perms.modeFor,
             onStartNewFolder: handleStartNewFolder,
             onSelectProject: handleSelectProject,
             onOpenPaletteProject: handleOpenPaletteProject,

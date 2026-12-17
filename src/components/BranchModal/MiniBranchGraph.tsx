@@ -34,7 +34,7 @@ export function MiniBranchGraph({
         height={height}
         viewBox={`0 0 340 ${height}`}
         role="img"
-        aria-label={`${numBranches} branches from turn ${branchPointTurnIndex + 1}`}
+        aria-label={branchPointTurnIndex === -1 ? `${numBranches} branches from the start` : `${numBranches} branches from turn ${branchPointTurnIndex + 1}`}
       >
         <line x1={20} y1={firstY} x2={bpX} y2={firstY} stroke="var(--muted-foreground)" strokeWidth={2} />
         {Array.from({ length: sharedCount }).map((_, i) => (

@@ -1,7 +1,7 @@
 // @vitest-environment node
+import { writeNativeFixture } from "./nativeFixture"
 import { expect, it, vi } from "vitest"
 import { createServer } from "node:http"
-import { writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { gunzipSync, inflateSync, brotliDecompressSync, zstdDecompressSync } from "node:zlib"
 import { createProviderInstance } from "../../agents/instanceConfigurations"
@@ -58,14 +58,7 @@ it.skipIf(!process.env.COGPIT_NATIVE_CODEX)("runs and restores handoff independe
     for (let index = 0; index < 2; index++) {
       const account = await createProviderInstance({ agent: "codex", label: `Fixture ${index}`, executable: process.env.COGPIT_NATIVE_CODEX })
       const port = (server.address() as { port: number }).port
-      await writeFile(join(account.homeDir, "config.toml"), `model = "${models[index]}"
-model_provider = "fixture"
-[model_providers.fixture]
-name = "Fixture"
-base_url = "http://127.0.0.1:${port}/${index}/v1"
-wire_api = "responses"
-requires_openai_auth = false
-`)
+      await writeNativeFixture(account.homeDir, models[index], port, index)
       const runtime = createInstanceRuntime(account, root)
       runtimes.push(runtime)
       const started = await runtime.start({ cwd: root, dirName: descriptorFor("codex").dirName.encode(root), model: models[index], message: "Run the harmless account handoff fixture." })
@@ -73,7 +66,8 @@ requires_openai_auth = false
       await until(async () => requests[index].length >= 2 && (await runtime.modelHandoff!.refresh!(started.sessionId)).phase === "ready")
       expect(requests[index].slice(0, 2)).toEqual([models[index], "gpt-6.1-sol"])
       expect(await readSessionConfig(sessionConfigKey(started.sessionId))).toMatchObject({ modelHandoffReceipt: { preferred: { model: models[index] } } })
-      await runtime.send(started.sessionId, { message: "Verify the next turn uses the preferred model.", filePath: started.filePath })
+      const followUp = await runtime.send(started.sessionId, { message: "Verify the next turn uses the preferred model.", filePath: started.filePath })
+      if (followUp.completion) await expect(followUp.completion).resolves.toMatchObject({ isError: false })
       await until(() => requests[index].length >= 3 && !runtime.activity(started.sessionId).running)
       expect(requests[index][2]).toBe(models[index])
     }

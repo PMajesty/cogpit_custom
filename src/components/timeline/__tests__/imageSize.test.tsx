@@ -23,6 +23,12 @@ describe("image sizes from file headers", () => {
     expect(headerImageSize(Uint8Array.from([0xff, 0xd8, ...app0, ...sof0]))).toEqual({ width: 900, height: 600 })
   })
 
+  it("does not retain a large inline image as a map key", () => {
+    const url = dataUrl("image/png", png(640, 320)) + "A".repeat(100_000)
+    rememberImageSize(url, 20, 10)
+    expect(knownImageSize(url)).toEqual({ width: 640, height: 320 })
+  })
+
   it("knows nothing about a file it cannot read", () => {
     expect(headerImageSize(bytes("not an image at all"))).toBeNull()
     expect(knownImageSize("/tmp/never-loaded.png")).toBeNull()

@@ -1,9 +1,6 @@
-import { useState, useRef } from "react"
 import { Archive, Pencil } from "lucide-react"
 import { cn } from "@/lib/utils"
-import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
-import { Field, FieldLabel } from "@/components/ui/field"
+import { useRenameDialog } from "./useRenameDialog"
 import {
   ContextMenu,
   ContextMenuContent,
@@ -12,14 +9,6 @@ import {
   ContextMenuSeparator,
   ContextMenuTrigger,
 } from "@/components/ui/context-menu"
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-  DialogFooter,
-} from "@/components/ui/dialog"
 
 interface ProjectContextMenuProps {
   children: React.ReactNode
@@ -42,15 +31,7 @@ export function ProjectContextMenu({
   archivableCount = 0,
   onArchiveIdle,
 }: ProjectContextMenuProps) {
-  const [showRename, setShowRename] = useState(false)
-  const [renameValue, setRenameValue] = useState("")
-  const renameInputRef = useRef<HTMLInputElement>(null)
-
-  function openRename(): void {
-    setRenameValue(customName || "")
-    setShowRename(true)
-    requestAnimationFrame(() => renameInputRef.current?.select())
-  }
+  const { openRename, renameDialog } = useRenameDialog("project", projectLabel, customName, onRename)
 
   return (
     <>
@@ -81,47 +62,7 @@ export function ProjectContextMenu({
         </ContextMenuContent>
       </ContextMenu>
 
-      <Dialog open={showRename} onOpenChange={setShowRename}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle className="text-foreground">Rename project</DialogTitle>
-            <DialogDescription className="text-muted-foreground">
-              Give this project a custom name. Clear to reset to default.
-            </DialogDescription>
-          </DialogHeader>
-          <form className="flex flex-col gap-4"
-            onSubmit={(e) => {
-              e.preventDefault()
-              onRename(renameValue)
-              setShowRename(false)
-            }}
-          >
-            <Field>
-              <FieldLabel htmlFor="project-rename">Project name</FieldLabel>
-              <Input
-                id="project-rename"
-                ref={renameInputRef}
-                value={renameValue}
-                onChange={(e) => setRenameValue(e.target.value)}
-                placeholder={projectLabel}
-              />
-            </Field>
-            <DialogFooter>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() => setShowRename(false)}
-              >
-                Cancel
-              </Button>
-              <Button type="submit" size="sm">
-                Save
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
+      {renameDialog}
     </>
   )
 }

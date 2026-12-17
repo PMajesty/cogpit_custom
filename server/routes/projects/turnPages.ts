@@ -1,4 +1,5 @@
 import type { AgentFormat } from "../../../shared/session/agents"
+import { ELISION_THRESHOLD_BYTES } from "../../../shared/session/resultProjection"
 import { parsePageRecord } from "../../../shared/session/pageCuts"
 import { openTranscript } from "../../agents/transcriptFile"
 import { lineBytes } from "./tailBudget"
@@ -138,13 +139,29 @@ export async function readTurnPage(filePath: string, format: PageFormat, request
       return page(run, first, true, ownFrom)
     }
 
+    let suffix: LineRun | undefined
     let window = Math.min(FIRST_WINDOW_BYTES, end)
     for (;;) {
       const readStart = end - window
-      const buffer = Buffer.allocUnsafe(window)
-      const { bytesRead } = await handle.read(buffer, 0, window, readStart)
+      // Read only the missing prefix, including any previously partial line.
+      const length = (suffix?.byteOffset ?? end) - readStart
+      const buffer = Buffer.allocUnsafe(length)
+      const { bytesRead } = await handle.read(buffer, 0, length, readStart)
       const run = extractCompleteLines(buffer.subarray(0, bytesRead), readStart, true)
       const atHead = readStart === 0
+      // A widening window revisits the same large screenshots. Parse the
+      // already projected records, retaining the native offsets for paging.
+      for (let i = 0; i < run.lines.length; i++) {
+        const line = run.lines[i]
+        if (line.length >= ELISION_THRESHOLD_BYTES && !format.isNoiseLine(line)) run.lines[i] = sentAt(line, run.starts[i])
+      }
+      if (suffix) {
+        if (!run.lines.length) run.byteOffset = suffix.byteOffset
+        run.lines = run.lines.concat(suffix.lines)
+        run.starts = run.starts.concat(suffix.starts)
+        run.end = suffix.end
+      }
+      if (run.lines.length) suffix = run
       const starts = pageStarts(format, run, headerRecords, isHeaderLine, atHead)
       const ownFrom = atHead ? starts[0] : null
 

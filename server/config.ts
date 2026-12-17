@@ -96,7 +96,7 @@ export interface AppConfig {
   agentExecutable?: ExecutableChoice
   /** Absolute folder the folder browser starts in; see getProjectsRoot. File-only, like `edition`. */
   projectsRoot?: string
-  /** Prefer the owner's approval-hook profile for new Codex chats. */
+  /** Prefer the owner's approval-hook profile for new chats that support it. */
   preferApprovalHook?: boolean
 }
 

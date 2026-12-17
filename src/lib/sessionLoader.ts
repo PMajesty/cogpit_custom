@@ -18,7 +18,7 @@ import type { SessionAction } from "@/hooks/useSessionState"
 import { nextLoadId, type SessionSource } from "@/lib/sessionSource"
 import { authFetch } from "@/lib/auth"
 import { sessionCache, sessionCacheKey } from "@/lib/sessionCache"
-import { agentKindForDirName } from "@/lib/agents"
+import { agentKindForDirName, descriptorForDirName } from "@/lib/agents"
 import { formatFor } from "../../shared/session/agents"
 import { linesBeforeFirstTurn } from "../../shared/session/pageCuts"
 import { scopeParsedSession, splitInstanceDirName } from "../../shared/session/instances"
@@ -29,10 +29,12 @@ export interface SessionAddress {
   fileName: string
 }
 
-export type OpenReason = "click" | "url" | "team" | "copy" | "finalize" | "share" | "reload"
+export type OpenReason = "click" | "account" | "url" | "team" | "copy" | "finalize" | "share" | "reload"
 
 export interface LoadedSession {
   parsed: SessionView
+  /** On an account switch the same visible rows must survive the first render. */
+  olderTurns?: SessionView["turns"]
   source: SessionSource
 }
 
@@ -55,6 +57,7 @@ export type OpenTarget = SessionAddress | ((signal: AbortSignal) => Promise<Sess
 
 export interface OpenRequest {
   reason: Exclude<OpenReason, "reload">
+  expectedSessionId?: string
   /** Puts the load on screen. Runs only while this open is still the current one. */
   commit: (loaded: LoadedSession) => void
   /** Turns a failed load into one to show anyway. */
@@ -98,7 +101,7 @@ export const RELOAD_RETRY_DELAYS_MS = [1_000, 2_000, 5_000, 10_000, 30_000]
 export const TAIL_TURNS = 10
 
 /** Opens that read the transcript from disk even when it is cached. */
-const FRESH: ReadonlySet<OpenReason> = new Set(["reload", "finalize", "share"])
+const FRESH: ReadonlySet<OpenReason> = new Set(["reload", "finalize", "share", "account"])
 
 function tailUrl({ dirName, fileName }: SessionAddress): string {
   return `/api/sessions/${encodeURIComponent(dirName)}/${encodeURIComponent(fileName)}?tail=${TAIL_TURNS}&unit=turns&projection=${RESULT_PROJECTION}`
@@ -130,7 +133,7 @@ export function joinLinePage(
  * page sends the file's first lines as its header, which can hold the first
  * turn (see `joinLinePage`).
  */
-function tailText(data: TailResponse, dirName: string): string {
+export function tailText(data: TailResponse, dirName: string): string {
   if (data.unit === "turns") return [...data.headerLines, ...data.tailLines].join("\n")
   const prologue = linesBeforeFirstTurn(formatFor(agentKindForDirName(dirName)), data.headerLines)
   return joinLinePage(data.headerLines, prologue, data.tailLines, data.hasMore).join("\n")
@@ -236,7 +239,7 @@ export function createSessionController({
   /** The session the last committed open put on screen. */
   let shown: SessionAddress | null = null
   /** What this shell's screen pins in the cache: the view the last open put on screen. */
-  let pinned: (SessionAddress & { view: SessionView }) | null = null
+  let pinned: (SessionAddress & { view: SessionView; loadId: number }) | null = null
   /** The session a suspended shell keeps on screen. */
   let suspended: SessionAddress | null = null
   /** This shell's screen in the cache, which holds the view it shows. */
@@ -267,6 +270,7 @@ export function createSessionController({
     reason: OpenReason,
     commit: (loaded: LoadedSession) => void,
     recover?: OpenRequest["recover"],
+    expectedSessionId?: string,
   ): Promise<OpenOutcome> {
     dropPending()
     suspended = null
@@ -277,9 +281,33 @@ export function createSessionController({
 
     const land = (address: SessionAddress, loaded: LoadedSession): OpenOutcome => {
       pending = null
+      if (expectedSessionId && loaded.parsed.sessionId !== expectedSessionId) {
+        sessionCache.evict(address.dirName, address.fileName)
+        throw new Error("The selected account returned a different thread. Reopen this chat.")
+      }
+      if (reason === "account" && shown && expectedSessionId && shown.fileName === address.fileName) {
+        const previous = sessionCache.get(shown.dirName, shown.fileName)
+        const first = loaded.parsed.turns[0]
+        // Keep the page cursor and previously loaded rows together only when
+        // the refreshed tail still overlaps the same append-only transcript.
+        if (previous && previous.source.loadId === pinned?.loadId && first && !first.isFragment) {
+          const index = previous.parsed.turns.findIndex(turn => turn.id === first.id)
+          if (index >= 0 && (index || previous.olderTurns.length)) {
+            const olderTurns = index ? previous.olderTurns.concat(previous.parsed.turns.slice(0, index)) : previous.olderTurns
+            sessionCache.update(address.dirName, address.fileName, loaded.source.loadId, {
+              olderTurns, nextByteOffset: previous.nextByteOffset, hasMore: previous.hasMore,
+            })
+            loaded = { ...loaded, olderTurns }
+          }
+        }
+      }
       shown = address
-      pinned = { ...address, view: loaded.parsed }
+      pinned = { ...address, view: loaded.parsed, loadId: loaded.source.loadId }
       sessionCache.show(screen, pinned)
+      if (reason === "url" && typeof target !== "function" &&
+          (target.dirName !== address.dirName || target.fileName !== address.fileName)) {
+        loaded = { ...loaded, source: { ...loaded.source, replaces: target } }
+      }
       commit(loaded)
       return "opened"
     }
@@ -287,6 +315,13 @@ export function createSessionController({
     let address: SessionAddress
     try {
       address = typeof target === "function" ? await target(self.lookup.signal) : target
+      // Bookmarks and sidebar entries can both point to the account that used to own this thread.
+      if ((reason === "url" || reason === "click") && descriptorForDirName(address.dirName).capabilities.nativeAccountSwitch) {
+        const { dirName, fileName } = address
+        const response = await authFetch(`/api/session-account-address?${new URLSearchParams({ dirName, fileName })}`, { signal: self.lookup.signal })
+        if (response.ok) address = await response.json() as SessionAddress
+        else if (response.status !== 404) throw new Error(`Could not open this thread (${response.status})`)
+      }
     } catch (error) {
       if (!isCurrent()) return "superseded"
       pending = null
@@ -346,7 +381,7 @@ export function createSessionController({
   }
 
   return {
-    openSession: (target, { reason, commit, recover }) => open(target, reason, commit, recover),
+    openSession: (target, { reason, commit, recover, expectedSessionId }) => open(target, reason, commit, recover, expectedSessionId),
 
     prefetchSession(address) {
       if (sessionCache.get(address.dirName, address.fileName)) return

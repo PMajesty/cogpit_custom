@@ -4,12 +4,13 @@ import { descriptorFor } from "@/lib/agents"
 import { authFetch } from "@/lib/auth"
 import { deviceScopedKey } from "@/lib/device"
 import { readError } from "@/lib/httpJson"
-import type { ProviderInstance } from "../../../shared/contracts/orchestration"
+import type { ModelContextLimits, ProviderInstance } from "../../../shared/contracts/orchestration"
 import type { SignInState } from "../../../shared/contracts/agentCheck"
 
 export type ProviderAccount = Pick<ProviderInstance, "id" | "agent" | "label" | "retired"> & {
   provider?: "refuseless" | "qcode"
   teamHost?: string
+  modelLimits?: Record<string, ModelContextLimits>
   setupCommand?: string
   signedIn?: SignInState
 }

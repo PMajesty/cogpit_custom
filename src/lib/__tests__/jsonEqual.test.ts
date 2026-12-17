@@ -13,6 +13,8 @@ describe("jsonEqual", () => {
     expect(jsonEqual({ a: 1 }, { a: 1, b: 2 })).toBe(false)
     expect(jsonEqual({ a: 1, b: undefined }, { a: 1, c: undefined })).toBe(false)
     expect(jsonEqual([1, 2], [1, 2, 3])).toBe(false)
+    expect(jsonEqual([1], { 0: 1 })).toBe(false)
+    expect(jsonEqual({ a: 1 }, { a: 1, b: undefined })).toBe(false)
     expect(jsonEqual([], {})).toBe(false)
     expect(jsonEqual(null, {})).toBe(false)
     expect(jsonEqual({ a: [{ b: 1 }] }, { a: [{ b: 2 }] })).toBe(false)

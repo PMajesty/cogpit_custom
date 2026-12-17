@@ -25,6 +25,8 @@ const PINNED_KINDS: ReadonlySet<TurnContentBlock["kind"]> = new Set([
   "text",
   "queued_prompt",
   "agent_message",
+  "sub_agent",
+  "background_agent",
   "plan_mode",
   "recap",
   "task_notification",
@@ -36,8 +38,6 @@ const PINNED_KINDS: ReadonlySet<TurnContentBlock["kind"]> = new Set([
 const WORK_KINDS: ReadonlySet<TurnContentBlock["kind"]> = new Set([
   "thinking",
   "tool_calls",
-  "sub_agent",
-  "background_agent",
   "hook_event",
 ])
 

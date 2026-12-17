@@ -645,6 +645,7 @@ describe("/api/send-message Codex app-server", () => {
       model: "gpt-5.6-terra",
       effort: "high",
       fastMode: true,
+      subagentTier: "default",
     })
 
     await vi.waitFor(() => expect(res.end).toHaveBeenCalled())
@@ -660,6 +661,8 @@ describe("/api/send-message Codex app-server", () => {
     expect(mockCodexAppServer.startTurn).toHaveBeenCalledWith(expect.objectContaining({
       threadId: "sess-1",
       effort: "high",
+      serviceTier: "priority",
+      additionalContext: { subagent_speed: { kind: "application", value: expect.stringContaining('service_tier="default"') } },
       input: [{ type: "text", text: "continue", text_elements: [] }],
     }))
     expect(mockSpawn).not.toHaveBeenCalled()
@@ -718,6 +721,21 @@ describe("/api/send-message Codex app-server", () => {
       expect.objectContaining({ cwd: "/Users/me/proj" }),
     )
   })
+
+  it.each([["ultrafast", 'service_tier="ultrafast"'], ["", "Omit service_tier"]])(
+    "passes an explicit subagent preference (%s) to legacy resume", async (subagentTier, instruction) => {
+      mockCodexAppServer.start.mockRejectedValue(new Error("Codex app-server unavailable"))
+      const child = makeMockChild()
+      mockSpawn.mockReturnValue(child)
+      const pending = await codexRuntime.send("sess-1", { message: "next", cwd: "/Users/me/proj", subagentTier })
+      child.emit("close", 0)
+      await pending.completion
+      const args = mockSpawn.mock.calls[0][1] as string[]
+      expect(args.at(-1)).toContain(instruction)
+      expect(args.at(-1)).toMatch(/\n\nnext$/)
+      expect(args.includes("features.multi_agent_v2.expose_spawn_agent_service_tier=true")).toBe(!!subagentTier)
+    },
+  )
 
   it("reports a queued message's failed legacy turn in the chat", async () => {
     mockCodexAppServer.start.mockRejectedValue(new Error("Codex app-server unavailable"))

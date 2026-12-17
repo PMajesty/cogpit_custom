@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { writeNativeFixture } from "./nativeFixture"
 import { it, expect } from "vitest"
 import { createServer } from "node:http"
 import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises"
@@ -55,16 +56,7 @@ it.skipIf(!process.env.COGPIT_NATIVE_CODEX).each([false, true])("native goal han
   })
   await new Promise<void>((done) => server.listen(0, "127.0.0.1", done))
   const port = (server.address() as { port: number }).port
-  await writeFile(join(home, "config.toml"), `model = "gpt-6.2-astra"
-model_provider = "fixture"
-approval_policy = "never"
-sandbox_mode = "danger-full-access"
-[model_providers.fixture]
-name = "Fixture"
-base_url = "http://127.0.0.1:${port}/v1"
-wire_api = "responses"
-requires_openai_auth = false
-`)
+  await writeNativeFixture(home, "gpt-6.2-astra", port, undefined, 'approval_policy = "never"\nsandbox_mode = "danger-full-access"')
   const skillDir = join(home, "skills", "ponytail")
   await mkdir(skillDir, { recursive: true })
   const skillPath = join(skillDir, "SKILL.md")

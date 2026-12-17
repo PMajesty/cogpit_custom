@@ -1,4 +1,21 @@
+import { splitInstanceDirName } from "../../../shared/session/instances"
+import { rootSessionIdOf } from "@/lib/agents"
+import { parseSubAgentPath } from "@/lib/format"
+import { isSharedPath } from "@/lib/sharePath"
+import type { SessionAddress } from "@/lib/sessionLoader"
 import type { SubAgentMessage } from "../../../shared/session/types"
+
+export function agentParentId(source?: SessionAddress | null): string | null {
+  if (!source) return null
+  return parseSubAgentPath(source.fileName)?.parentSessionId
+    // The directory already selects the account. The return link needs its native filename.
+    ?? rootSessionIdOf(splitInstanceDirName(source.dirName).nativeDirName, source.fileName)
+    ?? source.fileName.match(/^([^/\\]+)\.jsonl$/)?.[1] ?? null
+}
+
+export function canOpenAgent(id: string): boolean {
+  return /^[\w-]+$/.test(id) && !isSharedPath(window.location.pathname)
+}
 
 /** Last reported child states in the live turn, in launch order. */
 export function workingAgents(messages: readonly SubAgentMessage[]): Map<string, SubAgentMessage> {

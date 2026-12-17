@@ -32,7 +32,7 @@ export const ConversationTimeline = memo(function ConversationTimeline({
   onLoadMore,
 }: ConversationTimelineProps) {
   const { state: { searchQuery } } = useAppContext()
-  const { session, sessionChangeKey } = useSessionContext()
+  const { session, sessionChangeKey, isSubAgentView, undoRedo } = useSessionContext()
 
   const turns = session?.turns
   const allTurns = useMemo(() => {
@@ -49,9 +49,12 @@ export const ConversationTimeline = memo(function ConversationTimeline({
 
   // A search that matches nothing is not a dead end: App hydrates the rest of
   // the transcript in the background while a query is active.
+  // Restoring to the first prompt leaves no live rows. Keep the list's
+  // archive and Redo controls reachable even after reopening the chat.
+  const showArchive = undoRedo.enabled && !isSubAgentView && undoRedo.canRedo
   const showEmptyState = searchQuery
     ? filteredTurns.length === 0
-    : shouldShowEmptyState(filteredTurns.length, hasMore)
+    : !showArchive && shouldShowEmptyState(filteredTurns.length, hasMore)
 
   return (
     <SessionImageGalleryProvider>

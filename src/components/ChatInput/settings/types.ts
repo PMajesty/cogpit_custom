@@ -12,39 +12,56 @@ export interface SettingOption {
   description?: string
 }
 
-export interface CommonSettingsControlProps {
-  agentKind: AgentKind
+/** Editable values and callbacks shared by both composer layouts. */
+export interface SessionSettingInputs {
   selectedModel: string
-  resolvedDefaultName: string
-  modelOptions: readonly SettingOption[]
-  modelListTools?: ReactNode
   onModelChange: (model: string) => void
-  /** Already clamped to one of `effortOptions`, or "" when the model offers none. */
   selectedEffort: string
-  effortOptions: readonly SettingOption[]
   onEffortChange: (effort: string) => void
-  serviceTiers?: readonly ServiceTierOption[]
-  fastTier?: ServiceTierOption
   contextWindowTokens?: number | null
   onContextWindowTokensChange?: (tokens: number | null) => void
   serviceTier?: string
+  subagentTier?: string
+  onSubagentTierChange?: (tier: string) => void
   onServiceTierChange?: (tier: string) => void
   fastModeEnabled?: boolean
   onFastModeEnabledChange?: (enabled: boolean) => void
   isNewSession: boolean
   worktreeEnabled?: boolean
   onWorktreeEnabledChange?: (enabled: boolean) => void
+  /** Ultracode toggle state (standing workflow orchestration, at any effort) */
   ultracodeEnabled?: boolean
+  /** Available when both the session and selected model support ultracode. */
   onUltracodeEnabledChange?: (enabled: boolean) => void
-  autoModeAvailable: boolean
-  permissionMode?: PermissionMode
-  onPermissionModeChange?: (mode: PermissionMode) => void
+  /** MCP servers available for this project */
   mcpServers?: McpServer[]
+  /** Currently selected MCP server names */
   selectedMcpServers?: string[]
+  /** Toggle an MCP server on/off */
   onToggleMcpServer?: (name: string) => void
+  /** Replace the whole MCP selection, for the picker's All/None actions */
   onSetMcpServers?: (names: string[]) => void
+  /** Refresh MCP server status */
   onRefreshMcpServers?: () => void
+  /** Loading MCP status */
   mcpLoading?: boolean
+  /** Called when a needs-auth server is clicked */
   onMcpAuth?: (serverName: string) => void
+  /** Current permission mode */
+  permissionMode?: PermissionMode
+  /** Called when permission mode changes */
+  onPermissionModeChange?: (mode: PermissionMode) => void
+}
+
+export interface CommonSettingsControlProps extends SessionSettingInputs {
+  agentKind: AgentKind
+  resolvedDefaultName: string
+  modelOptions: readonly SettingOption[]
+  modelListTools?: ReactNode
+  effortOptions: readonly SettingOption[]
+  serviceTiers?: readonly ServiceTierOption[]
+  fastTier?: ServiceTierOption
+  autoModeAvailable: boolean
   changeAndApply: (apply: () => void) => void
+  connection?: ReactNode
 }

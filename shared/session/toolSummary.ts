@@ -1,7 +1,7 @@
 /**
  * One-line renderings of tool calls.
  *
- * Codex code mode persists orchestration as a `custom_tool_call` named `exec`.
+ * Code mode stores an entire script in one tool call.
  * The useful operation is inside that script (`tools.web__run(...)`,
  * `tools.exec_command(...)`, an MCP call, and so on), so presentation must be
  * derived from the nested calls instead of showing the JavaScript source.
@@ -17,6 +17,7 @@ import {
   readJsStringLiteral,
   type CodexExecInvocation,
 } from "./codex-exec"
+import { isThreadMessage } from "./codex-thread"
 import { normalizeFunctionName } from "./codex-tool-normalization"
 
 /** Minimal shape needed to present a call — satisfied by a parsed ToolCall. */
@@ -327,10 +328,6 @@ function mcpParts(name: string): { server: string; action: string } | null {
     server: humanizeIdentifier(server, true),
     action: humanizeIdentifier(actionParts.join(" ")),
   }
-}
-
-function isThreadMessage(name: string): boolean {
-  return ["send_message_to_thread", "codex_app.send_message_to_thread", "mcp__codex_app__send_message_to_thread", "mcp__cogpit_threads__send_message_to_thread"].includes(name)
 }
 
 function threadMessagePresentation(prompt: unknown): ToolPresentation {

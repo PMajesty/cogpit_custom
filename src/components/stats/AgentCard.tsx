@@ -64,18 +64,18 @@ export function AgentCard({
       )}
     >
       <Button type="button" variant="ghost" onClick={onClick} disabled={disabled} className="h-auto min-w-0 flex-1 flex-col items-stretch rounded-none px-2.5 py-2 text-left whitespace-normal">
-        <div className="flex items-center gap-1.5">
+        <div className="flex min-w-0 items-center gap-1.5">
           {statusIcon}
-          <Badge variant="outline">
+          <Badge variant="outline" className="h-auto min-w-0 shrink rounded-lg whitespace-normal wrap-anywhere">
             {label}
           </Badge>
           {isBackground && <Badge variant="outline">Background</Badge>}
           {isViewing && <Badge>Viewing</Badge>}
-          <span className="ml-auto text-xs uppercase tracking-wide text-muted-foreground">
+          <span className="ml-auto shrink-0 text-xs uppercase tracking-wide text-muted-foreground">
             {status === "running" ? "active" : status}
           </span>
         </div>
-        {preview && <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-muted-foreground">{preview}</p>}
+        {preview && <p className="mt-1 line-clamp-2 wrap-anywhere text-xs leading-relaxed text-muted-foreground">{preview}</p>}
         {(duration || toolUseCount != null) && (
           <div className="mt-1.5 flex items-center gap-2 text-xs text-muted-foreground">
             {duration && <span className="inline-flex items-center gap-0.5"><Clock3 className="size-2.5" data-icon="inline-start" />{duration}</span>}

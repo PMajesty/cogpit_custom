@@ -41,6 +41,8 @@ vi.mock("../../agents/transcriptFile", () => ({
 }))
 
 vi.mock("../../agents", () => ({ storeForPath: mockStoreForPath }))
+const mockRuntimeFor = vi.hoisted(() => vi.fn())
+vi.mock("../../agents/runtimes", () => ({ runtimeFor: mockRuntimeFor }))
 
 vi.mock("node:fs/promises", () => ({
   appendFile: vi.fn(),
@@ -131,6 +133,7 @@ describe("undo routes", () => {
     // Every fixture path lives under the Claude projects root unless a test
     // says otherwise.
     mockStoreForPath.mockReturnValue({ kind: "claude" })
+    mockRuntimeFor.mockReturnValue({})
     handlers = collectRoutes(registerUndoRoutes)
   })
 
@@ -207,6 +210,113 @@ describe("undo routes", () => {
         activeBranchId: null,
       }
     }
+
+    async function apply(body = transactionBody()) {
+      const handler = getRouteHandler(handlers, "/api/undo/transaction")
+      const { req, res, next, sendBody } = createMockReqRes("POST", "/api/undo/transaction", body)
+      const pending = handler(req, res, next)
+      sendBody()
+      await pending
+      return res
+    }
+
+    const locked = () => Object.assign(new Error("EPERM: rename"), { syscall: "rename", code: "EPERM" })
+
+    function mockSnapshots() {
+      mockedReadFile
+        .mockResolvedValueOnce("new value" as unknown as Buffer)
+        .mockResolvedValueOnce("original-session\n" as unknown as Buffer)
+        .mockResolvedValueOnce("original-state" as unknown as Buffer)
+    }
+
+    it("checks the scoped transcript identity before releasing any account", async () => {
+      const withHistoryEdit = vi.fn()
+      mockRuntimeFor.mockReturnValue({ withHistoryEdit })
+      mockStoreForPath.mockReturnValue({
+        kind: "codex", instanceId: "second",
+        readIdentity: async () => ({ sessionId: "i-second__YWJj" }),
+      })
+      const res = await apply()
+      expect(res._getStatus()).toBe(409)
+      expect(mockRuntimeFor).toHaveBeenCalledWith("codex", "second")
+      expect(withHistoryEdit).not.toHaveBeenCalled()
+      expect(mockedWriteFile).not.toHaveBeenCalled()
+    })
+
+    it("reports when the runtime released its history so the client leaves subsequent turns alone", async () => {
+      mockStoreForPath.mockReturnValue({ kind: "codex", readIdentity: async () => ({ sessionId: "session-1" }) })
+      mockRuntimeFor.mockReturnValue({ withHistoryEdit: (_id: string, edit: () => Promise<number>) => edit() })
+      mockSnapshots()
+      const res = await apply()
+      expect(res._getStatus()).toBe(200)
+      expect(JSON.parse(res._getData())).toMatchObject({ applied: 1, historyReleased: true })
+    })
+
+    it("measures the final writer flush before committing project edits", async () => {
+      mockStoreForPath.mockReturnValue({ kind: "codex", readIdentity: async () => ({ sessionId: "session-1" }) })
+      mockRuntimeFor.mockReturnValue({
+        withHistoryEdit: async (_id: string, edit: () => Promise<number>) => {
+          expect(mockedReadFile).not.toHaveBeenCalled()
+          mockedReadFile.mockResolvedValueOnce("new value" as unknown as Buffer)
+            .mockResolvedValueOnce("original-session\nlate-turn\n" as unknown as Buffer)
+          return edit()
+        },
+      })
+      const res = await apply()
+      expect(res._getStatus()).toBe(409)
+      expect(JSON.parse(res._getData()).error).toContain("Session changed")
+      expect(mockedWriteFile).not.toHaveBeenCalled()
+      expect(atomicFiles.writeOwnerOnlyText).not.toHaveBeenCalled()
+    })
+
+    it("retries a transient rename lock without replaying project edits", async () => {
+      mockSnapshots()
+      mockedReadFile.mockResolvedValueOnce("original-session\n" as unknown as Buffer)
+      atomicFiles.writeOwnerOnlyText.mockRejectedValueOnce(locked())
+      expect((await apply())._getStatus()).toBe(200)
+      expect(atomicFiles.writeOwnerOnlyText).toHaveBeenCalledTimes(2)
+      expect(mockedWriteFile).toHaveBeenCalledTimes(1)
+      expect(atomicFiles.writeOwnerOnlyJson).toHaveBeenCalledTimes(1)
+    })
+
+    it("preserves concurrent history changes when a lock clears", async () => {
+      mockSnapshots()
+      mockedReadFile.mockResolvedValueOnce("different-session\n" as unknown as Buffer)
+      atomicFiles.writeOwnerOnlyText.mockRejectedValueOnce(locked())
+      const res = await apply()
+      expect(res._getStatus()).toBe(409)
+      expect(JSON.parse(res._getData()).error).toContain("Session changed")
+      expect(atomicFiles.writeOwnerOnlyText).toHaveBeenCalledTimes(1)
+      expect(atomicFiles.writeOwnerOnlyJson).not.toHaveBeenCalled()
+      expect(mockedWriteFile).toHaveBeenLastCalledWith("/home/testuser/project/file.ts", "new value", "utf-8")
+    })
+
+    it("does not roll back an unchanged locked file or erase old undo state", async () => {
+      mockSnapshots()
+      for (let i = 0; i < 3; i++) mockedReadFile.mockResolvedValueOnce("original-session\n" as unknown as Buffer)
+      for (let i = 0; i < 4; i++) atomicFiles.writeOwnerOnlyText.mockRejectedValueOnce(locked())
+      const res = await apply()
+      expect(res._getStatus()).toBe(409)
+      const { error } = JSON.parse(res._getData())
+      expect(error).toContain("check write access")
+      expect(error).not.toContain("rollback incomplete")
+      expect(atomicFiles.writeOwnerOnlyText).toHaveBeenCalledTimes(4)
+      expect(atomicFiles.writeOwnerOnlyJson).not.toHaveBeenCalled()
+      expect(mockedUnlink).not.toHaveBeenCalled()
+      expect(mockedWriteFile).toHaveBeenLastCalledWith("/home/testuser/project/file.ts", "new value", "utf-8")
+    })
+
+    it("restores both committed files if compressed cleanup fails", async () => {
+      const { resolveSessionFilePath } = await import("../../sessionPaths")
+      vi.mocked(resolveSessionFilePath).mockResolvedValueOnce("/tmp/test-projects/proj/sess.jsonl.zst")
+      mockSnapshots()
+      atomicFiles.writeOwnerOnlyJson.mockResolvedValueOnce("new-state")
+      mockedUnlink.mockRejectedValueOnce(new Error("cleanup failed"))
+      const res = await apply()
+      expect(res._getStatus()).toBe(409)
+      expect(atomicFiles.writeOwnerOnlyText).toHaveBeenCalledTimes(3)
+      expect(atomicFiles.writeOwnerOnlyText).toHaveBeenLastCalledWith("/tmp/test-undo/session-1.json", "original-state")
+    })
 
     it("commits an undo with an archive larger than the normal request ceiling", async () => {
       const handler = getRouteHandler(handlers, "/api/undo/transaction")
@@ -326,7 +436,7 @@ describe("undo routes", () => {
         "/tmp/test-projects/proj/sess.jsonl",
         "original-session\n",
       )
-      expect(mockedUnlink).toHaveBeenCalledWith("/tmp/test-undo/session-1.json")
+      expect(mockedUnlink).not.toHaveBeenCalled()
       expect(JSON.parse(res._getData()).error).toContain("disk full")
     })
 
@@ -417,7 +527,7 @@ describe("undo routes", () => {
       )
     })
 
-    it("restores JSONL and state when a preflighted checkpoint cannot be applied", async () => {
+    it("restores checkpoint side effects without rewriting untouched undo state", async () => {
       const handler = getRouteHandler(handlers, "/api/undo/transaction")
       const body = JSON.stringify({
         ...JSON.parse(transactionBody()),
@@ -449,10 +559,8 @@ describe("undo routes", () => {
         "/tmp/test-projects/proj/sess.jsonl",
         "original-session\n",
       )
-      expect(atomicFiles.writeOwnerOnlyText).toHaveBeenCalledWith(
-        "/tmp/test-undo/session-1.json",
-        '{"old":true}',
-      )
+      expect(atomicFiles.writeOwnerOnlyText).toHaveBeenCalledTimes(1)
+      expect(atomicFiles.writeOwnerOnlyJson).not.toHaveBeenCalled()
       expect(mockedWriteFile).toHaveBeenCalledWith(
         "/home/testuser/project/file.ts",
         "new value",
