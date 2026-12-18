@@ -1,4 +1,4 @@
-import type { TurnContentBlock } from "../../shared/session/types"
+import type { Turn, TurnContentBlock } from "../../shared/session/types"
 import { startsCrewSession } from "@/lib/crewCommands"
 import { formatDuration } from "@/lib/format"
 
@@ -61,7 +61,6 @@ const CONTINUATION_KINDS: ReadonlySet<TurnContentBlock["kind"]> = new Set([
  * can also be the only transcript entry containing a reply typed in chat.
  */
 function holdsStandaloneCall(block: TurnContentBlock): boolean {
-  if (block.kind === "thinking" && block.blocks.some((part) => part.providerSummary)) return true
   return block.kind === "tool_calls" && block.toolCalls.some(call =>
     call.userUpdate || startsCrewSession(call) ||
     (call.unansweredQuestions && Object.values(call.unansweredQuestions).includes("replied_in_chat")),
@@ -130,6 +129,7 @@ export function planTurnFold(
   phase: "working" | "settled" = "settled",
   /** Tool call id of an async question the session is still waiting on. */
   openQuestionId?: string,
+  inlineActivity = false,
 ): FoldPlan {
   if (blocks.length === 0) return EMPTY_PLAN
 
@@ -144,6 +144,7 @@ export function planTurnFold(
     if (i === openPromptIndex) continue
     const block = blocks[i]
     if (PINNED_KINDS.has(block.kind) || holdsStandaloneCall(block)) continue
+    if (inlineActivity && (block.kind === "thinking" || block.kind === "tool_calls")) continue
 
     foldedIndices.push(i)
     if (block.kind === "tool_calls") hiddenToolCalls += block.toolCalls.length
@@ -159,10 +160,15 @@ export function planTurnFold(
   }
 }
 
-/** Live work after a follow-up can have a disclosure before the first answer arrives. */
-export function planDisplayedWork(blocks: TurnContentBlock[], active: boolean, openQuestionId?: string): FoldPlan {
+export function hasProviderActivity(turn: Turn): boolean {
+  return Boolean(turn.providerReasoningRecorded || turn.thinking.some((part) => part.providerSummary))
+}
+
+/** Provider activity has its own disclosure, so notes and calls never land on opposite sides of a work fold. */
+export function planDisplayedWork(turn: Turn, active: boolean, openQuestionId?: string): FoldPlan {
+  const blocks = turn.contentBlocks
   const awaitingReply = active && blocks.some(block => block.kind === "queued_prompt") && finalTextIndex(blocks) < 0
-  return planTurnFold(blocks, awaitingReply ? "working" : "settled", openQuestionId)
+  return planTurnFold(blocks, awaitingReply ? "working" : "settled", openQuestionId, hasProviderActivity(turn))
 }
 
 /** The one line a folded turn shows in place of its work. */

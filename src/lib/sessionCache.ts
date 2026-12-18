@@ -15,6 +15,10 @@ export interface CacheEntry {
   source: SessionSource
   nextByteOffset: number
   hasMore: boolean
+  historyAddress?: { dirName: string; fileName: string }
+  /** At a segment boundary the next load starts at its tail, not at a byte offset. */
+  historyStartsAtTail?: boolean
+  inheritedHistoryBytes?: number
   lastAccessed: number
 }
 
@@ -28,7 +32,7 @@ export const MAX_CACHED_TRANSCRIPT_BYTES = 64 * 1024 * 1024
 
 /** The transcript span an entry holds turns for: from its oldest page to where the stream has read. */
 function coveredBytes(entry: CacheEntry): number {
-  return Math.max(0, entry.source.watchOffset - entry.nextByteOffset)
+  return Math.max(0, entry.source.watchOffset - (entry.historyAddress ? 0 : entry.nextByteOffset)) + (entry.inheritedHistoryBytes ?? 0)
 }
 
 // Device-scoped so cross-device dirName collisions are impossible and switching
@@ -138,6 +142,9 @@ class SessionCache {
     if (partial.olderTurns !== undefined) entry.olderTurns = partial.olderTurns
     if (partial.nextByteOffset !== undefined) entry.nextByteOffset = partial.nextByteOffset
     if (partial.hasMore !== undefined) entry.hasMore = partial.hasMore
+    if (partial.historyAddress) entry.historyAddress = partial.historyAddress
+    if (partial.historyStartsAtTail !== undefined) entry.historyStartsAtTail = partial.historyStartsAtTail
+    if (partial.inheritedHistoryBytes !== undefined) entry.inheritedHistoryBytes = partial.inheritedHistoryBytes
     if (partial.lastAccessed !== undefined) entry.lastAccessed = partial.lastAccessed
     if (partial.source) {
       entry.source = { ...entry.source, ...partial.source }

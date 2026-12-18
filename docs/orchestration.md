@@ -56,7 +56,9 @@ connection starts a session in the same folder and keeps the
 conversation ID. The first message includes recent visible text since the
 last compaction and any readable summary. Earlier attachments, tool output
 and private instructions stay behind. The server caps the excerpt at 128 KiB
-and reserves space for the new prompt. **Previous chat** opens the original.
+and reserves space for the new prompt. In Cogpit, scrolling up past the start of
+this segment loads earlier messages in the same conversation. The original
+provider transcript remains intact and can also be opened separately.
 
 If delivery is uncertain, check the destination history and attach the
 reported session or confirm that none was created. Retrying the same switch

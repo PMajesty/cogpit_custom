@@ -26,6 +26,10 @@ import { collectRoutes, createMockReqRes, getRouteHandler } from "../http-fixtur
 import { registerProjectRoutes } from "../../routes/projects"
 import { projectDirNameFor } from "../../../shared/session/agent-descriptors"
 import { parseCodexSession } from "../../../shared/session/codex"
+import { orchestrationStore } from "../../orchestration/storage"
+import { localHost } from "../../sessionHosts/localHost"
+import { __resetEditionForTest, PERSONAL_EDITION } from "../../edition"
+import { installFakeEdition } from "../edition/fakeEdition"
 
 interface TailResponse {
   headerLines: string[]
@@ -104,6 +108,31 @@ describe("session file paging (?tail / ?before)", () => {
     return JSON.parse(res._getData()) as T
   }
 
+  it("links the earlier provider at the first page without leaking it through the shared cache", async () => {
+    const current = "00000000-0000-4000-8000-000000000041"
+    const previous = "00000000-0000-4000-8000-000000000042"
+    const binding = { hostId: "local", agent: "claude" as const, instanceId: "default", sessionId: previous, nativeSessionId: previous }
+    const store = orchestrationStore()
+    const conversation = store.ensureConversation(binding)
+    store.transition(conversation.id, conversation.revision, { ...binding, sessionId: current, nativeSessionId: current }, true)
+    await writeSession([JSON.stringify({ type: "user", sessionId: current, message: { role: "user", content: "New provider message" } })])
+    const address = { dirName: "old-project", fileName: `${previous}.jsonl` }
+    const locate = vi.spyOn(localHost, "address").mockResolvedValue(address)
+    const handler = getRouteHandler(handlers, "/api/sessions/")
+    async function read() {
+      const { req, res, next } = createMockReqRes("GET", `proj-a/${current}.jsonl?tail=10&unit=turns&projection=results-v1&conversation=1`)
+      await handler(req, res, next)
+      expect(res._getStatus()).toBe(200)
+      return JSON.parse(res._getData())
+    }
+    try {
+      expect(await read()).toMatchObject({ continued: true, previousAddress: address, hasMore: false })
+      installFakeEdition({ access: { ...PERSONAL_EDITION.access, levelOf: async (_, id) => id === previous ? null : "own" } })
+      expect(await read()).not.toHaveProperty("previousAddress")
+      expect(locate).toHaveBeenCalledExactlyOnceWith(previous)
+    } finally { locate.mockRestore(); __resetEditionForTest() }
+  })
+
   it("reuses a projected tail and invalidates it when the transcript grows", async () => {
     const dir = await mkdtemp(join(tmpdir(), "cogpit-warm-page-"))
     state.filePath = join(dir, "session.jsonl")
@@ -172,7 +201,7 @@ describe("session file paging (?tail / ?before)", () => {
   })
 
   it("extends the tail window when it holds fewer complete lines than the floor", async () => {
-    // tail=1 reads a 64KB window that lands inside the 500KB newest line —
+    // tail=1 reads a 64KB window that lands inside the 500KB newest line вЂ”
     // zero complete lines without the backward extension.
     const fixture = await writeSession([
       ...Array.from({ length: 100 }, (_, i) => paddedLine(i, 1000)),
@@ -264,7 +293,7 @@ describe("session file paging (?tail / ?before)", () => {
     // pages use 64KB windows whose starts land mid-line, mid-code-point.
     const fixture = await writeSession(
       Array.from({ length: 300 }, (_, i) =>
-        JSON.stringify({ i, text: "é🎉".repeat(40) + "-" + i })),
+        JSON.stringify({ i, text: "Г©рџЋ‰".repeat(40) + "-" + i })),
     )
 
     const { tail, reconstructed } = await pageToStart(fixture, "?tail=30&maxBytes=16384", 1)
@@ -275,7 +304,7 @@ describe("session file paging (?tail / ?before)", () => {
 
   it("returns fewer lines at the hard cap but keeps progressing", async () => {
     // 300KB lines: a 2MB tail window and 4MB before window can never satisfy
-    // the 30-line floor, so pages come up short — but never stall.
+    // the 30-line floor, so pages come up short вЂ” but never stall.
     const fixture = await writeSession(
       Array.from({ length: 20 }, (_, i) => paddedLine(i, 300_000)),
     )

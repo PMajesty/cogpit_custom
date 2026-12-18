@@ -4,7 +4,7 @@ import assert from "node:assert/strict"
 import { connection, gateway, models, proxyUrl } from "./network.mjs"
 import { catalog, prepare, extensionChannel } from "./profile.mjs"
 import { parse } from "smol-toml"
-import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs"
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { request, createServer } from "node:http"
@@ -33,7 +33,20 @@ test("Only a profile with the extension selects Edge, with Chrome first when bot
 test("Catalog and permissions match the shipped tools",()=>{
   const temp=mkdtempSync(join(tmpdir(),"qcode-profile-"))
   try {
-    const {cli}=prepare(temp,join(temp,"embedded tools"),{access:"test-local-only",base:"http://127.0.0.1:1234/v1"})
+    const bin=join(temp,"embedded tools")
+    mkdirSync(bin)
+    const native=models.filter(slug=>slug.startsWith("gpt-")).map(slug=>({
+      slug, model_messages:{instructions_template:"Instructions for "+slug},
+      default_reasoning_level:"low", supported_reasoning_levels:[{effort:"low"}],
+    }))
+    assert.throws(()=>catalog(native),/must support Persistent/)
+    const astra=native.find(model=>model.slug==="gpt-6.3-astra")
+    astra.supported_reasoning_levels.push({effort:"medium"},{effort:"persistent"})
+    astra.model_messages.persistent_instructions="Continue"
+    astra.model_messages.persistent_turn_budget={budget_seconds:86400}
+    const entries=catalog(native)
+    writeFileSync(join(bin,"qcode-models.json"),JSON.stringify({models:entries}))
+    const {cli}=prepare(temp,bin,{access:"test-local-only",base:"http://127.0.0.1:1234/v1"})
     const source=readFileSync(join(cli,"config.toml"),"utf8")
     const config=parse(source)
     assert.equal(config.sandbox_mode,"workspace-write")
@@ -41,20 +54,30 @@ test("Catalog and permissions match the shipped tools",()=>{
     assert(!source.includes("test-local-only"))
     assert.deepEqual(Object.keys(config.mcp_servers),["quiet_computer","quiet_web","quiet_browser"])
     for(const entry of Object.values(config.mcp_servers))assert.equal(entry.default_tools_approval_mode,"prompt")
-    const entries=catalog()
     assert.equal(entries.length,new Set(models).size)
     const saved=JSON.parse(readFileSync(config.model_catalog_json,"utf8")).models
     assert.equal(saved.find(m=>m.slug==="gpt-6.3-astra" && m.visibility==="list")?.display_name,"GPT-6.3 Astra")
     assert(saved.some(m=>m.slug==="gpt-6.2-astra"))
     assert(entries.find(item=>item.slug===config.model))
-    assert(entries.every(item=>item.supported_reasoning_levels.some(o=>o.effort===config.model_reasoning_effort)))
+    assert.equal(config.model_reasoning_effort,undefined)
+    assert(entries.every(item=>item.supported_reasoning_levels.some(o=>o.effort===item.default_reasoning_level)))
+    assert.deepEqual(saved.filter(m=>m.supported_reasoning_levels.some(e=>e.effort==="persistent")).map(m=>m.slug),[astra.slug])
+    assert.deepEqual(saved.find(m=>m.slug===astra.slug).model_messages,astra.model_messages)
+    assert.equal(saved.find(m=>m.slug==="gemini-4-neon").default_reasoning_level,"high")
+    assert.match(saved.find(m=>m.slug==="claude-opus-5-5").base_instructions,/You are Claude/)
   } finally {rmSync(temp,{recursive:true,force:true})}
 })
 
 test("All adapter protocols reach the fixed host, without persisting the remote key", {skip:process.platform!=="win32"},async()=>{
   const temp=mkdtempSync(join(tmpdir(),"qcode-gateway-"))
   const key="unused-fixture-secret"
-  const mock=createServer((req,res)=>{req.resume();res.writeHead(400);res.end('{"error":{"message":"fixture"}}')})
+  const requests=[]
+  const mock=createServer(async(req,res)=>{
+    let body=""
+    for await (const chunk of req) body+=chunk
+    requests.push(JSON.parse(body))
+    res.writeHead(400).end('{"error":{"message":"fixture"}}')
+  })
   await new Promise(resolve=>mock.listen(0,"127.0.0.1",resolve))
   const seen=[]
   const adapter=await gateway(temp,join(process.cwd(),"artifacts/portable/resources/tools"),()=>({key}),(options,cb)=>{
@@ -70,6 +93,11 @@ test("All adapter protocols reach the fixed host, without persisting the remote 
       const before=seen.length
       await fetch(adapter.base+"/responses",{headers,method:"POST",body:JSON.stringify({input:"fixture",model,stream:true})})
       assert(seen.length>before,model)
+    }
+    for (const effort of ["high","max","disabled"]) {
+      const body=JSON.stringify({input:"fixture",model:"gpt-6.3-astra",reasoning:{effort},stream:true})
+      await fetch(adapter.base+"/responses",{headers,method:"POST",body})
+      assert.equal(requests.at(-1).reasoning?.effort,effort)
     }
     for (const options of seen) {
       assert.equal(options.hostname,"api.qcode.cc")

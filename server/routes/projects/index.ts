@@ -2,8 +2,12 @@ import type { IncomingMessage, ServerResponse } from "node:http"
 import { agentKindForDirName, formatFor } from "../../../shared/session/agents"
 import { sendJson, type UseFn } from "../../http"
 import { storeForDirName, storeForPath } from "../../agents"
-import { authorizeSession, visibilityFor } from "../../edition"
+import { accessLevelOf, authorizeSession, visibilityFor } from "../../edition"
 import { authorizeTranscript, visibleChildTranscripts } from "../../edition/transcript"
+import { orchestrationStore } from "../../orchestration/storage"
+import { nativeBinding } from "../../agents/nativeBindings"
+import { localHost } from "../../sessionHosts/localHost"
+import { splitInstanceDirName, instanceSessionId } from "../../../shared/session/instances"
 import { findJsonlPath } from "../../sessionPaths"
 import { handleSessionListEvents } from "../../sessionList/events"
 import { sendListResponse, sharedListBuild } from "../../sessionList/revalidate"
@@ -49,7 +53,16 @@ async function handleTranscript(
     sendJson(res, 403, { error: "Access denied" })
     return
   }
-  await serveTranscript(res, transcript.filePath, params, formatFor(agentKindForDirName(dirName)), { dirName, fileName })
+  const kind = agentKindForDirName(dirName)
+  const transcriptId = transcript.transcriptSessionId
+  const previousAddress = params.get("conversation") === "1" && transcriptId ? async () => {
+    const id = instanceSessionId(splitInstanceDirName(dirName).instanceId, transcriptId)
+    const store = orchestrationStore()
+    const previous = store.previousSessionId(await nativeBinding(id, kind, transcript.filePath))
+    if (!previous || !await accessLevelOf(req, previous)) return null
+    return localHost.address(previous).catch(() => null)
+  } : undefined
+  await serveTranscript(res, transcript.filePath, params, formatFor(kind), { dirName, fileName }, previousAddress)
 }
 
 export function registerProjectRoutes(use: UseFn) {

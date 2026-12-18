@@ -1,7 +1,6 @@
 import { useDeferredValue, useMemo, useState } from "react"
 import { prependTurns } from "@/lib/timelinePaging"
 import { createStore, shallowEqual, useStoreSelector, type Store } from "@/lib/store"
-import type { AgentKind } from "@/lib/agents"
 import type { Turn } from "../../shared/session/types"
 import type { SessionView } from "../../shared/session/sessionDigest"
 import type { SessionSource } from "@/lib/sessionSource"
@@ -15,7 +14,7 @@ export interface SessionState {
   session: SessionView | null
   /**
    * Turns exactly as the live pipeline last emitted them. Sessions open
-   * bottom-first, so this is only the loaded tail window — never the history
+   * bottom-first, so this is only the loaded tail window вЂ” never the history
    * paged in above it.
    */
   windowTurns: Turn[]
@@ -135,10 +134,10 @@ function composeSession(
   session: SessionView,
   windowTurns: Turn[],
   olderTurns: Turn[],
-  agentKind?: AgentKind,
+  source?: SessionSource | null,
 ): { session: SessionView; seamOpen: boolean } {
   if (olderTurns.length === 0) return { session, seamOpen: false }
-  const turns = prependTurns(windowTurns, olderTurns, agentKind)
+  const turns = prependTurns(windowTurns, olderTurns, source?.agentKind, { stitch: !source?.continued })
   const offset = turns.length - windowTurns.length
   const seamOpen = offset < 0
     || windowTurns.some((turn, index) => index > 0 && turns[offset + index] !== turn)
@@ -162,7 +161,7 @@ function updateSession(state: SessionState, session: SessionView): Pick<SessionS
     const turns = state.session.turns.slice(0, offset + from).concat(windowTurns.slice(from))
     return { windowTurns, session: { ...session, turns }, seamOpen: false }
   }
-  return { windowTurns, ...composeSession(session, windowTurns, state.olderTurns, state.sessionSource?.agentKind) }
+  return { windowTurns, ...composeSession(session, windowTurns, state.olderTurns, state.sessionSource) }
 }
 
 /** Opening a different session discards the paging state of the previous one. */
@@ -277,7 +276,7 @@ function sessionReducer(state: SessionState, action: SessionAction): SessionStat
 
     case "SET_OLDER_TURNS": {
       if (!state.session || action.turns === state.olderTurns) return state
-      const composed = composeSession(state.session, state.windowTurns, action.turns, state.sessionSource?.agentKind)
+      const composed = composeSession(state.session, state.windowTurns, action.turns, state.sessionSource)
       // The pages go in front, so the turn in focus moves down by however many they added.
       const active = state.activeTurnIndex === null
         ? null
@@ -296,7 +295,7 @@ function sessionReducer(state: SessionState, action: SessionAction): SessionStat
       const olderTurns = action.accountSwitch?.olderTurns ?? []
       return {
         ...state,
-        ...composeSession(action.session, action.session.turns, olderTurns, action.source.agentKind),
+        ...composeSession(action.session, action.session.turns, olderTurns, action.source),
         windowTurns: action.session.turns,
         olderTurns,
         sessionSource: previous ? { ...action.source, replaces: { dirName: previous.dirName, fileName: previous.fileName } } : action.source,

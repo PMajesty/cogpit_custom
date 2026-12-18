@@ -133,7 +133,10 @@ def fit(body, limit=LIMIT, target=TARGET):
         return body
     request = parse_request(body)
     if "model" in request and not str(request["model"]).lower().startswith("claude-"):
-        return body
+        # QCode also caps non-Claude requests at 32 MB, including local /compact.
+        limit, target = 30 * MB, 26 * MB
+        if len(body) <= limit:
+            return body
     items = request.get("input")
     if not isinstance(items, list):
         raise TooLarge
@@ -156,7 +159,7 @@ def fit(body, limit=LIMIT, target=TARGET):
     size = len(body)
     # Rare multi-hundred-MB histories can contain hundreds of old captures.
     # Bound re-encoding work, keeping all user attachments and recent tools.
-    if size > 48 * MB and len(tools) > 32:
+    if size > 4 * limit and len(tools) > 32:
         for part, _ in tools[:-32]:
             size -= omit(part)
         tools = tools[-32:]

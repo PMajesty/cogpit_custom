@@ -341,7 +341,10 @@ export class OrchestrationStore {
       if (existing && existing.id !== id) throw new OrchestrationError(409, "Native session already belongs to another conversation")
       const updated = { ...current, binding, revision: current.revision + 1, updatedAt: this.now() }
       // Keep navigation private until the viewer's access to the earlier session is checked.
-      const saved = continuing ? { ...binding, previousSessionId: current.binding.sessionId } : binding
+      const previousSessionId = continuing ? current.binding.sessionId :
+        binding.agent === current.binding.agent && binding.nativeSessionId && binding.nativeSessionId === current.binding.nativeSessionId
+          ? this.previousSessionId(current.binding) : null
+      const saved = previousSessionId ? { ...binding, previousSessionId } : binding
       this.db.prepare("INSERT OR IGNORE INTO bindings VALUES(?,?,?)").run(key, id, JSON.stringify(saved))
       this.db.prepare("UPDATE conversations SET native_key=?,data=? WHERE id=?").run(key, JSON.stringify(updated), id)
       this.db.prepare("UPDATE commands SET state='held',updated_at=? WHERE conversation_id=? AND state='queued'").run(this.now(), id)

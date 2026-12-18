@@ -13,7 +13,6 @@ import { TaskNotificationBlock } from "./TaskNotificationCard"
 import { LocalCommandBlock } from "./LocalCommandOutput"
 import { NoticeLine } from "./NoticeLine"
 import { CollapsibleToolCalls } from "./CollapsibleToolCalls"
-import { ReasoningSummary, ThinkingBlock } from "./ThinkingBlock"
 import { DelegatedAttentionRow, DelegatedResultRow } from "./DelegatedResultRow"
 import { clockLabel } from "./SessionRow"
 import { CrewStartRows } from "./CrewStartRows"
@@ -40,7 +39,7 @@ import type { ImageBlock, ToolCall, Turn, TurnContentBlock, UserContent } from "
 import { hasEditToolCalls } from "../../../shared/session/edit-calls"
 import { cn } from "@/lib/utils"
 import { getTurnDuration } from "@/lib/format"
-import { finalTextIndex, planDisplayedWork, turnFoldLabel } from "@/lib/turnFold"
+import { finalTextIndex, hasProviderActivity, planDisplayedWork, turnFoldLabel } from "@/lib/turnFold"
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -223,8 +222,8 @@ const TurnSectionInner = memo(function TurnSectionInner({
   const lastText = finalTextIndex(turn.contentBlocks)
   const lastPrompt = turn.contentBlocks.findLastIndex(block => block.kind === "queued_prompt")
   const foldPlan = useMemo(
-    () => planDisplayedWork(turn.contentBlocks, !isTurnDone, openQuestionId),
-    [isTurnDone, openQuestionId, turn.contentBlocks],
+    () => planDisplayedWork(turn, !isTurnDone, openQuestionId),
+    [isTurnDone, openQuestionId, turn],
   )
   const [workExpanded, setWorkExpanded] = useTimelineState<boolean | undefined>(useDisclosureKey("work"), undefined)
   const [expandedSections, setExpandedSections] = useTimelineState<Record<number, boolean>>(useDisclosureKey("workSections"), {})
@@ -238,6 +237,7 @@ const TurnSectionInner = memo(function TurnSectionInner({
     turnCalls: turn.toolCalls,
     blockIndex,
     lastTextIndex: lastText,
+    liveActivityIndex: isAgentActive && !isTurnDone && hasProviderActivity(turn) ? turn.contentBlocks.length - 1 : -1,
     liveOnCallRow,
     model: turn.model,
     effort: turn.effort,
@@ -550,6 +550,7 @@ interface ActivityProps {
   activeToolCallId: string | null
   isAgentActive: boolean
   skillMetadata?: Map<string, SkillMeta>
+  liveProviderActivity?: boolean
 }
 
 /** Item lists are rebuilt on every render; what matters is whether the blocks inside them changed. */
@@ -558,7 +559,7 @@ function sameActivityItems(a: readonly ActivityItem[], b: readonly ActivityItem[
   if (a.length !== b.length) return false
   return a.every((item, index) => {
     const other = b[index]
-    if (item.kind === "thinking") return other.kind === "thinking" && item.blocks === other.blocks && item.thoughtForMs === other.thoughtForMs
+    if (item.kind === "thinking") return other.kind === "thinking" && item.blocks === other.blocks && item.thoughtForMs === other.thoughtForMs && item.block === other.block
     return other.kind === "tool_calls" && item.toolCalls === other.toolCalls
   })
 }
@@ -579,7 +580,7 @@ const ActivityRun = memo(function ActivityRun({ items, ...props }: ActivityProps
   // Work between two starts is named after the start before it, so a group
   // keeps its identity, and its open state, while calls stream into it.
   let previousStandalone: string | null = null
-  const rows = segmentActivity(items, startsCrewSession).map((segment) => {
+  const rows = segmentActivity(items, startsCrewSession).map((segment, index, segments) => {
     if (segment.kind === "user_update") {
       previousStandalone = segment.toolCall.id
       return <AssistantText key={segment.toolCall.id} messageKey={segment.toolCall.id} text={segment.text} timestamp={segment.toolCall.timestamp} model={null} />
@@ -605,6 +606,7 @@ const ActivityRun = memo(function ActivityRun({ items, ...props }: ActivityProps
           expandToolPayloads={props.expandToolPayloads}
           activeToolCallId={props.activeToolCallId}
           isAgentActive={props.isAgentActive}
+          liveProviderActivity={props.liveProviderActivity && index === segments.length - 1}
           activityItems={segment.thinkingCount > 0 ? segment.items : undefined}
           thinkingCount={segment.thinkingCount}
           thoughtForMs={segment.thoughtForMs}
@@ -660,11 +662,6 @@ const TextRun = memo(function TextRun({
   )
 }, sameProps)
 
-function SummaryRow({ blocks, expandAll }: { blocks: Extract<TurnContentBlock, { kind: "thinking" }>["blocks"]; expandAll: boolean }) {
-  const reveal = useRevealTarget()
-  return <ReasoningSummary forceOpen={expandAll || (Array.isArray(reveal) && reveal.some((part) => blocks.includes(part)))}><ThinkingBlock blocks={blocks} /></ReasoningSummary>
-}
-
 const NO_PINS: readonly string[] = []
 
 type KeyFor = (block: TurnContentBlock) => string
@@ -686,6 +683,7 @@ type ContentItemsProps = ActivityProps & {
   /** Each block's index in the turn. */
   blockIndex: ReadonlyMap<TurnContentBlock, number>
   lastTextIndex: number
+  liveActivityIndex: number
   /** Calls whose own row streams their sub-agent's live output. */
   liveOnCallRow: ReadonlySet<string>
   model: string | null
@@ -703,6 +701,7 @@ function contentItems(blocks: TurnContentBlock[], keyFor: KeyFor, {
   turnCalls,
   blockIndex,
   lastTextIndex,
+  liveActivityIndex,
   liveOnCallRow,
   model,
   effort,
@@ -719,15 +718,10 @@ function contentItems(blocks: TurnContentBlock[], keyFor: KeyFor, {
   while (i < blocks.length) {
     const block = blocks[i]
 
-    if (block.kind === "thinking" && block.blocks.some((part) => part.providerSummary)) {
-      push(keyFor(block), block, block, () => <SummaryRow blocks={block.blocks} expandAll={activity.expandAll} />)
-      i++
-      continue
-    }
-
     if (block.kind === "thinking" || block.kind === "tool_calls") {
       const { items: activityItems, nextIndex } = collectActivity(blocks, i, indexOf)
-      push(keyFor(block), block, blocks[nextIndex - 1], () => <ActivityRun items={activityItems} {...activity} />)
+      const last = blocks[nextIndex - 1]
+      push(keyFor(block), block, last, () => <ActivityRun items={activityItems} {...activity} liveProviderActivity={indexOf(last) === liveActivityIndex} />)
       i = nextIndex
       continue
     }
@@ -745,6 +739,7 @@ function contentItems(blocks: TurnContentBlock[], keyFor: KeyFor, {
           effort={effort}
           items={activityItems}
           {...activity}
+          liveProviderActivity={indexOf(blocks[nextIndex - 1]) === liveActivityIndex}
         />
       ))
       i = nextIndex

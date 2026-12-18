@@ -44,6 +44,22 @@ describe("StreamingTurnOverlay", () => {
     expect(pre?.className).toContain("overflow-x-auto")
   })
 
+  it("previews a published note and removes the streamed copy when the transcript has it", () => {
+    const text = "The active step and the saved note use the same transcript item."
+    const overlay: StreamingOverlay = [{
+      messageId: "note-1", parentToolUseId: null, stopped: false,
+      blocks: [{ index: 0, blockType: "reasoning_summary", text }],
+    }]
+    const ui = (landed?: React.ComponentProps<typeof StreamingTurnOverlay>["landed"]) => (
+      <StreamingOverlayProvider value={overlay}><StreamingTurnOverlay landed={landed} /></StreamingOverlayProvider>
+    )
+    const { rerender } = render(ui())
+    expect(screen.getByRole("button", { name: "Model note" })).toHaveAttribute("aria-expanded", "false")
+    expect(screen.getByText(text)).toBeVisible()
+    rerender(ui([{ type: "thinking", thinking: text, signature: "", providerSummary: true, providerItemId: "note-1" }]))
+    expect(screen.queryByText(text)).not.toBeInTheDocument()
+  })
+
   it("renders repeated message IDs without duplicate-key warnings", () => {
     const overlay: StreamingOverlay = [
       {

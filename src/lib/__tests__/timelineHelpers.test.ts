@@ -9,6 +9,19 @@ function call(id: string): ToolCall {
 const thought = (thinking: string): ThinkingBlock => ({ type: "thinking", thinking, signature: thinking })
 
 describe("collectActivity", () => {
+  it("keeps published notes and tools together until a visible message, without attributing elapsed time to notes", () => {
+    const blocks: TurnContentBlock[] = [
+      { kind: "thinking", blocks: [{ ...thought("Look for the call site"), providerSummary: true }] },
+      { kind: "tool_calls", toolCalls: [call("search")], timestamp: "2025-01-15T10:00:01Z" },
+      { kind: "thinking", blocks: [{ ...thought("The call site is shared"), providerSummary: true }], timestamp: "2025-01-15T10:00:10Z" },
+      { kind: "tool_calls", toolCalls: [call("test")] },
+      { kind: "text", text: ["Test run complete"] },
+    ]
+    const collected = collectActivity(blocks, 0, (block) => blocks.indexOf(block))
+    expect(collected.items.map((item) => item.kind)).toEqual(["thinking", "tool_calls", "thinking", "tool_calls"])
+    expect(collected).toMatchObject({ nextIndex: 4, thoughtForMs: 0, thinkingCount: 2 })
+  })
+
   it("credits each thinking block with the time since the block before it", () => {
     const blocks: TurnContentBlock[] = [
       { kind: "tool_calls", toolCalls: [call("a")], timestamp: "2025-01-15T10:00:00Z" },

@@ -41,6 +41,8 @@ export interface LoadedSession {
 export interface TailResponse {
   headerLines: string[]
   tailLines: string[]
+  previousAddress?: SessionAddress
+  continued?: boolean
   byteOffset: number
   totalSize: number
   hasMore: boolean
@@ -104,7 +106,7 @@ export const TAIL_TURNS = 10
 const FRESH: ReadonlySet<OpenReason> = new Set(["reload", "finalize", "share", "account"])
 
 function tailUrl({ dirName, fileName }: SessionAddress): string {
-  return `/api/sessions/${encodeURIComponent(dirName)}/${encodeURIComponent(fileName)}?tail=${TAIL_TURNS}&unit=turns&projection=${RESULT_PROJECTION}`
+  return `/api/sessions/${encodeURIComponent(dirName)}/${encodeURIComponent(fileName)}?tail=${TAIL_TURNS}&unit=turns&projection=${RESULT_PROJECTION}&conversation=1`
 }
 
 /**
@@ -189,8 +191,12 @@ function startFlight(key: string, address: SessionAddress, parse: Parse, fresh: 
         agentKind: agentKindForDirName(dirName),
         watchOffset: data.end ?? data.totalSize,
         loadId: nextLoadId(),
+        ...(data.continued && { continued: true }),
       }
       sessionCache.set(parsed, source, data.byteOffset, data.hasMore)
+      if (data.previousAddress) sessionCache.update(dirName, fileName, source.loadId, {
+        hasMore: true, historyAddress: data.previousAddress, historyStartsAtTail: true,
+      })
       return { parsed, source }
     } finally {
       forget(flight)
@@ -296,6 +302,8 @@ export function createSessionController({
             const olderTurns = index ? previous.olderTurns.concat(previous.parsed.turns.slice(0, index)) : previous.olderTurns
             sessionCache.update(address.dirName, address.fileName, loaded.source.loadId, {
               olderTurns, nextByteOffset: previous.nextByteOffset, hasMore: previous.hasMore,
+              historyAddress: previous.historyAddress, historyStartsAtTail: previous.historyStartsAtTail,
+              inheritedHistoryBytes: previous.inheritedHistoryBytes,
             })
             loaded = { ...loaded, olderTurns }
           }

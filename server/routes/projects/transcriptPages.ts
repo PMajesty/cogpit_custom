@@ -205,6 +205,7 @@ export async function serveTranscript(
   params: URLSearchParams,
   format: PageFormat,
   address: TranscriptAddress,
+  previousAddress?: () => Promise<TranscriptAddress | null>,
 ): Promise<void> {
   const isNoise = format.isNoiseLine
   // Opt-in: heavy result bodies stay on the server; offsets and line counts stay native.
@@ -233,6 +234,11 @@ export async function serveTranscript(
     const cacheKey = byTurns && projected && tailParam !== null ? await tailKey(filePath, address, requested, budget) : null
     const cached = cacheKey && tails.get(cacheKey)
     if (cached) {
+      if (previousAddress) {
+        const page = JSON.parse(cached.toString())
+        const previous = await previousAddress()
+        if (previous) { sendJson(res, 200, { ...page, continued: true, ...(!page.hasMore && { previousAddress: previous }) }); return }
+      }
       res.setHeader("Content-Type", "application/json")
       res.end(cached)
       return
@@ -262,17 +268,20 @@ export async function serveTranscript(
         headerLines: pageHeader,
         send: sendLine,
       })
+      const previous = (before === null || !page.hasMore) && previousAddress ? await previousAddress() : null
       const common = { headerLines: pageHeader, byteOffset: page.byteOffset, hasMore: page.hasMore, unit: "turns", cutTurn: page.cutTurn }
       const response = before === null
         ? { ...common, tailLines: page.lines, totalSize: page.totalSize, end: page.end }
         : { ...common, lines: page.lines }
+      const linked = previous && { ...response, continued: true, ...(!page.hasMore && { previousAddress: previous }) }
       if (cacheKey) {
         const body = Buffer.from(JSON.stringify(response))
         // Appends and rewrites during the read must not publish the page under the old version.
         if (cacheKey === await tailKey(filePath, address, requested, budget)) keepTail(cacheKey, body)
         res.setHeader("Content-Type", "application/json")
+        if (linked) { sendJson(res, 200, linked); return }
         res.end(body)
-      } else sendJson(res, 200, response)
+      } else sendJson(res, 200, linked || response)
     } else if (before === null) {
       // ?tail=N — return last N turns worth of lines plus header lines,
       // trimmed to a byte budget so big sessions stay cheap over tunnels.

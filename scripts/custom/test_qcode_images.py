@@ -56,6 +56,23 @@ class TestFit(unittest.TestCase):
         self.assertEqual([x["call_id"] for x in recent],[str(i) for i in range(34)])
         self.assertTrue(all(x["output"][0]["text"]=="unchanged" for x in recent))
 
+    def test_astra_compaction_after_model_switch(self):
+        f = io.BytesIO()
+        Image.effect_noise((900, 800), 50).convert("RGB").save(f, "PNG")
+        img = {"type":"input_image", "image_url":"data:image/png;base64," + base64.b64encode(f.getvalue()).decode()}
+        items = [{"type":"function_call_output", "call_id":str(i), "output":[img]} for i in range(40)]
+        items.append({"role":"user", "content":[{"type":"input_text","text":"compact"}]})
+        body = encode({"model":"gpt-6.3-astra", "input":items})
+        self.assertGreater(len(body), 48 * MB)
+        packed = fit(body)
+        self.assertLess(len(packed), 32 * MB)
+        request = json.loads(packed)
+        self.assertEqual(request["model"], "gpt-6.3-astra")
+        self.assertEqual(request["input"][-2:], items[-2:])
+        self.assertEqual([x["call_id"] for x in request["input"][:-1]], [str(i) for i in range(40)])
+        self.assertTrue(all(x["output"][0]["type"] == "input_image" for x in request["input"][:-1]))
+        self.assertIs(fit(packed), packed)
+
     def test_last_resort(self):
         img = {"type":"input_image","image_url":"data:image/png;base64,"+"!"*50000}
         items = [{"type":"custom_tool_call_output","call_id":str(i),"output":[img]} for i in range(3)]

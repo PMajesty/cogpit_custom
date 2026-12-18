@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { describe, it, expect, beforeEach, afterEach } from "vitest"
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest"
 import { join } from "node:path"
 import { mkdtemp, mkdir, rm, symlink, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
@@ -12,7 +12,10 @@ function file(name: string, path: string, extra: Partial<ConfigTreeItem> = {}): 
 }
 
 describe("config layouts", () => {
+  afterEach(() => { vi.unstubAllEnvs() })
+
   it("covers every agent plus the shared source for skills", () => {
+    for (const key of ["CODEX_HOME", "COPILOT_HOME", "COGPIT_ANTIGRAVITY_HOME"]) vi.stubEnv(key, undefined)
     const layout = globalLayout()
     const skillDirs = layout.skills.map((source) => source.dir)
 
@@ -23,6 +26,12 @@ describe("config layouts", () => {
     expect(skillDirs.some((dir) => dir.endsWith(join(".agents", "skills")))).toBe(true)
     // The shared directory is a source of truth, not something a CLI loads.
     expect(layout.skills.find((source) => source.dir.includes(".agents"))?.cli).toEqual([])
+  })
+
+  it("uses the active Codex profile for its skills", () => {
+    const home = join(tmpdir(), "named-codex-profile")
+    vi.stubEnv("CODEX_HOME", home)
+    expect(globalLayout().skills).toContainEqual({ dir: join(home, "skills"), cli: ["codex"] })
   })
 
   it("covers every agent's instruction and settings files per scope", () => {

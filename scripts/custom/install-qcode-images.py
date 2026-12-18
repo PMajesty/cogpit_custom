@@ -21,6 +21,7 @@ def install(home, support):
     models = home / "qcode-models.json"
     wrapper = support / "bin/codex.cmd"
     relay = wrapper.with_name("qcode_images.py")
+    sync = wrapper.with_name("sync-qcode-models.py")
     if relay.read_bytes() != Path(__file__).with_name(relay.name).read_bytes() or not healthy():
         raise SystemExit("Install and start the matching image relay first")
     source = cfg.read_bytes()
@@ -36,16 +37,21 @@ def install(home, support):
                                                     item["context_window"] * 8 // 10)
     cmd = wrapper.read_bytes()
     marker = b'set "CODEX_APP_TOOLS_PIPE_PATH="'
-    if cmd.count(marker) != 1 or b"qcode_images.py" in cmd:
+    if cmd.count(marker) != 1 or b"qcode_images.py" in cmd or b"sync-qcode-models.py" in cmd:
         raise SystemExit("Unexpected Codex wrapper")
     launch = (f'if /i "%CODEX_HOME%"=="{home}" (\r\n'
+              f'  "{sys.executable}" -B "{sync}" 1>nul\r\n'
+              '  if errorlevel 1 echo Cogpit could not refresh QCode models. 1>&2\r\n'
               f'  "{sys.executable}" -B "{relay}" --ensure 1>nul\r\n'
               '  if errorlevel 1 exit /b 1\r\n)\r\n').encode("ascii")
     backup = support / "backup" / time.strftime("qcode-images-%Y%m%d-%H%M%S")
     backup.mkdir(parents=True)
     for path in (wrapper, models, cfg):
         shutil.copy2(path, backup / path.name)
+    if sync.exists():
+        shutil.copy2(sync, backup / sync.name)
     print("Backup", backup)
+    replace(sync, Path(__file__).with_name(sync.name).read_bytes())
     replace(wrapper, cmd.replace(marker, launch + marker))
     replace(models, (json.dumps(catalog, indent=2, ensure_ascii=False) + "\n").encode())
     replace(cfg, source.replace(old.encode(), old.replace("19542", "19543").encode()))

@@ -33,14 +33,14 @@ beforeEach(() => {
 })
 
 function setup() {
-  const hook = renderHook((id: string) => useConnectionSwitch(id, "codex", "default", mocks.navigate, mocks.navigate), { initialProps: "source" })
+  const hook = renderHook((id: string) => useConnectionSwitch(id, "codex", "default", mocks.navigate), { initialProps: "source" })
   act(() => hook.result.current.select("codex", "work", "QCode"))
   return hook
 }
 
 describe("switching from the composer", () => {
   it.each(["default", "personal"])("immediately reopens the same thread from %s without a prompt", async source => {
-    const { result } = renderHook(() => useConnectionSwitch("source", "codex", source, mocks.navigate, mocks.navigate))
+    const { result } = renderHook(() => useConnectionSwitch("source", "codex", source, mocks.navigate))
     mocks.send.mockResolvedValue({ sessionId: "destination", dirName: "project", fileName: "same.jsonl" })
     const user = userEvent.setup()
     render(<AgentAccountPicker kind="codex" instanceId={source} isNewSession={false}
@@ -54,7 +54,7 @@ describe("switching from the composer", () => {
   })
 
   it("keeps configured API connections on the explicit text continuation path", async () => {
-    const { result } = renderHook(() => useConnectionSwitch("source", "codex", "personal", mocks.navigate, mocks.navigate))
+    const { result } = renderHook(() => useConnectionSwitch("source", "codex", "personal", mocks.navigate))
     render(<AgentAccountPicker kind="codex" instanceId="personal" isNewSession={false}
       picker={{ ...result.current.picker, open: true }} onChange={result.current.select} />)
     await userEvent.setup().click(await screen.findByRole("radio", { name: /QCode/ }))
@@ -95,14 +95,14 @@ describe("switching from the composer", () => {
     act(() => result.current.setModel("gemini"))
     act(() => result.current.setEffort("high"))
     expect(mocks.send).not.toHaveBeenCalled()
-    mocks.send.mockResolvedValue({ dirName: "project", fileName: "next.jsonl" })
+    mocks.send.mockResolvedValue({ dirName: "project", fileName: "next.jsonl", sessionId: "next" })
     const images = [{ mediaType: "image/png", data: "eA==" }]
     await act(async () => { expect(await result.current.send("Check", images)).toBe(true) })
     expect(mocks.send).toHaveBeenCalledWith({
       sessionId: "source", mode: "continue", expectedRevision: 3, agent: "codex", instanceId: "work",
       model: "gemini", effort: "high", message: "Check", images, commandId: expect.any(String),
     })
-    expect(mocks.navigate).toHaveBeenCalledWith("project", "next.jsonl")
+    expect(mocks.navigate).toHaveBeenCalledWith("project", "next.jsonl", "next")
     expect(result.current.target).toBeNull()
   })
 
@@ -130,7 +130,7 @@ describe("switching from the composer", () => {
   it("ignores double submit and never navigates away from a different chat", async () => {
     const { result, rerender } = setup()
     let finish!: () => void
-    mocks.send.mockReturnValue(new Promise(resolve => { finish = () => resolve({ dirName: "new", fileName: "a" }) }))
+    mocks.send.mockReturnValue(new Promise(resolve => { finish = () => resolve({ dirName: "new", fileName: "a", sessionId: "next" }) }))
     let sent!: Promise<boolean>
     act(() => { sent = result.current.send("Check") })
     await act(async () => { expect(await result.current.send("Check")).toBe(false) })
@@ -155,7 +155,7 @@ describe("switching from the composer", () => {
   it("offers a route back and resolves an interrupted switch without starting another turn", async () => {
     mocks.state!.previousAddress = { dirName: "previous", fileName: "b" }
     mocks.state!.pendingTransition = { id: "receipt", sessionId: "next" }
-    mocks.send.mockResolvedValue({ dirName: "current", fileName: "a" })
+    mocks.send.mockResolvedValue({ dirName: "current", fileName: "a", sessionId: "next" })
     const view = render(<ConversationActions sessionId="source" onOpen={mocks.navigate} switching />)
     expect(screen.queryByRole("button", { name: "Attach recovered session" })).toBeNull()
     view.rerender(<ConversationActions sessionId="source" onOpen={mocks.navigate} />)

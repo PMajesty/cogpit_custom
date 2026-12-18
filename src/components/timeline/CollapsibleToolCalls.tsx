@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useId, memo } from "react"
 import { Brain, ChevronRight, ListTree, Loader2 } from "lucide-react"
 import { ToolCallCard } from "./ToolCallCard"
-import { ThinkingBlock } from "./ThinkingBlock"
+import { ReasoningSummary, ThinkingBlock } from "./ThinkingBlock"
 import type { ToolCall } from "../../../shared/session/types"
 import type { ActivityItem } from "@/lib/timelineHelpers"
 import { cn } from "@/lib/utils"
@@ -10,41 +10,43 @@ import { Button } from "@/components/ui/button"
 import { Collapsible, CollapsibleContent } from "@/components/ui/collapsible"
 import { useDisclosureKey, useRevealTarget, useTimelineState } from "./disclosure"
 import { WindowedItems, type WindowItem } from "./WindowedItems"
-import { commandCaption, activitySentence, summarizeToolActivity, toolActivityEntries, visibleToolActivity, type ToolActivityEntry } from "@/lib/toolActivity"
+import { commandCaption, activitySentence, summarizeToolActivity, toolActivityEntries, toolCallFailed, visibleToolActivity, type ToolActivityEntry } from "@/lib/toolActivity"
 
 const NO_PINS: readonly string[] = []
 
 export const CollapsibleToolCalls = memo(function CollapsibleToolCalls({
   toolCalls, expandAll, expandToolPayloads, activeToolCallId,
-  isAgentActive = false, activityItems, thinkingCount = 0, thoughtForMs = 0, skillMetadata,
+  isAgentActive = false, liveProviderActivity = false, activityItems, thinkingCount = 0, thoughtForMs = 0, skillMetadata,
 }: {
   toolCalls: ToolCall[]
   expandAll: boolean
   expandToolPayloads: boolean
   activeToolCallId: string | null
   isAgentActive?: boolean
+  liveProviderActivity?: boolean
   activityItems?: ActivityItem[]
   thinkingCount?: number
   thoughtForMs?: number
   skillMetadata?: Map<string, SkillMeta>
 }) {
-  // Tool activity stays collapsed until the reader opens it.
+  // Only the current provider run gets a live preview. Manual choices win.
   const [openOverride, setOpenOverride] = useTimelineState<boolean | null>(useDisclosureKey("group"), null)
   const panelId = useId()
   const statusId = useId()
   const summary = useMemo(() => summarizeToolActivity(toolCalls, isAgentActive), [toolCalls, isAgentActive])
   const hasInProgressCall = summary.running > 0
   const hasUserQuestion = toolCalls.some((call) => call.name === "AskUserQuestion")
-  const isOpen = expandAll || hasUserQuestion || (openOverride ?? false)
-  const tailOnly = openOverride === null && hasInProgressCall && !expandAll && !hasUserQuestion
   const entries = useMemo(() => toolActivityEntries(toolCalls, activityItems), [toolCalls, activityItems])
-  const tail = useMemo(() => visibleToolActivity(entries, tailOnly, isAgentActive), [entries, tailOnly, isAgentActive])
 
   // Navigation (find, a jump to a call) opens the group holding its target.
   const revealTarget = useRevealTarget()
+  const revealThought = Array.isArray(revealTarget) ? (part: ToolActivityEntry) => part.kind === "thinking" && revealTarget.includes(part.blocks[0]) : () => false
   const holdsRevealTarget = typeof revealTarget === "string"
     ? toolCalls.some((call) => call.id === revealTarget)
-    : Array.isArray(revealTarget) && activityItems?.some((item) => item.kind === "thinking" && item.blocks === revealTarget) === true
+    : entries.some(revealThought)
+  const isOpen = expandAll || hasUserQuestion || (openOverride ?? liveProviderActivity)
+  const tailOnly = liveProviderActivity && openOverride === null && !expandAll && !hasUserQuestion && !holdsRevealTarget
+  const tail = useMemo(() => visibleToolActivity(entries, tailOnly, isAgentActive), [entries, tailOnly, isAgentActive])
   useEffect(() => {
     if (holdsRevealTarget) setOpenOverride(true)
   }, [holdsRevealTarget, setOpenOverride])
@@ -59,16 +61,15 @@ export const CollapsibleToolCalls = memo(function CollapsibleToolCalls({
     : {
       key: `thinking-${thinkingOrdinal.get(entry)}`,
       blocks: entry.block === undefined ? undefined : [entry.block, entry.block],
-      render: () => <div data-scroll-anchor="" className="px-2 py-1"><ThinkingBlock blocks={entry.blocks} /></div>,
+      render: () => entry.blocks[0].providerSummary
+        ? <ReasoningSummary text={entry.blocks[0].thinking} noteKey={`note:${thinkingOrdinal.get(entry)}`} forceOpen={expandAll || revealThought(entry)} />
+        : <div data-scroll-anchor="" className="px-2 py-1"><ThinkingBlock blocks={entry.blocks} /></div>,
     })
   const pinned = revealTarget === null || typeof revealTarget === "number"
     ? NO_PINS
     : typeof revealTarget === "string"
       ? [revealTarget]
-      : items.filter((_, index) => {
-        const entry = tail.visible[index]
-        return entry.kind === "thinking" && revealTarget.includes(entry.blocks[0])
-      }).map((item) => item.key)
+      : items.filter((_, index) => revealThought(tail.visible[index])).map((item) => item.key)
 
   function renderCall(call: ToolCall) {
     const isActive = activeToolCallId === call.id
@@ -83,9 +84,12 @@ export const CollapsibleToolCalls = memo(function CollapsibleToolCalls({
     return renderCall(toolCalls[0])
   }
 
-  const title = toolCalls.length > 0 ? `${toolCalls.length} tool ${toolCalls.length === 1 ? "call" : "calls"}` : "Thinking"
-  const activeCall = hasInProgressCall ? toolCalls.findLast(call => call.result === null && !call.awaitingReview && !call.isError) : undefined
-  const sentence = (activeCall && commandCaption(activeCall, true)) || activitySentence(summary, thoughtForMs, thinkingCount)
+  const noteCount = entries.filter((entry) => entry.kind === "thinking" && entry.blocks[0].providerSummary).length
+  const noteLabel = noteCount ? `${noteCount} model ${noteCount === 1 ? "note" : "notes"}` : ""
+  const title = toolCalls.length > 0 ? `${toolCalls.length} tool ${toolCalls.length === 1 ? "call" : "calls"}` : noteLabel || "Thinking"
+  const activeCall = hasInProgressCall ? toolCalls.findLast(call => call.result === null && !call.awaitingReview && !toolCallFailed(call)) : undefined
+  const recap = [toolCalls.length > 0 || !noteLabel ? activitySentence(summary, thoughtForMs, thinkingCount) : "", noteLabel].filter(Boolean).join(" · ")
+  const sentence = (activeCall && commandCaption(activeCall, true)) || (liveProviderActivity ? "Recent activity" : recap)
   const Icon = toolCalls.length > 0 ? ListTree : Brain
 
   return (
@@ -105,7 +109,7 @@ export const CollapsibleToolCalls = memo(function CollapsibleToolCalls({
             ? <Loader2 className="size-3.5 motion-safe:animate-spin" aria-hidden="true" />
             : <Icon className="size-3.5" aria-hidden="true" />}
         </span>
-        <span className="min-w-0 flex-1 truncate text-muted-foreground" title={summary.text}>{sentence}</span>
+        <span className="min-w-0 flex-1 truncate text-muted-foreground" title={liveProviderActivity ? recap : summary.text || undefined}>{sentence}</span>
         <span id={statusId} className="flex shrink-0 items-center gap-2.5 text-xs">
           {summary.running > 0 && <span className="text-info">{summary.running} running</span>}
           {summary.failed > 0 && <span className="text-destructive">{summary.failed} failed</span>}

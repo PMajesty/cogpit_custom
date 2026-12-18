@@ -144,7 +144,7 @@ export function revealedBlock(turn: Turn, target: RevealTarget | null): number {
 
 /** Opens the turn's work fold when it hides `turn.contentBlocks[block]`. */
 export function openWorkFoldFor(store: TimelineStateStore, turnKey: string, turn: Turn, block: number): void {
-  if (!planDisplayedWork(turn.contentBlocks, true).foldedIndices.includes(block)) return
+  if (!planDisplayedWork(turn, true).foldedIndices.includes(block)) return
   const start = workSectionStart(turn.contentBlocks, block)
   if (start === 0) store.open(`${turnKey}:work`)
   else {

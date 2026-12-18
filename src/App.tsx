@@ -742,7 +742,7 @@ export default function App() {
     sessionStore,
     state.sessionSource,
     sessions.reloadCurrent,
-    hostFilesEnabled && sessionPermissions.undo,
+    hostFilesEnabled && sessionPermissions.undo && !state.sessionSource?.continued,
   )
 
   // Wire up branch switch now that undoRedo is available
@@ -837,7 +837,7 @@ export default function App() {
   const { instanceId } = splitInstanceDirName(state.sessionSource?.dirName ?? state.pendingDirName)
   const switchSessionId = readOnlyReason === null && sessionPermissions.send && !previewSessionId ? currentSessionId : null
   const canHandoff = !!switchSessionId && state.mainView === "sessions" && (!isMobile || state.mobileTab === "chat")
-  const connection = useConnectionSwitch(switchSessionId, currentAgentKind, instanceId, actions.handleDashboardSelect,
+  const connection = useConnectionSwitch(switchSessionId, currentAgentKind, instanceId,
     async (dirName, fileName, targetId) => {
       void refreshNativeSidebar()
       handlePreSessionSwitch()

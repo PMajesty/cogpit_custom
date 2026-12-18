@@ -1,4 +1,7 @@
 import { mayActHostWide, markDecided } from "../edition"
+import type { QCodeChange } from "../../shared/contracts/qcode"
+import { hasTrustedMutationSource, isTrustedDirectLocalRequest } from "../security"
+import { qcodeKeys } from "../agents/qcodeKeys"
 import { orchestrationStore } from "../orchestration/storage"
 import { configuredModelProvider, createProviderInstance } from "../agents/instanceConfigurations"
 import { accountResumeAgent, accountResumeCommand, providerSetupCommand } from "../agents/signIn"
@@ -21,18 +24,41 @@ import { sendJson, withJsonBody, type UseFn } from "../http"
  * list; the command itself is Cogpit's.
  */
 export function registerAgentAccountRoutes(use: UseFn) {
+  use("/api/qcode", async (req, res, next) => {
+    if (req.method !== "GET" && req.method !== "POST") return next()
+    res.setHeader("Cache-Control", "no-store")
+    if (!mayActHostWide(req) || !isTrustedDirectLocalRequest(req) || !hasTrustedMutationSource(req)) {
+      return sendJson(res, 403, { error: "QCode settings require a local administrator." })
+    }
+    markDecided(req)
+    const id = new URL(req.url || "/", "http://localhost").searchParams.get("instanceId")
+    const instance = orchestrationStore().instances().find(item => !item.retired && item.id === id)
+    if (!instance || !(await configuredModelProvider(instance)).localQCode) {
+      return sendJson(res, 404, { error: "Local QCode connection not found." })
+    }
+    const run = async (change?: QCodeChange, activeId?: string) => {
+      try { sendJson(res, 200, await qcodeKeys(instance.homeDir, change, activeId)) }
+      catch (error) { sendAgentError(res, error, "QCode settings unavailable.") }
+    }
+    if (req.method === "GET") return run()
+    withJsonBody<QCodeChange & { activeId: string }>(req, res, body => {
+      if (!body || typeof body.activeId !== "string") return sendJson(res, 400, { error: "Missing active QCode key." })
+      return run(body, body.activeId)
+    }, { maxBytes: 4096 })
+  })
   use("/api/provider-instances", async (req, res, next) => {
     if (req.method === "GET") {
       markDecided(req)
       const administer = mayActHostWide(req)
       const checkSignIn = administer && new URL(req.url || "/", "http://localhost").searchParams.get("checkSignIn") === "1"
       const instances = await Promise.all(orchestrationStore().instances().map(async (instance) => {
-        const { provider, teamHost, modelLimits } = await configuredModelProvider(instance)
+        const { provider, teamHost, modelLimits, localQCode } = await configuredModelProvider(instance)
         if (!administer) return { provider, teamHost, id: instance.id, agent: instance.agent, label: instance.label, retired: instance.retired }
         return {
           ...instance,
           provider,
           teamHost,
+          ...(localQCode && isTrustedDirectLocalRequest(req) && { localQCode }),
           modelLimits,
           setupCommand: provider ? undefined : providerSetupCommand(instance),
           ...(checkSignIn && !provider && !instance.retired && { signedIn: await checkProviderSignIn(instance).catch(() => "unknown" as const) }),

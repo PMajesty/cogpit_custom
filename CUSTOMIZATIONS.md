@@ -60,6 +60,46 @@ The sidebar reads native history in read-only mode. Lazy previews use a local
 cache and open the original on click. An image deleted before first view may
 be unavailable. Restore can miss file edits inside dynamic scripts.
 
+## QCode keys and quota
+
+In the regular Windows app, open **Settings → Model connections → Keys and quota**
+on the local QCode connection, or use the key icon beside the connection in chat.
+**Add key** checks a personal `cr_` key against the QCode model list without
+sending a prompt. Choosing a saved key changes subsequent requests in all
+chats using the local gateway. It preserves the chat, attachments and model.
+**Forget** removes an inactive key from this PC only.
+
+Use **Connect quota** with a read-only `qot_` token from the
+[QCode Open API](https://qcode.cc/ru/api-key-usage-query-guide).
+When an account has multiple plans, choose which plan to display for this key.
+The dock checks every five minutes and shows the remaining quota. Open it for
+the amounts in USD, today's spending (UTC+8), expiry and manual refresh.
+Use **Change quota token** to replace or disconnect the token.
+
+The local administrator controls these settings. The Windows gateway uses
+`~/.local/share/cogpit-qcode/config.yaml` on port 19542, optionally through
+the image relay on 19543. The active model key stays in the gateway's plaintext
+configuration. Windows DPAPI encrypts the saved list and quota tokens in
+`cogpit-keys.dpapi` alongside it for the current Windows user. Keep both files
+private. Team connections and the portable app have separate settings.
+
+## QCode model settings
+
+The portable build reads GPT templates and reasoning settings from the bundled
+Codex CLI by exact model ID. Building fails if GPT-6.3 Astra lacks Persistent
+instructions or a time budget. Choose **GPT-6.3 Astra → Persistent** in the
+reasoning menu. Codex supplies the instructions and deadline for that turn.
+The gateway must preserve the effort sent by Codex, including `disabled` for
+Persistent. The [portable gateway](scripts/qcode/network.mjs) lists the
+supported levels on the Astra route for CLIProxyAPI 8.1.20.
+
+For the separate Windows profile the optional installer below runs
+[`sync-qcode-models.py`](scripts/custom/sync-qcode-models.py) before starting
+Codex. It refreshes existing GPT entries from matching native Codex caches
+and leaves the QCode menu and other providers alone. On the local gateway,
+set `thinking.levels` on the `gpt-6.3-astra` model in `config.yaml` to
+`[disabled, low, medium, high, xhigh, max, ultra, persistent]`.
+
 ## QCode and large conversations
 
 If a chat stalls on size, choose **Context → Compact context now**, wait for completion,
@@ -69,12 +109,14 @@ Never truncate a live rollout.
 
 The [optional installer](scripts/custom/install-qcode-images.py) sets Claude's
 automatic compaction threshold to the lower of 240k tokens and 80% of the
-model window, preserving existing lower settings. A context override cannot
-raise the gateway's separate 16 MB request limit.
+model window, preserving existing lower settings. The gateway also limits
+request size in bytes, independently of the context window.
 
 The [image relay](scripts/custom/qcode_images.py) forwards loopback traffic from
-port 19543 to 19542. For Claude requests above 13 MB it compresses older tool
-screenshots first and may replace them with text markers. It preserves user
+port 19543 to 19542. It processes both regular turns and compaction above
+13 MB for Claude and 30 MB for other models, leaving room under their
+respective 16 MB and 32 MB limits. It compresses older tool screenshots
+first and may replace them with text markers. It preserves user
 attachments, text, tool IDs and the latest tool image. Requests over 512 MB,
 unsupported media or oversized remaining content can still fail.
 

@@ -17,8 +17,8 @@
   between native Codex accounts immediately reopens the same idle thread.
   Both profiles share its transcript, including attachments and tool output.
   Logins and permissions stay separate. For other providers, the next message
-  carries recent text into a new session in the same folder. Previous chat
-  opens the original. New chats reuse the last connection selected in a new
+  starts a native session in the same folder and supplies recent text. Scroll
+  up in the same conversation to read earlier messages from the old connection. New chats reuse the last connection selected in a new
   chat unless the folder has a project default. Each connection remembers
   its model and each model remembers its reasoning level on this device.
 - **Devices.** One Cogpit can switch between other machines that run Cogpit,
@@ -40,6 +40,8 @@ See `CUSTOMIZATIONS.md` in the source checkout for setup and recovery.
   ordinary guidance. Changes work alongside a Goal and do not start a turn.
 - Goal changes appear as events. Automatic continuations stay hidden.
   Context shows window overrides and compaction progress.
+- In Cogpit QCode, select GPT-6.3 Astra and choose Persistent in the
+  reasoning effort menu for an extended turn. This is separate from Goal.
 - The sidebar groups workers under their lead. Crew → Reports to opens the
   parent even across filters. A status summary reports progress only.
   [Temporary handoff](sessions.md#temporary-model-handoff) is per chat.
@@ -56,9 +58,10 @@ See `CUSTOMIZATIONS.md` in the source checkout for setup and recovery.
   and open original attachments from previews. Enter submits a written
   answer and Shift+Enter inserts a line break.
 - Restore reverts captured edits. Changes inside dynamic scripts may remain.
-- Your replies render as Markdown. Your tool calls, command output and diffs
-  appear in the timeline under each turn, so a reply does not need to repeat
-  them.
+- Your replies render as Markdown. Tool activity shows actions in order with any
+  published model notes. While working, the latest steps can stay in view; the
+  earlier steps, full notes, command output and diffs are expandable. A reply
+  does not need to repeat them.
 - `![alt](/absolute/path)` shows images and videos inline, and the
   [structured blocks](structure.md) render as cards, and a
   [`cogpit-view` block](views.md) runs as a live page. Enabled Cogpit plugins can

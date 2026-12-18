@@ -34,9 +34,10 @@ describe("model options store", () => {
     expect(getModelOptions("copilot")).toBe(fallbackModelsFor("copilot"))
   })
 
-  it("lists the Codex 0.167 catalog in the codex fallback list", () => {
+  it("includes Astra 6.3 in the Codex fallback list", () => {
     expect(fallbackModelsFor("codex").map((o) => o.value)).toEqual([
       "",
+      "gpt-6.3-astra",
       "gpt-6.2-sol",
       "gpt-6.2-astra",
       "gpt-6.1-sol",
@@ -56,6 +57,8 @@ describe("model options store", () => {
 
   it("offers Astra without guessing the user's configured default", () => {
     const models = fallbackModelsFor("codex")
+    expect(models.filter(model => model.supportedReasoningEfforts?.some(e => e.value === "persistent"))
+      .map(model => model.value)).toEqual(["gpt-6.3-astra"])
     expect(models.find((model) => model.value === "")?.resolvedModel).toBeUndefined()
     const astra = models.find((model) => model.value === "gpt-6-astra")
     expect(astra?.supportedReasoningEfforts?.map((effort) => effort.value)).toContain("ultra")

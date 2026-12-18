@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 import type { ThinkingBlock, ToolCall } from "../../../shared/session/types"
 import {
   activitySentence,
+  commandCaption,
   summarizeToolActivity,
   toolCallFailed,
   toolActivityEntries,
@@ -235,6 +236,18 @@ describe("visibleToolActivity", () => {
     ])
     expect(visibleToolActivity(entries, true, true)).toEqual({ visible: entries, hidden: 0 })
     expect(visibleToolActivity([], true, true)).toEqual({ visible: [], hidden: 0 })
+  })
+})
+
+describe("commandCaption", () => {
+  it("identifies literal source reads without surfacing arbitrary shell arguments", () => {
+    const caption = (cmd: string, running = false) => commandCaption(call("shell", "exec_command", { input: { cmd } }), running)
+    expect(caption("Get-Content -LiteralPath 'src/sessionLoader.ts' -TotalCount 30", true)).toBe("Reading sessionLoader.ts")
+    expect(caption("cat ./src/timeline.ts")).toBe("Read timeline.ts")
+    expect(caption("Get-Content .env")).toBe("Read project files")
+    expect(caption("Get-Content $secret")).toBe("Read project files")
+    expect(caption("rg 'private argument' src")).toBe("Searched for matching text")
+    expect(caption("bun test src", true)).toBe("Running automated tests")
   })
 })
 

@@ -3,6 +3,7 @@ import { allDescriptors, descriptorFor, type AgentKind } from "@/lib/agents"
 import { connectionLabel, updateProviderAccounts, useProviderAccounts } from "@/lib/agents/providerAccounts"
 import { startAgentSignIn, useCanRunSignIn } from "@/lib/agents/signIn"
 import { useCopyWithFeedback } from "@/hooks/useCopyWithFeedback"
+import { QCodeMenu } from "@/components/QCodeMenu"
 import { Button } from "@/components/ui/button"
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
@@ -77,6 +78,7 @@ export function ProviderAccountsSection({ active, defaultAgent, onSignInStarted 
                   </p>
                 </div>
                 {listing.administer && <>
+                  {!account.retired && account.localQCode && <QCodeMenu instanceId={account.id} />}
                   {!account.retired && account.teamHost && <a href={`https://${account.teamHost}/admin`} target="_blank" rel="noreferrer" className="text-xs text-info hover:underline">Team console</a>}
                   {!account.retired && account.setupCommand && descriptorFor(account.agent).cli.signIn &&
                     (canRun ? <Button type="button" size="xs" variant="outline" aria-label={`${account.signedIn === true ? "Sign in again" : "Sign in"} to ${account.label}`} onClick={() => {

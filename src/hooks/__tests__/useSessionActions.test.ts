@@ -176,7 +176,7 @@ describe("useSessionActions", () => {
       })
 
       expect(mockAuthFetch).toHaveBeenCalledWith(
-        "/api/sessions/my-dir/session.jsonl?tail=10&unit=turns&projection=results-v1",
+        "/api/sessions/my-dir/session.jsonl?tail=10&unit=turns&projection=results-v1&conversation=1",
         { background: false, priority: "high", signal: expect.any(AbortSignal) },
       )
       expect(opts.workerParse).toHaveBeenCalled()
@@ -224,7 +224,7 @@ describe("useSessionActions", () => {
       })
 
       expect(mockAuthFetch).toHaveBeenCalledWith(
-        `/api/sessions/${encodeURIComponent("dir with spaces")}/${encodeURIComponent("file&name.jsonl")}?tail=10&unit=turns&projection=results-v1`,
+        `/api/sessions/${encodeURIComponent("dir with spaces")}/${encodeURIComponent("file&name.jsonl")}?tail=10&unit=turns&projection=results-v1&conversation=1`,
         { background: false, priority: "high", signal: expect.any(AbortSignal) },
       )
     })
@@ -361,9 +361,9 @@ describe("useSessionActions", () => {
         `/api/team-member-session/${encodeURIComponent("my-team")}/${encodeURIComponent("Bob")}`,
         { signal: expect.any(AbortSignal) },
       )
-      // Second call goes to the tail endpoint — not the full-file endpoint.
+      // Second call goes to the tail endpoint вЂ” not the full-file endpoint.
       expect(mockAuthFetch).toHaveBeenCalledWith(
-        "/api/sessions/member-dir/session.jsonl?tail=10&unit=turns&projection=results-v1",
+        "/api/sessions/member-dir/session.jsonl?tail=10&unit=turns&projection=results-v1&conversation=1",
         { background: false, priority: "high", signal: expect.any(AbortSignal) },
       )
       expect(opts.dispatch).toHaveBeenCalledWith(
@@ -463,7 +463,7 @@ describe("useSessionActions", () => {
         await result.current.handleTeamMemberSwitch(makeTeamMember("Alice"))
       })
 
-      // Exactly one fetch (the member lookup) — no tail fetch for the cached session.
+      // Exactly one fetch (the member lookup) вЂ” no tail fetch for the cached session.
       expect(mockAuthFetch).toHaveBeenCalledTimes(1)
       expect(mockAuthFetch).toHaveBeenCalledWith(
         `/api/team-member-session/${encodeURIComponent("team")}/${encodeURIComponent("Alice")}`,
@@ -612,7 +612,7 @@ describe("useSessionActions", () => {
       })
       expect(result.current.loadError).not.toBeNull()
 
-      // Second call succeeds — team switches go through the tail endpoint now,
+      // Second call succeeds вЂ” team switches go through the tail endpoint now,
       // so the second response must be a valid TailResponse JSON payload.
       mockAuthFetch
         .mockResolvedValueOnce(

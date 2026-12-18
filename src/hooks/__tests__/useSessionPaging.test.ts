@@ -86,7 +86,7 @@ describe("useSessionPaging", () => {
       added = await result.current.loadMore()
     })
 
-    expect(mockAuthFetch).toHaveBeenCalledWith("/api/sessions/-dir/sess.jsonl?before=500&count=30&unit=turns&projection=results-v1")
+    expect(mockAuthFetch).toHaveBeenCalledWith("/api/sessions/-dir/sess.jsonl?before=500&count=30&unit=turns&projection=results-v1&conversation=1")
     expect(workerParse).toHaveBeenCalledWith('{"h":1}\n{"l":1}\n{"l":2}')
     expect(onOlderTurns).toHaveBeenCalledWith(olderTurns)
     expect(added).toBe(1)
@@ -97,6 +97,23 @@ describe("useSessionPaging", () => {
     })
     expect(result.current.hasMore).toBe(true)
     expect(result.current.isLoadingOlder).toBe(false)
+  })
+
+  it("pages an earlier provider segment without stitching turns from different transcripts", async () => {
+    const previousAddress = { dirName: "codex__old", fileName: "older.jsonl" }
+    const current = emptyTurn({ id: "current", userMessage: "Current segment" })
+    mockGet.mockReturnValue(cachedEntry({ olderTurns: [current] }))
+    mockAuthFetch.mockResolvedValueOnce(beforeResponse({ hasMore: false, previousAddress, lines: [] }))
+    const { result, onOlderTurns } = setup()
+    await act(async () => { await result.current.loadMore() })
+    const cursor = mockUpdate.mock.lastCall![3]
+    expect(cursor).toMatchObject({ hasMore: true, historyAddress: previousAddress, historyStartsAtTail: true })
+    mockGet.mockReturnValue(cachedEntry({ olderTurns: [current], ...cursor }))
+    mockAuthFetch.mockResolvedValueOnce(beforeResponse({ lines: undefined, tailLines: ['{"old":1}'], hasMore: false, unit: "turns" }))
+    await act(async () => { await result.current.loadMore() })
+    expect(mockAuthFetch).toHaveBeenLastCalledWith(expect.stringContaining("/codex__old/older.jsonl?tail=30"))
+    expect(onOlderTurns).toHaveBeenLastCalledWith([...olderTurns, current])
+    expect(result.current.hasMore).toBe(false)
   })
 
   it("parses a turn page as sent, header records and all", async () => {

@@ -11,6 +11,7 @@ import type { SignInState } from "../../../shared/contracts/agentCheck"
 export type ProviderAccount = Pick<ProviderInstance, "id" | "agent" | "label" | "retired"> & {
   provider?: "refuseless" | "qcode"
   teamHost?: string
+  localQCode?: boolean
   modelLimits?: Record<string, ModelContextLimits>
   setupCommand?: string
   signedIn?: SignInState

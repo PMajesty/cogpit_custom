@@ -1,7 +1,9 @@
 import { createPackage, extractAll } from "@electron/asar"
+import { execFileSync } from "node:child_process"
 import { cpSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { join,resolve } from "node:path"
 import { proxyUrl } from "./network.mjs"
+import { catalog } from "./profile.mjs"
 
 const local = process.env.LOCALAPPDATA
 const proxy = process.env.QCODE_DISTRIBUTION_PROXY
@@ -34,10 +36,18 @@ try {
   // cogpit-core imports the x64 VC runtime even when it is absent from System32.
   copyFileSync(join(tools,"codex-resources/voice/bin/vcruntime140.dll"),join(resources,"bin/vcruntime140.dll"))
   copyFileSync("scripts/qcode/approve.mjs",join(tools,"approve.mjs"))
+  // Read only the catalog embedded in the exact CLI shipped with this build.
+  const catalogHome = join(temp,"catalog-home")
+  mkdirSync(catalogHome)
+  const native = execFileSync(join(tools,"bin/codex.exe"),["debug","models","--bundled"],{
+    cwd:catalogHome, env:{...process.env,CODEX_HOME:catalogHome}, windowsHide:true, maxBuffer:16*1024*1024,
+  })
+  rmSync(catalogHome,{recursive:true,force:true,maxRetries:3})
+  writeFileSync(join(tools,"qcode-models.json"),JSON.stringify({models:catalog(JSON.parse(native).models)}))
   extractAll(resolve("artifacts/custom-build/app-stock-3.8.2.asar"),temp)
   const manifest = JSON.parse(readFileSync(join(temp,"package.json")))
   if (manifest.version!=="3.8.2" || manifest.name!=="cogpit") throw Error("Unexpected desktop version")
-  writeFileSync(join(temp,"package.json"),JSON.stringify({...manifest,name:"cogpit-qcode",productName:"Cogpit QCode",main:"qcode/start.mjs"}))
+  writeFileSync(join(temp,"package.json"),JSON.stringify({...manifest,name:"cogpit-qcode",version:"3.8.2-qcode.1",productName:"Cogpit QCode",main:"qcode/start.mjs"}))
   rmSync(join(temp,"out"),{recursive:true})
   copy("out",join(temp,"out"))
   for (const f of ["start.mjs","network.mjs","profile.mjs","setup.cjs","setup.js","setup.html"]) copy(join("scripts/qcode",f),join(temp,"qcode",f))

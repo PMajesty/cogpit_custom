@@ -128,6 +128,7 @@ describe("MarkdownCodeBlock with cogpit blocks", () => {
         <MarkdownCodeBlock className="language-cogpit-checklist">{source}</MarkdownCodeBlock>
       </CogpitBlockScope.Provider>,
     )
+    await act(async () => { await vi.dynamicImportSettled() })
     expect(await screen.findByText("1 of 2")).toBeInTheDocument()
   })
 
@@ -151,6 +152,7 @@ describe("MarkdownCodeBlock with an interactive view", () => {
         <MarkdownCodeBlock className="language-cogpit-view" node={node(markdown.length - 1)}>{view}</MarkdownCodeBlock>
       </CogpitBlockScope.Provider>,
     )
+    await act(async () => { await vi.dynamicImportSettled() })
     expect(await screen.findByTitle("Orbit")).toHaveAttribute("sandbox", "allow-scripts")
   })
 

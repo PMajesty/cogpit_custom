@@ -1,7 +1,7 @@
 import { useCallback, useLayoutEffect, useRef, useState } from "react"
 import { authFetch } from "@/lib/auth"
 import { sessionCache } from "@/lib/sessionCache"
-import { joinLinePage } from "@/lib/sessionLoader"
+import { joinLinePage, type SessionAddress } from "@/lib/sessionLoader"
 import { prependTurns } from "@/lib/timelinePaging"
 import type { HistoryBytes } from "@/lib/timelineScroll/controller"
 import { RESULT_PROJECTION } from "../../shared/contracts/toolResults"
@@ -12,7 +12,11 @@ import type { SessionView } from "../../shared/session/sessionDigest"
 
 interface BeforeResponse {
   headerLines: string[]
-  lines: string[]
+  lines?: string[]
+  tailLines?: string[]
+  end?: number
+  totalSize?: number
+  previousAddress?: SessionAddress
   byteOffset: number
   hasMore: boolean
   /** Set by servers that honour `unit=turns`: the page holds whole turns. */
@@ -41,8 +45,9 @@ const RETRY_MS = 1_000
 const MAX_RETRY_MS = 30_000
 
 /** Transcript bytes before the paging cursor, and between it and the live end. */
-function historyBytesOf(entry: { nextByteOffset: number; hasMore: boolean; source: { watchOffset?: number } } | undefined): HistoryBytes {
+function historyBytesOf(entry: ReturnType<typeof sessionCache.get>): HistoryBytes {
   if (!entry?.hasMore) return NO_HISTORY
+  if (entry.historyAddress) return { remaining: entry.historyStartsAtTail ? 1 : entry.nextByteOffset, loaded: 0 }
   return { remaining: entry.nextByteOffset, loaded: Math.max(0, (entry.source.watchOffset ?? 0) - entry.nextByteOffset) }
 }
 
@@ -121,8 +126,11 @@ export function useSessionPaging({
     flightRef.current = flight
     if (identityRef.current === key) setIsLoadingOlder(true)
     try {
+      const address = cached.historyAddress ?? { dirName, fileName }
+      const startsAtTail = cached.historyStartsAtTail
+      const page = startsAtTail ? `tail=${PAGE_COUNT}` : `before=${cached.nextByteOffset}&count=${PAGE_COUNT}`
       const res = await authFetch(
-        `/api/sessions/${encodeURIComponent(dirName)}/${encodeURIComponent(fileName)}?before=${cached.nextByteOffset}&count=${PAGE_COUNT}&unit=turns&projection=${RESULT_PROJECTION}`,
+        `/api/sessions/${encodeURIComponent(address.dirName)}/${encodeURIComponent(address.fileName)}?${page}&unit=turns&projection=${RESULT_PROJECTION}&conversation=1`,
       )
       if (!res.ok) {
         failed()
@@ -131,40 +139,43 @@ export function useSessionPaging({
 
       const data: BeforeResponse = await res.json()
       if (identityRef.current === key) retryRef.current = null
-      const hasMorePages = data.lines.length > 0 && data.hasMore
-      if (data.lines.length === 0) {
+      const lines = data.lines ?? data.tailLines ?? []
+      const hasMorePages = !!data.previousAddress || lines.length > 0 && data.hasMore
+      const end = startsAtTail ? data.end ?? data.totalSize ?? data.byteOffset : cached.nextByteOffset
+      const inheritedHistoryBytes = cached.historyAddress
+        ? (cached.inheritedHistoryBytes ?? 0) + Math.max(0, end - data.byteOffset) : undefined
+      const next = {
+        hasMore: hasMorePages, nextByteOffset: data.byteOffset,
+        ...(inheritedHistoryBytes !== undefined && { inheritedHistoryBytes }),
+        ...(data.previousAddress || cached.historyAddress ? { historyAddress: data.previousAddress ?? address, historyStartsAtTail: !!data.previousAddress } : {}),
+      }
+      if (lines.length === 0) {
         if (identityRef.current === key) setHasMore(hasMorePages)
-        sessionCache.update(dirName, fileName, cached.source.loadId, {
-          hasMore: hasMorePages,
-          nextByteOffset: data.byteOffset,
-        })
+        sessionCache.update(dirName, fileName, cached.source.loadId, next)
         if (identityRef.current === key) setHistoryBytes(historyBytesOf(sessionCache.get(dirName, fileName)))
-        return 0
+        return data.previousAddress ? 1 : 0
       }
 
       // A turn page's header holds only the lines before its first turn; an
       // older server's line page sends the file's first lines (see `joinLinePage`).
       const byTurns = data.unit === "turns"
       const pageLines = byTurns
-        ? [...data.headerLines, ...data.lines]
+        ? [...data.headerLines, ...lines]
         : joinLinePage(
           data.headerLines,
-          linesBeforeFirstTurn(formatFor(agentKindForDirName(dirName)), data.headerLines),
-          data.lines,
+          linesBeforeFirstTurn(formatFor(agentKindForDirName(address.dirName)), data.headerLines),
+          lines,
           data.hasMore,
         )
       const olderParsed = await workerParse(pageLines.join("\n"))
 
       // The byte cursor and the pages it consumed advance together: a cursor
       // that moves without them strands that history behind it forever.
-      const history = prependTurns(cached.olderTurns, olderParsed.turns, cached.source.agentKind, {
-        stitch: !cursorOnTurnRef.current,
-      })
+      const history = startsAtTail ? [...olderParsed.turns, ...cached.olderTurns] :
+        prependTurns(cached.olderTurns, olderParsed.turns, agentKindForDirName(address.dirName), { stitch: !cursorOnTurnRef.current })
       if (identityRef.current === key) cursorOnTurnRef.current = byTurns && !data.cutTurn
       sessionCache.update(dirName, fileName, cached.source.loadId, {
-        hasMore: hasMorePages,
-        nextByteOffset: data.byteOffset,
-        olderTurns: history,
+        ...next, olderTurns: history,
       })
 
       if (identityRef.current !== key) return 0

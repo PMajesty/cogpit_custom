@@ -141,6 +141,24 @@ describe("a giant turn in the timeline", () => {
     expect(screen.getByText("reply 199")).toBeInTheDocument()
   })
 
+  it("keeps settled notes and commands in one group and opens the matched note when finding it", () => {
+    const note = [{ type: "thinking" as const, thinking: "A searchable provider note", signature: "", providerSummary: true as const }]
+    const call: ToolCall = { id: "check", name: "Read", input: {}, result: "ok", isError: false, timestamp: TIME }
+    const turn = emptyTurn({ id: "note-turn", thinking: note, toolCalls: [call], contentBlocks: [
+      { kind: "thinking", blocks: note },
+      { kind: "tool_calls", toolCalls: [call] },
+      { kind: "text", text: ["Final answer"] },
+    ] })
+    show(turn, null)
+    expect(screen.getByText("Final answer")).toBeVisible()
+    expect(screen.getByRole("button", { name: "Expand 1 tool call: Read 1 file · 1 model note" })).toBeVisible()
+    expect(screen.queryByText(note[0].thinking)).not.toBeInTheDocument()
+    act(() => store!.set(revealKey(turn.id), note))
+    expect(screen.getByRole("button", { name: "Model note" })).toHaveAttribute("aria-expanded", "true")
+    expect(screen.getByText(note[0].thinking).closest("[data-blocks]")).toHaveAttribute("data-blocks", "0-0")
+    expect(screen.getByText("call check")).toBeVisible()
+  })
+
   it("windows the calls of a long open group and keeps a revealed call mounted", () => {
     mocks.expandAll = true
     const calls: ToolCall[] = Array.from({ length: 200 }, (_, i) => ({

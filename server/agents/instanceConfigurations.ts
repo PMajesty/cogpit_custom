@@ -14,6 +14,7 @@ import { providerInstanceEnvironment } from "./instanceRuntime"
 interface ProviderDescription {
   provider?: "refuseless" | "qcode"
   teamHost?: string
+  localQCode?: boolean
   modelLimits?: Record<string, ModelContextLimits>
 }
 
@@ -78,8 +79,10 @@ export async function configuredModelProvider(instance: ProviderInstance): Promi
     if (config.model_provider === "qcode") {
       const base = (config.model_providers as { qcode?: { base_url?: unknown } } | undefined)?.qcode?.base_url
       const teamHost = typeof base === "string" ? /^https:\/\/(e-[a-z0-9-]+\.qcode\.cc)\/openai(?:\/v1)?\/?$/.exec(base.toLowerCase())?.[1] : undefined
+      const localQCode = process.platform === "win32" && !process.env.COGPIT_QCODE_WORKSPACE &&
+        typeof base === "string" && /^http:\/\/127\.0\.0\.1:1954[23]\/v1\/?$/.test(base)
       const modelLimits = await qcodeLimits(instance.homeDir, config).catch(() => undefined)
-      return { provider: "qcode", ...(teamHost && { teamHost }), ...(modelLimits && { modelLimits }) }
+      return { provider: "qcode", ...(localQCode && { localQCode }), ...(teamHost && { teamHost }), ...(modelLimits && { modelLimits }) }
     }
   } catch { /* Missing or invalid config does not identify a gateway. */ }
   return {}

@@ -16,8 +16,7 @@ interface Destination {
 
 export function useConnectionSwitch(
   sessionId: string | null, kind: AgentKind, instanceId: string,
-  onOpen: (dirName: string, fileName: string) => void,
-  onAccount: (dirName: string, fileName: string, sessionId: string) => Promise<void>,
+  onSwitch: (dirName: string, fileName: string, sessionId: string) => Promise<void>,
 ) {
   const scope = useDeviceScopedKey(sessionId ?? "")
   const [open, setOpen] = useState(false)
@@ -68,7 +67,7 @@ export function useConnectionSwitch(
       })
       if (attempt.current !== request || conversationStateFor(sessionId) !== owner) return
       if (!result.dirName || !result.fileName || !result.sessionId) throw new Error("Reopen the chat to check the active account.")
-      await onAccount(result.dirName, result.fileName, result.sessionId)
+      await onSwitch(result.dirName, result.fileName, result.sessionId)
       if (attempt.current === request) cancel()
     } catch (cause) {
       if (attempt.current === request) {
@@ -97,10 +96,21 @@ export function useConnectionSwitch(
     setError("")
     try {
       const result = await postConversationTransition({ ...body, commandId: request.id })
-      if (!result.dirName || !result.fileName) throw new Error("Check the new session before sending again.")
       if (attempt.current === request && conversationStateFor(sessionId) === owner) {
-        cancel()
-        onOpen(result.dirName, result.fileName)
+        try {
+          if (!result.dirName || !result.fileName || !result.sessionId) throw new Error("Open the current conversation to see the accepted message.")
+          await onSwitch(result.dirName, result.fileName, result.sessionId)
+          if (attempt.current === request) cancel()
+        } catch (cause) {
+          // The message was already accepted. Do not restore it as an unsent draft.
+          if (attempt.current === request) {
+            request.sending = false
+            setTarget(null)
+            setAccount(target.label)
+            setBusy(false)
+            setError(cause instanceof Error ? cause.message : "Open the current conversation to see the accepted message.")
+          }
+        }
       }
       return true
     } catch (cause) {

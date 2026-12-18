@@ -1,4 +1,5 @@
 import { AgentAccountPicker, type ConnectionPickerState } from "@/components/AgentAccountPicker"
+import { QCodeMenu } from "@/components/QCodeMenu"
 import { ProviderSelection } from "./settings/ProviderSelection"
 import { memo, useCallback, useState, type ReactNode } from "react"
 import { useProviderAccounts } from "@/lib/agents/providerAccounts"
@@ -34,7 +35,7 @@ export interface ChatInputSettingsProps extends SessionSettingInputs {
   mobile?: boolean
 }
 
-const effortLabels: Record<string,string> = { low:"Низкая",medium:"Средняя",high:"Высокая",xhigh:"Очень высокая",max:"Максимальная",ultra:"Ультра",minimal:"Минимальная",none:"Без рассуждений" }
+const effortLabels: Record<string,string> = { low:"Низкая",medium:"Средняя",high:"Высокая",xhigh:"Очень высокая",max:"Максимальная",ultra:"Ультра",persistent:"Persistent",minimal:"Минимальная",none:"Без рассуждений" }
 
 export const ChatInputSettings = memo(function ChatInputSettings({
   agentKind = DEFAULT_AGENT_KIND,
@@ -115,7 +116,9 @@ export const ChatInputSettings = memo(function ChatInputSettings({
   const controls: CommonSettingsControlProps = {
     ...inputs,
     agentKind,
-    connection,
+    connection: connection && account?.localQCode && !account.retired && report?.listing?.administer
+      ? <>{connection}<QCodeMenu key={account.id} instanceId={account.id} compact /></>
+      : connection,
     isNewSession,
     selectedModel,
     resolvedDefaultName,

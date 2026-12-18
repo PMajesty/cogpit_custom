@@ -164,7 +164,7 @@ describe("openSession", () => {
     const { click, shown } = setup()
     const opening = click("a.jsonl")
     await flush()
-    expect(fetches[0].url).toBe("/api/sessions/-d/a.jsonl?tail=10&unit=turns&projection=results-v1")
+    expect(fetches[0].url).toBe("/api/sessions/-d/a.jsonl?tail=10&unit=turns&projection=results-v1&conversation=1")
     expect(fetches[0].background).toBe(false)
     fetches[0].resolve(tail('{"t":"a"}'))
 

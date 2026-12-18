@@ -9,7 +9,9 @@ export interface SessionSource {
   watchOffset: number
   /** Changes whenever the session is loaded from disk again, never while it streams. */
   loadId: number
-  /** A verified account change replaces this address in navigation history. */
+  /** The timeline can contain earlier provider segments with their own undo indices. */
+  continued?: boolean
+  /** A verified connection change replaces this address in navigation history. */
   replaces?: { dirName: string; fileName: string }
 }
 

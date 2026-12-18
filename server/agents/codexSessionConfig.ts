@@ -30,7 +30,7 @@ export async function codexSessionConfig(
   // Setting developer_instructions replaces the user's own, so they lead.
   const developerInstructions = [
     config.developer_instructions,
-    qcode ? "Use local filesystem tools to inspect local files before answering. If a local tool fails, report the failure rather than inventing results." : null,
+    qcode ? "When the answer depends on local files, use local filesystem tools to inspect them. If a local tool fails, report the failure rather than inventing results." : null,
     MEDIA_CONTEXT_APPEND,
     browserShimInstalled() ? BROWSER_CONTEXT_APPEND : null,
   ].filter(Boolean).join("\n\n")

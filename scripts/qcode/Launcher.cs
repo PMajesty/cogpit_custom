@@ -11,7 +11,7 @@ using System.Threading;
 [assembly: AssemblyTitle("Cogpit QCode")]
 [assembly: AssemblyDescription("Cogpit QCode для Windows")]
 [assembly: AssemblyProduct("Cogpit QCode")]
-[assembly: AssemblyVersion("3.8.2.0")]
+[assembly: AssemblyVersion("3.8.2.1")]
 
 static class Launcher {
     const string Name = "Cogpit QCode";

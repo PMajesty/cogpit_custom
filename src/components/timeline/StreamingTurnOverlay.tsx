@@ -63,7 +63,7 @@ export const StreamingTurnOverlay = memo(function StreamingTurnOverlay({ landed 
         if (msg.blocks.some((block) => block.blockType === "reasoning_summary")) {
           const text = msg.blocks.filter((block) => block.blockType === "reasoning_summary").sort((a, b) => a.index - b.index).map((block) => block.text).filter((part) => part.trim()).join("\n").trim()
           if (landed?.some((part) => part.providerSummary && (part.providerItemId ? part.providerItemId === msg.messageId : part.thinking === text))) return null
-          return text ? <ReasoningSummary key={`${msg.messageId}:${occurrence}`}>{text}</ReasoningSummary> : null
+          return text ? <ReasoningSummary key={`${msg.messageId}:${occurrence}`} text={text} /> : null
         }
         const lastVisibleIdx = msg.blocks.reduce(
           (acc, b, i) => (b.blockType !== "tool_use" && b.text ? i : acc),

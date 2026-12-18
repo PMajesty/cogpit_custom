@@ -6,7 +6,8 @@ import { agentShortName } from "@/lib/agents/presentation"
 import { cn } from "@/lib/utils"
 import { authFetch } from "@/lib/auth"
 import { quotaSourceFor } from "@/lib/agents/quota"
-import { connectionLabel, useProviderAccounts } from "@/lib/agents/providerAccounts"
+import { QCodeMenu } from "@/components/QCodeMenu"
+import { connectionLabel, useProviderAccounts, type ProviderAccount } from "@/lib/agents/providerAccounts"
 import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/popover"
 import { DEFAULT_AGENT_KIND, type AgentKind } from "@/lib/agents"
 import { formatTokenCount } from "@/lib/format"
@@ -177,11 +178,24 @@ export function TokenUsageIndicator({ agentKind = DEFAULT_AGENT_KIND, instanceId
   agentKind?: AgentKind
   instanceId?: string
 }) {
-  const { usage, loading, available, refresh } = useTokenUsage(agentKind, instanceId)
   const canViewUsage = useCapability("viewUsage")
+  const report = useProviderAccounts(canViewUsage && instanceId !== "default")
+  if (!canViewUsage || (instanceId !== "default" && !report)) return null
+  const account = report?.listing?.instances?.find(entry => entry.agent === agentKind && entry.id === instanceId)
+  if (account?.localQCode && !account.retired && report?.listing?.administer) {
+    return <QCodeMenu key={instanceId} instanceId={instanceId}
+      meter={used => <UsageRing text={`${remaining(used).toFixed(0)}%`} used={used} />} />
+  }
+  return <RuntimeUsageIndicator agentKind={agentKind} instanceId={instanceId} account={account} />
+}
+
+function RuntimeUsageIndicator({ agentKind, instanceId, account }: {
+  agentKind: AgentKind
+  instanceId: string
+  account?: ProviderAccount
+}) {
+  const { usage, loading, available, refresh } = useTokenUsage(agentKind, instanceId)
   const source = quotaSourceFor(agentKind)
-  const accounts = useProviderAccounts(canViewUsage && instanceId !== "default")?.listing?.instances
-  const account = accounts?.find(entry => entry.agent === agentKind && entry.id === instanceId)
   const accountLabel = connectionLabel(agentKind, instanceId, account)
   const [open, setOpen] = useState(false)
   const [confirming, setConfirming] = useState<string | null>(null)
@@ -192,7 +206,7 @@ export function TokenUsageIndicator({ agentKind = DEFAULT_AGENT_KIND, instanceId
   const inFlight = useRef(false)
 
   const primary = available && usage ? headline(usage) : null
-  if (!canViewUsage || (!primary && instanceId === "default")) return null
+  if (!primary && instanceId === "default") return null
 
   const endpoint = source.resetEndpoint
   const balance = usage?.agentKind === agentKind ? usage.bankedResets : undefined

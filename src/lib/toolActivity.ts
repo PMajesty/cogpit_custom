@@ -2,7 +2,7 @@ import { checkCommandCaption } from "../../shared/commandCaption"
 import type { ThinkingBlock, ToolCall } from "../../shared/session/types"
 import { getCommandText, getToolPresentation } from "../../shared/session/toolSummary"
 import { embeddedShellCommand } from "./agents/toolActivity"
-import { classifySection } from "./sectionedCommand"
+import { classifySection, readFileTarget } from "./sectionedCommand"
 import { describeCrewCall } from "./crewCommands"
 import type { ActivityItem } from "./timelineHelpers"
 
@@ -212,7 +212,16 @@ export function commandCaption(call: ToolCall, running: boolean, command?: strin
   const check = checkCommandCaption(shell, running)
   if (check) return check
   const kind = classifySection(shell)
-  if (/^Get-Content\b/i.test(shell) || kind === "read") return running ? "Reading project files" : "Read project files"
+  if (/^Get-Content\b/i.test(shell) || kind === "read") {
+    // shortcut: one literal source file only; ambiguous shell commands keep the general caption.
+    const path = /^(?:Get-Content)(?:\s+-(?:LiteralPath|Path))?\s+(["']?)([\w./\\-]+)\1(?:\s+-TotalCount\s+\d+)?$/i.exec(shell)?.[2]
+      ?? readFileTarget(shell)?.path
+    const file = path?.split(/[/\\]/).at(-1)
+    if (file && /^(?:[\w.-]+\.(?:[cm]?[jt]sx?|css|scss|html|rs|py|go|mdx?|java|kt|swift)|README|LICENSE)$/i.test(file)) {
+      return `${running ? "Reading" : "Read"} ${file}`
+    }
+    return running ? "Reading project files" : "Read project files"
+  }
   if (/^(?:Select-String|git\s+grep)\b/i.test(shell) || kind === "search") return running ? "Searching for matching text" : "Searched for matching text"
   if (/^Get-ChildItem\b/i.test(shell) || kind === "list") return running ? "Looking through files and folders" : "Looked through files and folders"
   return running ? "Running a project command" : "Ran a project command"

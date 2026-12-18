@@ -85,7 +85,15 @@ export async function gateway(profile, bin, current, forward = https.request) {
   const providers = Object.fromEntries(Object.entries(groups).map(([name,[base,list]]) => [name,[{
     name:"qcode-"+name, "base-url":"http://127.0.0.1:"+relayPort+"/"+base,
     keys:[{"api-key":relay,...(name==="codex" && {"disable-codex-cloaking":true})}],
-    models:list.split(" ").map(model => ({name:model,alias:model}))
+    models:list.split(" ").map(model => {
+      const route = { name:model, alias:model }
+      // CLIProxyAPI 8.1.20 drops effort for unknown models. Codex sends
+      // "disabled" plus its own time budget when Persistent is selected.
+      if (model === "gpt-6.3-astra") {
+        route.thinking = { levels:["disabled","low","medium","high","xhigh","max","ultra","persistent"] }
+      }
+      return route
+    })
   }]]))
   writeFileSync(config,JSON.stringify({"config-version":8,server:{host:"127.0.0.1",port,"server-id":randomUUID()},
     management:{"disable-control-panel":true},access:{"api-keys":[access]},oauth:{"auth-dir":join(profile,"gateway-auth")},"api-keys":providers}))

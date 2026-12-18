@@ -8,6 +8,19 @@ import { configuredModelProvider, probeQCodeTeam, qcodeTeamProfile } from "../..
 const sample = { host: "e-fixture.qcode.cc", key: "cr_unusedTestFixture" }
 
 describe("QCode Team setup", () => {
+  it("only identifies the desktop gateway on its exact loopback addresses", async () => {
+    const homeDir = await mkdtemp(join(tmpdir(), "qcode-connection-"))
+    const instance = { homeDir, agent: "codex" as const, id: "local", label: "fixture", createdAt: 0 }
+    try {
+      for (const [base, local] of [
+        ["http://127.0.0.1:19542/v1", true], ["http://127.0.0.1:19543/v1/", true],
+        ["http://127.0.0.1:19543/v1/other", false], ["https://e-fixture.qcode.cc/openai", false],
+      ] as const) {
+        await writeFile(join(homeDir, "config.toml"), `model_provider="qcode"\n[model_providers.qcode]\nbase_url="${base}"`)
+        expect(!!(await configuredModelProvider(instance)).localQCode).toBe(local && process.platform === "win32" && !process.env.COGPIT_QCODE_WORKSPACE)
+      }
+    } finally { await rm(homeDir, { recursive: true, force: true }) }
+  })
   it.each([160000, 240000])("reads the owning catalog threshold %i without exposing prompts", async (autoCompact) => {
     const homeDir = await mkdtemp(join(tmpdir(), "cogpit-limits-"))
     const catalog = join(homeDir, "qcode-models.json")

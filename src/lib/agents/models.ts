@@ -56,9 +56,17 @@ const CODEX_CAPABILITIES: Partial<ModelOption> = {
   serviceTiers: CODEX_FAST_TIER,
 }
 
-// Mirrors `model/list` from Codex CLI 0.167.2.
+// Startup fallback until the selected connection returns its own model/list.
 const CODEX_MODELS: readonly ModelOption[] = [
   { value: "", label: "Default", description: "Use the model configured in Codex" },
+  {
+    value: "gpt-6.3-astra", label: "GPT-6.3 Astra", ...CODEX_CAPABILITIES,
+    supportedReasoningEfforts: [
+      ...CODEX_ULTRA_EFFORTS,
+      { value: "persistent", label: "Persistent", description: "Keep working on long-running tasks" },
+    ],
+    serviceTiers: CODEX_FASTER_TIER,
+  },
   { value: "gpt-6.2-sol", label: "GPT-6.2 Sol", description: "Latest workhorse model for coding and everyday work", ...CODEX_CAPABILITIES, defaultReasoningEffort: "low", serviceTiers: CODEX_FASTER_TIER },
   { value: "gpt-6.2-astra", label: "GPT-6.2 Astra", description: "Our most capable model for complex, demanding work", ...CODEX_CAPABILITIES, defaultReasoningEffort: "low", serviceTiers: CODEX_FASTER_TIER },
   { value: "gpt-6.1-sol", label: "GPT-6.1 Sol", description: "Latest workhorse model for coding and everyday work", ...CODEX_CAPABILITIES, defaultReasoningEffort: "low", serviceTiers: CODEX_FASTER_TIER },

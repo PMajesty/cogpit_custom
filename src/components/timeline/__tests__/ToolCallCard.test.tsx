@@ -1628,6 +1628,41 @@ describe("CollapsibleToolCalls", () => {
     expect(screen.queryByRole("button", { name: /earlier steps/ })).toBeNull()
   })
 
+  it("shows a bounded live sequence of notes and tool calls, with older failures still visible", async () => {
+    const user = userEvent.setup()
+    const calls = Array.from({ length: 12 }, (_, index) => ({
+      ...makeToolCall("exec_command", { cmd: `Get-Content src/step-${index}.ts` }),
+      id: `step-${index}`, result: index === 11 ? null : "output", isError: index === 1,
+    }))
+    const activityItems = calls.flatMap((toolCall, index) => [
+      { kind: "thinking" as const, blocks: [{ type: "thinking" as const, thinking: `Published note ${index}`, signature: "", providerSummary: true as const }] },
+      { kind: "tool_calls" as const, toolCalls: [toolCall] },
+    ])
+    const ui = (live: boolean) => <CollapsibleToolCalls toolCalls={calls} activityItems={activityItems} thinkingCount={calls.length}
+      expandAll={false} expandToolPayloads={false} activeToolCallId={null} liveProviderActivity={live} isAgentActive={live} />
+    const { rerender } = render(ui(true))
+    const group = screen.getByRole("button", { name: "Collapse 12 tool calls: Reading step-11.ts" })
+    expect(group).toHaveAccessibleDescription(/1 running.*1 failed/)
+    expect(screen.queryByText("Published note 0")).not.toBeInTheDocument()
+    expect(screen.getByRole("button", { name: /details: Read step-1.ts$/ })).toBeVisible()
+    const preview = screen.getByText("Published note 11")
+    const current = screen.getByRole("button", { name: /details: Reading step-11.ts$/ })
+    expect(preview.compareDocumentPosition(current) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    const note = screen.getByRole("button", { name: "Model note" })
+    note.focus()
+    await user.keyboard("{Enter}")
+    expect(note).toHaveAttribute("aria-expanded", "true")
+    expect(preview).not.toHaveClass("line-clamp-2")
+    const showEarlier = screen.getByRole("button", { name: "Show 20 earlier steps" })
+    rerender(ui(false))
+    const recap = screen.getByRole("button", { name: "Expand 12 tool calls: Ran 12 commands · 12 model notes" })
+    expect(recap).toHaveAttribute("aria-expanded", "false")
+    expect(showEarlier).not.toBeInTheDocument()
+    await user.click(recap)
+    expect(screen.getByText("Published note 0")).toBeVisible()
+    expect(screen.getByText("Published note 11")).toBeVisible()
+  })
+
   it("shows missing historical results without claiming they are still running", () => {
     const toolCalls: ToolCall[] = [
       { ...makeToolCall("Read", { file_path: "src/a.ts" }), id: "pending" },
